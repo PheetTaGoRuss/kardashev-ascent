@@ -133,6 +133,7 @@ namespace KardashevAscent.Simulation.Tests.Game
         }
 
         static bool StallStop = Environment.GetEnvironmentVariable("KA_STALLSTOP") == "1";
+        static readonly int AluDays = int.Parse(Environment.GetEnvironmentVariable("KA_ALUDAYS") ?? "5");
         static bool ProfileOn = Environment.GetEnvironmentVariable("KA_PROFILE") == "1";
         static System.Diagnostics.Stopwatch profWatch; static int profStartHour;
         static string ProfileReport(int endHour)
@@ -331,7 +332,7 @@ namespace KardashevAscent.Simulation.Tests.Game
                 {
                     var copperTasks = sim.Workforce.Tasks.Open.Where(q => q.Task.Kind == TaskKind.Mine && q.Task.Slot == (int)Material.Copper).ToList();
                     aluTooFarDays = copperTasks.Count > 0 && copperTasks.All(q => q.Reason != null && q.Reason.StartsWith("too far")) ? aluTooFarDays + 1 : 0;
-                    if (aluTooFarDays >= 10)
+                    if (aluTooFarDays >= AluDays)
                     {
                         if (aluWant == 0 || (hour / 24 - aluWantDay >= 20 && aluWant < 4 && sim.Materials[Material.Aluminium] < 200.0)) { aluWant++; aluWantDay = hour / 24; if (aluWant == 1) aluFirstDay = hour / 24; }
                         for (int sl = 0; sl < sim.SlotCount(home) && aluPlants < aluWant; sl++)
@@ -414,7 +415,7 @@ namespace KardashevAscent.Simulation.Tests.Game
                 // (no base chargers on cabled tiles: a power line costs 112 kg of copper a tile; chargers stand on outposts instead)
 
                 // robots, up to a crew of 12
-                if (robotsOrdered < 16 && sim.Materials[Material.Copper] > 120.0)
+                if (robotsOrdered < 16 && sim.Materials[Material.Copper] + sim.Materials[Material.Aluminium] / KardashevAscent.Simulation.Resources.StandIns.AluminiumPerCopperKg > 120.0)
                 {
                     robotNote = sim.OrderRobot(RobotKind.General) ?? "ordered";
                     if (robotNote == "ordered") robotsOrdered++;
@@ -448,7 +449,7 @@ namespace KardashevAscent.Simulation.Tests.Game
                                 + string.Join(", ", sim.ConstructionRemainingAt(qt, qs).Items().Select(it => $"{it.Material} {it.Kg:0.0} kg (tile has {sim.KgAt(qt, it.Material):0.0}, room {sim.RoomAt(qt, it.Material):0.0}, base has {sim.KgAt(sim.BaseTileId, it.Material):0.0}, colony {sim.Materials[it.Material]:0.0})"))
                                 + " || tile holds: " + string.Join(", ", ((Material[])Enum.GetValues(typeof(Material))).Where(m => sim.KgAt(qt, m) > 1e-6).Select(m => $"{m} {sim.KgAt(qt, m):0.000}")));
                         }
-                if (!saveForRobot && !copperHold && (copperComing || sim.Materials[Material.Copper] > 150.0) && sim.ConstructionQueueCount < 3 + sim.Workforce.Robots.Count)
+                if (!saveForRobot && !copperHold && (copperComing || sim.Materials[Material.Copper] + sim.Materials[Material.Aluminium] / KardashevAscent.Simulation.Resources.StandIns.AluminiumPerCopperKg > 150.0) && sim.ConstructionQueueCount < 3 + sim.Workforce.Robots.Count)
                 {
                     int slots = 0;
                     if (sim.GenerationW < 2.0 * Math.Max(sim.DemandW, 2e5))
