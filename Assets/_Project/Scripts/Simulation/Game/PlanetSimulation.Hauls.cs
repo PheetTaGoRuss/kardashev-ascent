@@ -92,6 +92,7 @@ namespace KardashevAscent.Simulation.Game
                     Workforce.Reserve(o.RobotId, HaulTaskOf(o));
             }
 
+            long pp0 = SimProfile.Start();
             PlanWreckRecovery();
             ClearEmptyWrecks();
             // What each tile still needs: the sites on it plus its stock targets.
@@ -116,6 +117,8 @@ namespace KardashevAscent.Simulation.Game
                 }
             }
 
+            SimProfile.Stop("PlanHauls:wanted", pp0);
+            long pp1 = SimProfile.Start();
             var siteWanted = new Dictionary<(int Tile, Material Material), double>(wanted);
             var targetWanted = new Dictionary<(int Tile, Material Material), double>();
             foreach (StockTarget t in haulBook.Targets())
@@ -154,26 +157,32 @@ namespace KardashevAscent.Simulation.Game
                 var keep = phase == 0 ? siteWanted : allWanted;
                 double Available(int tile, Material m) =>
                     StockAt(tile)[m] - (keep.TryGetValue((tile, m), out double kept) ? kept : 0.0) - haulBook.ReservedAt(tile, m);
-                foreach (PlannedHaul h in HaulPlanner.Plan(demands, sources, Available, Hours, BasePayloadKg * capacity, MaxHaulsPerDemand, PayloadBetween))
+                long pp2 = SimProfile.Start();
+                var plannedHauls = HaulPlanner.Plan(demands, sources, Available, Hours, BasePayloadKg * capacity, MaxHaulsPerDemand, PayloadBetween);
+                SimProfile.Stop("PlanHauls:Plan(routes)", pp2);
+                foreach (PlannedHaul h in plannedHauls)
                 {
                     HaulOrder made = haulBook.Add(h.From, h.To, h.Material, h.Kg);
                     if (made != null) made.Stops = PlanHaul(h.From, h.To, h.Kg).Stops;
                 }
             }
 
+            SimProfile.Stop("PlanHauls:demands+orders", pp1);
+            long pp3 = SimProfile.Start();
             // Mines push their output (decided 2026-11-26): ore lying at a mine tile is hauled home when it makes at least one full load, or when the base has any waiting demand for it, even with no
             // stock target at the base. One haul at a time per (mine, ore), so the planner does not flood the route.
             foreach (int mine in MinePushEnabled ? sources : new List<int>())
             {
                 if (mine == BaseTileId) continue;
-                double load = PayloadBetween(mine, BaseTileId);
-                if (load <= 0.0) continue;
+                double load = double.NaN;   // the payload is worked out only for a mine that has ore to push (it was once computed for every depot every step: 40 % of a game year's wall time after milestone 2)
                 foreach (Material m in Resources.Materials.Mined)
                 {
                     if (m == Material.Rock) continue;
                     double kept = siteWanted.TryGetValue((mine, m), out double kw) ? kw : 0.0;
                     double avail = StockAt(mine)[m] - kept - haulBook.ReservedAt(mine, m);
                     if (avail <= 1e-6) continue;
+                    if (double.IsNaN(load)) load = PayloadBetween(mine, BaseTileId);
+                    if (load <= 0.0) break;
                     double baseLack = (siteWanted.TryGetValue((BaseTileId, m), out double bw) ? bw : 0.0) - StockAt(BaseTileId)[m] - haulBook.InFlightTo(BaseTileId, m);
                     if (avail < load - 1e-6 && baseLack <= 1e-6) continue;
                     if (haulBook.Orders.Any(o => o.FromTile == mine && o.ToTile == BaseTileId && o.Material == m && o.WreckId == 0 && o.Stage == 0)) continue;
@@ -185,6 +194,7 @@ namespace KardashevAscent.Simulation.Game
                     if (made != null) made.Stops = PlanHaul(mine, BaseTileId, kg).Stops;
                 }
             }
+            SimProfile.Stop("PlanHauls:minepush", pp3);
         }
 
         /// <summary>

@@ -125,6 +125,22 @@ namespace KardashevAscent.Simulation.Tests.Game
             Assert.Fail(Environment.NewLine + string.Join(Environment.NewLine, lines));
         }
 
+        [Test, Explicit("Balance tool: Viridia for two game years; with KA_PROFILE=1 prints wall time per game year after milestone 2 and the top parts of the step")]
+        public void ViridiaTwoYears()
+        {
+            double au = SolarConstants.AstronomicalUnit, lum = SolarConstants.SolarLuminosity;
+            Assert.Fail(Environment.NewLine + Run("Viridia 2y", new PlanetSolarParams(lum, au, 0.0167, 23.44 * Math.PI / 180.0, 282.94 * Math.PI / 180.0, 24.0, 365.256 * 24.0, 0.32, 0.3, 25.0), 730, false));
+        }
+
+        static bool StallStop = Environment.GetEnvironmentVariable("KA_STALLSTOP") == "1";
+        static bool ProfileOn = Environment.GetEnvironmentVariable("KA_PROFILE") == "1";
+        static System.Diagnostics.Stopwatch profWatch; static int profStartHour;
+        static string ProfileReport(int endHour)
+        {
+            if (profWatch == null) return "no profile (milestone 2 not reached)";
+            double years = (endHour - profStartHour) / 8766.0, wall = profWatch.Elapsed.TotalSeconds;
+            return $"PROFILE after milestone 2: {years:0.00} game years in {wall:0} s wall = {wall / Math.Max(1e-9, years):0} s per game year; " + string.Join(", ", SimProfile.Seconds().Take(8).Select(kv => $"{kv.Key} {kv.Value:0.0} s"));
+        }
         static bool FreeSlotRule = Environment.GetEnvironmentVariable("KA_FREE") == "1";   // off: on Viridia it cut used power 18 % (layout chaos); one-panel salvage for the post is enough
         static bool AluminiumRule = Environment.GetEnvironmentVariable("KA_ALU") != "0";
         static double aluMadeKg;
@@ -195,6 +211,7 @@ namespace KardashevAscent.Simulation.Tests.Game
             var sphere = HexSphere.Create(12);
             var surface = PlanetSurface.Generate(sphere, new SurfaceSettings(7));
             var sim = new PlanetSimulation(sphere, surface, planet) { WiredGrid = true, LogisticsEnabled = true };   // the new-game defaults (SimulationRunner)
+            if (Environment.GetEnvironmentVariable("KA_FF") == "1") sim.Debug.FastForward = true;   // debug fast-forward: forecasts and diagnosis only, never a merge check
             int exhausted = 0; var exhaustedWhat = new List<string>();
             sim.DepositExhausted += (tile, m) => { exhausted++; exhaustedWhat.Add($"{m}@d{(int)(sim.TimeHours / 24)}"); };
             var outpostNotes = new List<string>();
@@ -230,10 +247,23 @@ namespace KardashevAscent.Simulation.Tests.Game
             string robotNote = "";
             int aluTooFarDays = 0, aluWant = 0, aluWantDay = 0, aluPlants = 0, aluElectro = 0, aluFirstDay = -1; aluMadeKg = 0.0;
             sim.RefineDone += (proc, kg) => { if (proc == RefineProcess.Aluminium) aluMadeKg += kg; };
+            int stallPanels = 0, stallHour = 0; double stallPower = 0.0; string stalledNote = "";
             bool dawnWasDay = false; int dawnLowDays = 0, pendingBatt = 0; double dawnCurt = 0.0, duskStored = 0.0;
             var yr = new YearAcc(); var yearRows = new List<string>(); bool yrDay = false;
             for (int hour = 0; hour < 24 * days; hour += 3)
             {
+                // stall detector (KA_STALLSTOP=1): no new panel and no rise in the day-average used power for two game years -> stop and say why
+                if (StallStop && hour % 24 == 0)
+                {
+                    int pn = 0; for (int qt = 0; qt < sim.TileCount; qt++) pn += sim.PanelCount(qt);
+                    if (pn > stallPanels || sim.DayAveragePowerW > 1.03 * stallPower) { stallPanels = Math.Max(stallPanels, pn); stallPower = Math.Max(stallPower, sim.DayAveragePowerW); stallHour = hour; }
+                    else if (hour - stallHour > 24 * 730)
+                    {
+                        stalledNote = $" STALLED: stopped on day {hour / 24}: no new panel and no rise in used power since day {stallHour / 24} (panels {pn}, used {sim.DayAveragePowerW / 1e6:0.0} MW, queue {sim.ConstructionQueueCount}, open haul orders {sim.HaulOrders().Count}, robots {sim.Workforce.Robots.Count}, idle {sim.Workforce.Robots.Count(q => !q.Task.HasValue && q.Activity != RobotActivity.Charging)}, charging {sim.Workforce.Robots.Count(q => q.Activity == RobotActivity.Charging)}).";
+                        break;
+                    }
+                }
+                if (ProfileOn) { bool want = sim.MilestonesReached >= 2; if (want && !SimProfile.On) { profWatch = System.Diagnostics.Stopwatch.StartNew(); profStartHour = hour; } SimProfile.On = want; }
                 if (YearlyTable) yr.Step(sim, ref yrDay);
                 if (DawnRule)
                 {
@@ -483,6 +513,8 @@ namespace KardashevAscent.Simulation.Tests.Game
             var deaths = sim.OperationsLog.Where(o => o.Quantity == "Robot destroyed").Take(2).Select(o => o.Text);
             if (lostNotes.Count > 0) summary += " LAST SEEN BEFORE LOSS: " + string.Join(" || ", lostNotes.Take(3)) + ".";
             if (deaths.Any()) summary += " Deaths: " + string.Join(" | ", deaths) + ".";
+            if (ProfileOn) summary += " " + ProfileReport(24 * days);
+            summary += stalledNote;
             summary += $" ALUMINIUM RULE: fired day {(aluFirstDay < 0 ? "never" : aluFirstDay.ToString())}, alumina plants {sim.RefineryCount(RefineryKind.AluminaPlant)}, electrolysers {sim.RefineryCount(RefineryKind.Electrolyser)}, aluminium made {aluMadeKg:0} kg, refinery power now {sim.RefineryPowerW / 1e3:0.0} kW, aluminium stock {sim.Materials[Material.Aluminium]:0} kg.";
             summary += " First blockers: " + (blockers.Any() ? string.Join(" | ", blockers) : "none") + $". Final state: demand {sim.DemandW / 1e6:0.0} MW (target {sim.DemandTargetW / 1e6:0.0}), generation now {sim.GenerationW / 1e6:0.0} MW, day-average power {sim.DayAveragePowerW / 1e6:0.00} MW (M1 needs {Kardashev.PowerForMilestone(1, sim.TypeITargetW) / 1e6:0.0} MW, M2 {Kardashev.PowerForMilestone(2, sim.TypeITargetW) / 1e6:0.0} MW), battery {sim.BatteryCapacityWh / 1e6:0} MWh, robots {sim.Workforce.Robots.Count}, stock Fe {sim.Materials[Material.Iron] / 1e3:0.0} t Cu {sim.Materials[Material.Copper]:0} kg Li {sim.Materials[Material.Lithium]:0} kg rock {sim.Materials[Material.Rock] / 1e3:0} t, construction queue {sim.ConstructionQueueCount}, shortfall {string.Join(", ", Materials.All.Where(m => sim.ConstructionShortfall[m] > 0.01).Select(m => m + " " + sim.ConstructionShortfall[m].ToString("0")))}.";
             return (full ? log + "\n" : "") + summary;
