@@ -61,6 +61,25 @@ namespace KardashevAscent.Simulation.Robots
             return taken;
         }
 
+        /// <summary>
+        /// Robots charging on the landing tile live on the lander's RTGs (D10: they can always recover there, even in a brownout). The RTGs make about 440 W for all of them, so a crew of
+        /// 16 charged at 26 W each and never left the dock (found by the ten-year Viridia bot run). What the RTGs cannot give is asked of the grid as ordinary robot charging
+        /// (after the colony's baseline, like a station elsewhere): each dock request is split between the two in proportion. Game rule, TBD (decided 2026-11-28).
+        /// </summary>
+        public void SplitDockOverflow(double rtgW)
+        {
+            if (DockRequestW <= rtgW + 1e-9 || DockRequestW <= 0.0) return;
+            double keep = Math.Max(0.0, rtgW) / DockRequestW;
+            foreach (int id in new List<int>(dockRequest.Keys))
+            {
+                double d = dockRequest[id], rest = d * (1.0 - keep);
+                dockRequest[id] = d * keep;
+                topUpRequest[id] = (topUpRequest.TryGetValue(id, out double c0) ? c0 : 0.0) + rest;
+                TopUpRequestW += rest;
+            }
+            DockRequestW = rtgW > 0.0 ? rtgW : 0.0;
+        }
+
         /// <summary>Charge a robot keeps to climb back to the nearest charger: the climb from its tile up to the charger's height, at the high end of the relief estimate.</summary>
         double ClimbReserveWh(Movement movement, Robot r)
         {
@@ -236,9 +255,9 @@ namespace KardashevAscent.Simulation.Robots
                 {
                     case RobotActivity.Charging:
                         double offer = islandOffers != null && islandOffers.TryGetValue(r.Id, out double io) ? io
-                                     : dockRequest.TryGetValue(r.Id, out double d) ? d * fd
-                                     : criticalRequest.TryGetValue(r.Id, out double c) ? c * fc
-                                     : topUpRequest.TryGetValue(r.Id, out double t) ? t * ft : 0.0;
+                                     : (dockRequest.TryGetValue(r.Id, out double d) ? d * fd : 0.0)
+                                       + (criticalRequest.TryGetValue(r.Id, out double c) ? c * fc : 0.0)
+                                       + (topUpRequest.TryGetValue(r.Id, out double t) ? t * ft : 0.0);
                         // A lithium-ion battery is not charged outside 0 to 45 C: a cold robot at a charger is warmed first, then charged.
                         r.WarmingUp = airTemperatureAt != null && !RobotThermal.CanCharge(r.BatteryTempC);
                         r.LastChargeW = r.WarmingUp ? 0.0 : r.Battery.Charge(offer, hours);

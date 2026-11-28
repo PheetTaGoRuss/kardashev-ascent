@@ -120,6 +120,24 @@ namespace KardashevAscent.Simulation.Tests.Robots
             Assert.IsTrue(r.Available);
         }
 
+        /// <summary>The RTGs make about 440 W for the whole landing-tile dock; what they cannot give is asked of the grid as ordinary robot charging (decided 2026-11-28, [rule] TBD), so a big crew can charge.</summary>
+        [Test]
+        public void DockRequestBeyondTheRtgs_IsAskedOfTheGridAsTopUpCharging()
+        {
+            Workforce w = WithRobots(12, 0.10);
+            var up = new RobotUpkeep();
+            up.Plan(w, LanderOnly, 0.25);
+            double asked = up.DockRequestW;
+            Assert.Greater(asked, 440.0, "twelve robots ask for more than the RTGs make");
+            up.SplitDockOverflow(440.0);
+            Assert.AreEqual(440.0, up.DockRequestW, 1e-6, "the RTGs keep their share");
+            Assert.AreEqual(asked - 440.0, up.TopUpRequestW, 1e-6, "the rest is asked of the grid's spare power");
+            up.SplitDockOverflow(440.0);
+            Assert.AreEqual(asked - 440.0, up.TopUpRequestW, 1e-6, "a second call changes nothing");
+            up.Apply(w, 0.25, up.DockRequestW, 0.0, up.TopUpRequestW, false, null);
+            Assert.Greater(up.ChargingW, 440.0 * 1.5, "the robots took more than the RTGs alone give");
+        }
+
         [Test]
         public void Above20_DoesNotGoToCharge()
         {

@@ -126,6 +126,22 @@ namespace KardashevAscent.Simulation.Tests.Game
             Assert.AreEqual(300.0, other.KgAt(near, Material.Iron), 1e-6, "the nearer depot supplied it within 400 hours");
         }
 
+        /// <summary>A loaded haul with a few grams left (the target depot has no room for them) does not tie its carrier up for ever: the grams go back to the source and the order ends.</summary>
+        [Test]
+        public void ADustLoad_GoesBackToTheSource_AndFreesTheCarrier()
+        {
+            var sim = Make();
+            int tile = LandNeighbour(sim);
+            sim.SetStockTarget(tile, Material.Iron, 300.0);
+            for (int i = 0; i < 2000 && !sim.HaulOrders().Any(o => o.Loaded && o.Kg > 20.0); i++) sim.Tick(0.1);
+            var load = sim.HaulOrders().First(o => o.Loaded);
+            double before = Everything(sim);
+            sim.OpenPileCapacityKg = sim.KgAt(tile, Material.Iron) + load.Kg - 0.3;   // room for all but 0.3 kg
+            for (int i = 0; i < 600 && sim.HaulOrders().Any(o => o.Loaded); i++) sim.Tick(0.25);
+            Assert.IsFalse(sim.HaulOrders().Any(o => o.Loaded && o.Material == Material.Iron && o.To == tile), "no carrier is left holding the dust");
+            Assert.AreEqual(before, Everything(sim), 6.0, "mass is kept (a little goes to repairs)");
+        }
+
         [Test]
         public void SaveAndLoadInTheMiddleOfAHaul_FinishesIt()
         {
