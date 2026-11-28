@@ -929,6 +929,7 @@ namespace KardashevAscent.Simulation.Robots
 
             PlanTripCharges(open);
             UpdateBook(open);
+            PlanRelocations(open);
 
             // Drive to the task; robots with nothing to do stop where they are.
             if (Movement != null)
@@ -938,6 +939,15 @@ namespace KardashevAscent.Simulation.Robots
                         continue;
                     if (r.Task.HasValue)
                         Head(r, r.Task.Value.Tile);
+                    else if (r.RelocateTo.HasValue)
+                    {
+                        // toward far work: set off for the next charger once the charge for the hop is in (it charges here first otherwise)
+                        if (r.IsTravelling || r.Battery.StateOfCharge >= r.RelocateCharge - 1e-3)
+                        {
+                            r.RelocateCharge = 0.0;
+                            Head(r, r.RelocateTo.Value);
+                        }
+                    }
                     else if (r.IsTravelling)
                     {
                         r.Route.Clear();
@@ -1036,6 +1046,7 @@ namespace KardashevAscent.Simulation.Robots
         void UpdateBook(Dictionary<WorkTask, WorkTask> open)
         {
             Tasks.Close(new HashSet<WorkTask>(open.Keys), NowHours);
+            tooFar.Clear();
             foreach (WorkTask t in open.Values)
             {
                 TaskRecord rec = Tasks.Touch(t);
@@ -1115,10 +1126,113 @@ namespace KardashevAscent.Simulation.Robots
                 return TaskState.Blocked;
             }
             if (!anyEnabled) { reason = "disabled in the priorities of every robot that could do it"; return TaskState.Blocked; }
-            if (!anyInRange) { reason = "too far: no robot can drive there and back to a charger"; return TaskState.Blocked; }
+            if (!anyInRange) { tooFar.Add(t); reason = "too far: no robot can drive there and back to a charger"; return TaskState.Blocked; }
             if (!anyRunning) { reason = "every robot that could do it is paused"; return TaskState.Paused; }
             reason = "waiting for a free robot";
             return TaskState.Available;
+        }
+
+        /// <summary>Tasks that no robot could reach even with a full battery, as the task book found them in this step (the ones robots may move toward through chargers).</summary>
+        readonly HashSet<WorkTask> tooFar = new HashSet<WorkTask>();
+        double relocationPlannedAt = double.NegativeInfinity;
+        /// <summary>The longest hop on a chain of chargers, as a share of a full battery with the 20 % reserve: a hop near 1 would trip the keep-enough-to-get-back
+        /// rule halfway (from the middle the nearest charger is half a hop away) and turn the robot round ([rule] TBD).</summary>
+        public const double MaxChainHopShare = 0.85;
+
+        /// <summary>
+        /// Moving toward far work through chargers ([rule] TBD, 2026-11-29). A robot drives straight to a task, so work farther than one charge from every robot (a mine
+        /// beyond the outposts) was done only by robots that happened to be near it; on Viridia every robot ended up at the base and the copper mine was left for good.
+        /// Now, for each such task, one idle robot standing at a charger drives to the next charger on a chain of chargers (each hop within a full charge, 20 % kept) that
+        /// ends at a charger from which the task is in range. It charges there as usual and goes on; once the task is in range it takes it like any other.
+        /// Planned at most once a game hour; one robot toward each far tile.
+        /// </summary>
+        void PlanRelocations(Dictionary<WorkTask, WorkTask> open)
+        {
+            var heading = new HashSet<int>();
+            foreach (Robot r in robots)
+            {
+                if (!r.RelocateTo.HasValue) continue;
+                if (Movement == null || r.Task.HasValue || r.IsShutDown || r.ManualTarget.HasValue || (r.Tile == r.RelocateTo.Value && !r.IsTravelling)
+                    || !r.RelocateFor.HasValue || !open.ContainsKey(r.RelocateFor.Value))   // kept on the way even when the task looks in range from a tile it passes
+                {
+                    r.RelocateTo = null; r.RelocateFor = null; r.RelocateCharge = 0.0;
+                    continue;
+                }
+                heading.Add(r.RelocateFor.Value.Tile);
+            }
+            if (Movement == null || !Movement.HasCharger || tooFar.Count == 0 || NowHours - relocationPlannedAt < 1.0 - 1e-9)
+                return;
+            relocationPlannedAt = NowHours;
+            var far = new List<WorkTask>(tooFar);
+            far.Sort((a, b) => a.Order != b.Order ? a.Order.CompareTo(b.Order) : a.Tile != b.Tile ? a.Tile.CompareTo(b.Tile) : a.Slot.CompareTo(b.Slot));
+            foreach (WorkTask t in far)
+            {
+                if (!open.ContainsKey(t) || !heading.Add(t.Tile)) continue;   // one robot toward each far tile at a time
+                Robot best = null; int bestNext = -1, bestHops = int.MaxValue;
+                foreach (Robot r in robots)
+                {
+                    if (r.Task.HasValue || r.RelocateTo.HasValue || r.IsShutDown || Paused(r) || r.ManualTarget.HasValue || !r.Available || r.ReservedTask.HasValue
+                        || r.OnTemporaryTask || r.Activity != RobotActivity.None || r.IsTravelling || !Capable(r, t.Kind) || ProgramPriority(r, t.Kind) == TaskPriority.Disabled)
+                        continue;
+                    OperatingProgram program = EffectiveProgram(r);
+                    if (program == OperatingProgram.TaskQueue || (program == OperatingProgram.Facility && GetGroup(r.GroupId).FacilityTile.HasValue)) continue;
+                    if (Movement.HoursToChargerFor(r)[r.Tile] > 1e-9) continue;   // it sets off from a charger
+                    var (next, hops) = ChargerChainToward(r, t);
+                    if (next >= 0 && hops < bestHops) { best = r; bestNext = next; bestHops = hops; }
+                }
+                if (best == null) { heading.Remove(t.Tile); continue; }
+                best.RelocateFor = t;
+                best.RelocateTo = bestNext;
+                best.RelocateCharge = Math.Min(0.99, Math.Max(RobotSpecs.ResumeWorkFraction, HopShare(best, best.Tile, bestNext) + 0.15));   // it sets off well charged: the keep-enough-to-get-back rule checks the way back on the way
+            }
+        }
+
+        /// <summary>The share of a full battery a drive from one tile to another takes, with the 20 % reserve (infinity when there is no way).</summary>
+        double HopShare(Robot r, int from, int to)
+        {
+            double speed = r.Attribute(RobotAttribute.Speed);
+            double h = Movement.RoutesFor(r).HoursBetween(from, to) / speed;
+            if (double.IsInfinity(h)) return double.PositiveInfinity;
+            var (heaterWh, cold) = OutdoorTrip(r, to, h);
+            double usable = Math.Min(r.Battery.ColdFactor, cold) * r.Battery.CapacityWh;
+            if (usable <= 0.0) return double.PositiveInfinity;
+            return RobotSpecs.ReturnToChargeFraction + (Movement.EnergyWh(h) / r.Attribute(RobotAttribute.EnergyEfficiency) + Movement.TripClimbWh(r, from, to) + heaterWh) / usable;
+        }
+
+        /// <summary>
+        /// The first charger on the shortest chain of chargers (in hops, each within a full charge) from the robot's tile to a charger from which it could do the task on
+        /// a full battery, and the chain's length; (-1, 0) when there is none.
+        /// </summary>
+        (int Next, int Hops) ChargerChainToward(Robot r, WorkTask t)
+        {
+            double[] toCharger = Movement.HoursToChargerFor(r);
+            var chargers = new List<int>();
+            for (int i = 0; i < toCharger.Length; i++) if (toCharger[i] <= 1e-9 && i != r.Tile) chargers.Add(i);
+            if (chargers.Count == 0) return (-1, 0);
+            int home = r.Tile;
+            var first = new Dictionary<int, int>();
+            var depth = new Dictionary<int, int> { [home] = 0 };
+            var queue = new Queue<int>(); queue.Enqueue(home);
+            try
+            {
+                while (queue.Count > 0)
+                {
+                    int a = queue.Dequeue();
+                    foreach (int b in chargers)
+                    {
+                        if (depth.ContainsKey(b) || HopShare(r, a, b) > MaxChainHopShare + 1e-9) continue;
+                        depth[b] = depth[a] + 1;
+                        first[b] = a == home ? b : first[a];
+                        r.Tile = b;
+                        bool reach = InRangeWhenCharged(r, t);
+                        r.Tile = home;
+                        if (reach) return (first[b], depth[b]);
+                        queue.Enqueue(b);
+                    }
+                }
+            }
+            finally { r.Tile = home; }
+            return (-1, 0);
         }
 
         /// <summary>Range with a full battery (a robot charging now could go later; long trips charge to full).</summary>

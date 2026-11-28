@@ -139,10 +139,19 @@ namespace KardashevAscent.Simulation.Robots
         /// <summary>The state of charge a hauling robot must have before it starts the next leg of its haul (KI-46 before each leg, 2026-11-26); 0 when none is asked. Cleared when it leaves a charger.</summary>
         internal double LegChargeShare;
 
+        /// <summary>
+        /// Moving toward far work through chargers (2026-11-29): the charger this idle robot drives to next, the task it is moving toward, and the charge it needs before it
+        /// sets off on that hop (0 once it has left). Not saved: the plan is made again within the hour after a load.
+        /// </summary>
+        internal int? RelocateTo;
+        internal WorkTask? RelocateFor;
+        internal double RelocateCharge;
+
         public bool NeedsCharge => Activity == RobotActivity.None && ChargerExists
                                    && (CoolSoc < RobotSpecs.ReturnToChargeFraction + ReserveFraction
                                        || (TripCharge > 0.0 && CoolSoc < TripCharge - 1e-6)
-                                       || (LegChargeShare > 0.0 && CoolSoc < LegChargeShare - 1e-6));
+                                       || (LegChargeShare > 0.0 && CoolSoc < LegChargeShare - 1e-6)
+                                       || (RelocateCharge > 0.0 && !IsTravelling && Battery.StateOfCharge < RelocateCharge - 1e-3));
 
         /// <summary>State of charge counting the cold lock still to come.</summary>
         double CoolSoc => Battery.CapacityWh > 0.0 && ColdLockWh > 0.0
