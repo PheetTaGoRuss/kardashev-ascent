@@ -215,6 +215,9 @@ namespace KardashevAscent.Simulation.Game
 
         /// <summary>True when some hauler, with a full battery, could make the first segment of a waiting haul now (the dispatch check of KI-46 with the forecast air). An order that fails keeps waiting but is not counted as supply on its way.</summary>
         /// <summary>An order that no hauler could start for this long stops counting as supply on its way ([rule] TBD).</summary>
+        /// <summary>A loaded haul with less than this left to unload (the smallest load a haul is planned for, MinHaulLoadKg) is returned to its source and ended ([rule] TBD).</summary>
+        const double HaulDustKg = 5.0;
+
         const double HaulStaleHours = 24.0;
 
         bool HaulPickupReachable(HaulOrder o)
@@ -367,6 +370,14 @@ namespace KardashevAscent.Simulation.Game
                     Workforce.Release(t);
                     if (o.Kg <= 1e-9)
                     {
+                        Workforce.Unreserve(o.RobotId);
+                        haulBook.Remove(o.Id);
+                    }
+                    else if (o.Kg < HaulDustKg && o.WreckId == 0)
+                    {
+                        // a few kg are left and the depot has no room for them: they go back where they came from, so the carrier is free (found by the ten-year Mars bot: eight robots
+                        // were tied to loaded hauls of 0.001 kg for years; the target store trickled room, so the order never ended). Mass is kept.
+                        inventories.Move(PlaceId.Cargo(o.RobotId), PlaceId.Depot(o.FromTile), o.Material, o.Kg);
                         Workforce.Unreserve(o.RobotId);
                         haulBook.Remove(o.Id);
                     }

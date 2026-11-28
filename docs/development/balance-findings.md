@@ -398,3 +398,7 @@ The 12 kg copper loads: not a planner bug. Demand at the base for copper (about 
 | Bot: dawn battery under 20 % for 3 days with curtailment orders batteries (at most 10, one night of shortfall) | `Tests/EditMode/Game/BalanceBot.cs:132, :244` | The colony browned out each night on an empty battery and demand never grew |
 | Bot: payload under 100 kg splits the haul route with an outpost | `Tests/EditMode/Game/BalanceBot.cs:357` | Mines must send useful loads home |
 | Bot: aluminium chain after 10 days of "too far" copper tasks, 8 cold-world slots kept, up to 4 pairs, 400 kg target | `Tests/EditMode/Game/BalanceBot.cs:218, :301-308` | Copper ore unreachable on cold worlds; aluminium stand-in covers copper |
+
+### 2026-11-28: dust loads (haul fix, [rule] TBD 5 kg)
+
+A loaded haul with under 5 kg left (the target pile had no room) tied its robot up for years (eight robots, found by the ten-year Mars bot). It now goes back to its source and the order ends (`PlanetSimulation.Hauls.cs`, `HaulDustKg`). Five-year bot with only this change: Mars milestone 1 day 38, milestone 2 day 393 (was 507), Viridia milestone 1 day 53, milestone 2 day 251 (was 261); year-5 used power 49.7 and 98.9 MW (was 81.5 and 138.6): both runs end on a different stall plateau (see the milestone-3 section on the draft PR); merged on Cube's decision.
