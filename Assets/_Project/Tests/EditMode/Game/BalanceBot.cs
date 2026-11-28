@@ -125,7 +125,33 @@ namespace KardashevAscent.Simulation.Tests.Game
             Assert.Fail(Environment.NewLine + string.Join(Environment.NewLine, lines));
         }
 
+        static int StallProbeDays = int.Parse(Environment.GetEnvironmentVariable("KA_PROBE") ?? "0");
+
+        [Test, Explicit("Balance tool: Mars-like for 3.1 game years, then a 4-day trace of robots, hauls and open tasks (KA_PROBE=day)")]
+        public void MarsStallProbe()
+        {
+            double au = SolarConstants.AstronomicalUnit, lum = SolarConstants.SolarLuminosity;
+            haulTrace.Clear();
+            string r = Run("Mars-like probe", new PlanetSolarParams(lum, 1.524 * au, 0.0934, 25.19 * Math.PI / 180.0, 336.0 * Math.PI / 180.0, 24.66, 686.98 * 24.0, 0.25, 0.3, -60.0), StallProbeDays + 6, false);
+            Assert.Fail(Environment.NewLine + r.Substring(0, Math.Min(r.Length, 300)) + Environment.NewLine + string.Join(Environment.NewLine, haulTrace));
+        }
+
+        [Test, Explicit("Balance tool: Viridia to the probe day, then a 4-day trace (KA_PROBE=day)")]
+        public void ViridiaStallProbe()
+        {
+            double au = SolarConstants.AstronomicalUnit, lum = SolarConstants.SolarLuminosity;
+            haulTrace.Clear();
+            string r = Run("Viridia probe", new PlanetSolarParams(lum, au, 0.0167, 23.44 * Math.PI / 180.0, 282.94 * Math.PI / 180.0, 24.0, 365.256 * 24.0, 0.32, 0.3, 25.0), StallProbeDays + 6, false);
+            Assert.Fail(Environment.NewLine + r.Substring(0, Math.Min(r.Length, 300)) + Environment.NewLine + string.Join(Environment.NewLine, haulTrace));
+        }
+
+        static int prevPanels; static double prevHaulKg;
         static bool FreeSlotRule = Environment.GetEnvironmentVariable("KA_FREE") == "1";   // off: on Viridia it cut used power 18 % (layout chaos); one-panel salvage for the post is enough
+        /// <summary>How many tiles nearest the base the bot fills with panels and batteries: 12 held Viridia at 383 panels (the ten-year run); a colony planner keeps farming outward.</summary>
+        static readonly int PanelTiles = int.Parse(Environment.GetEnvironmentVariable("KA_TILES") ?? "12");
+        static bool YardRule = Environment.GetEnvironmentVariable("KA_YARDS") == "1";
+        static bool StationRule = Environment.GetEnvironmentVariable("KA_STATIONS") == "1";
+        static bool TransportRule = Environment.GetEnvironmentVariable("KA_TRANSPORT") == "1";
         static bool AluminiumRule = Environment.GetEnvironmentVariable("KA_ALU") != "0";
         static double aluMadeKg;
         static bool DawnRule = Environment.GetEnvironmentVariable("KA_DAWN") != "0";
@@ -161,7 +187,12 @@ namespace KardashevAscent.Simulation.Tests.Game
                 }
                 for (int qt = 0; qt < sim.TileCount; qt++) if (sim.HasChargingBay(qt)) bays++;
                 string robots = string.Join(" ", robotSteps.OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Key} {100.0 * kv.Value / Math.Max(1, robotN):0}%"));
-                return $"day {day}: panels built {built}, ordered not built {ordered}, HV lines {hv}, charging stations {stations}, tiles with bays {bays}; gen {gen / n / 1e6:0.0} MW, used {used / n / 1e6:0.0} MW, curtailed {curt / n / 1e6:0.0} MW, battery at dawn {(dawn.Count > 0 ? dawn.Average() * 100.0 : double.NaN):0} % of {sim.BatteryCapacityWh / 1e6:0} MWh; stock Cu {sim.Materials[Material.Copper]:0} Al {sim.Materials[Material.Aluminium]:0} Rock {sim.Materials[Material.Rock]:0} Fe {sim.Materials[Material.Iron]:0} kg; robots ({sim.Workforce.Robots.Count}): {robots}; refinery {refW / n / 1e3:0.0} kW mean, running {100.0 * refOn / n:0} % of the time, aluminium made so far {aluMadeKg:0} kg, plants {sim.RefineryCount(RefineryKind.AluminaPlant)}+{sim.RefineryCount(RefineryKind.Electrolyser)}; copper mining task (steps): {string.Join(" / ", copperTask.OrderByDescending(kv => kv.Value).Take(3).Select(kv => kv.Value + "x " + kv.Key))}";
+                double m3W = sim.TypeITargetW * 1e-7, perPanelUsedW = built > 0 ? used / n / built : 0.0;
+                var bill = sim.BillToBuild(BuildingType.SolarPanel); double billKg = 0.0; foreach (Material bm in Materials.All) billKg += bill[bm];
+                double robotHours = robotN * 3.0, haulKg = sim.HaulTotals.KgMoved - prevHaulKg; int addedPanels = Math.Max(0, built - prevPanels);
+                string forecast = $"M3 target {m3W / 1e6:0} MW needs about {(perPanelUsedW > 0 ? m3W / perPanelUsedW : double.NaN):0} panels at {perPanelUsedW / 1e6:0.000} MW used each; panel bill {billKg:0} kg; robot hours per panel added {(addedPanels > 0 ? robotHours / addedPanels : double.NaN):0}; hauled {haulKg / 365.0:0} kg/day; robots by kind: {string.Join(" ", sim.Workforce.Robots.GroupBy(q => q.Kind).Select(g => g.Key + " " + g.Count()))}";
+                prevPanels = built; prevHaulKg = sim.HaulTotals.KgMoved;
+                return $"day {day}: panels built {built}, ordered not built {ordered}, HV lines {hv}, charging stations {stations}, tiles with bays {bays}; gen {gen / n / 1e6:0.0} MW, used {used / n / 1e6:0.0} MW, curtailed {curt / n / 1e6:0.0} MW, battery at dawn {(dawn.Count > 0 ? dawn.Average() * 100.0 : double.NaN):0} % of {sim.BatteryCapacityWh / 1e6:0} MWh; stock Cu {sim.Materials[Material.Copper]:0} Al {sim.Materials[Material.Aluminium]:0} Rock {sim.Materials[Material.Rock]:0} Fe {sim.Materials[Material.Iron]:0} kg; robots ({sim.Workforce.Robots.Count}): {robots}; refinery {refW / n / 1e3:0.0} kW mean, running {100.0 * refOn / n:0} % of the time, aluminium made so far {aluMadeKg:0} kg, plants {sim.RefineryCount(RefineryKind.AluminaPlant)}+{sim.RefineryCount(RefineryKind.Electrolyser)}; {forecast}; copper mining task (steps): {string.Join(" / ", copperTask.OrderByDescending(kv => kv.Value).Take(3).Select(kv => kv.Value + "x " + kv.Key))}";
             }
         }
 
@@ -171,6 +202,26 @@ namespace KardashevAscent.Simulation.Tests.Game
             double au = SolarConstants.AstronomicalUnit, lum = SolarConstants.SolarLuminosity;
             YearlyTable = true; yearlyOut.Clear();
             string r = Run("Mars-like 5y", new PlanetSolarParams(lum, 1.524 * au, 0.0934, 25.19 * Math.PI / 180.0, 336.0 * Math.PI / 180.0, 24.66, 686.98 * 24.0, 0.25, 0.3, -60.0), 1826, false);
+            YearlyTable = false;
+            Assert.Fail(Environment.NewLine + r + Environment.NewLine + "YEARLY" + Environment.NewLine + string.Join(Environment.NewLine, yearlyOut));
+        }
+
+        [Test, Explicit("Balance tool: Viridia for ten game years with a yearly table")]
+        public void ViridiaTenYears()
+        {
+            double au = SolarConstants.AstronomicalUnit, lum = SolarConstants.SolarLuminosity;
+            YearlyTable = true; yearlyOut.Clear(); prevPanels = 0; prevHaulKg = 0.0;
+            string r = Run("Viridia 10y", new PlanetSolarParams(lum, au, 0.0167, 23.44 * Math.PI / 180.0, 282.94 * Math.PI / 180.0, 24.0, 365.256 * 24.0, 0.32, 0.3, 25.0), 3652, false);
+            YearlyTable = false;
+            Assert.Fail(Environment.NewLine + r + Environment.NewLine + "YEARLY" + Environment.NewLine + string.Join(Environment.NewLine, yearlyOut));
+        }
+
+        [Test, Explicit("Balance tool: Mars-like for ten game years with a yearly table")]
+        public void MarsTenYears()
+        {
+            double au = SolarConstants.AstronomicalUnit, lum = SolarConstants.SolarLuminosity;
+            YearlyTable = true; yearlyOut.Clear(); prevPanels = 0; prevHaulKg = 0.0;
+            string r = Run("Mars-like 10y", new PlanetSolarParams(lum, 1.524 * au, 0.0934, 25.19 * Math.PI / 180.0, 336.0 * Math.PI / 180.0, 24.66, 686.98 * 24.0, 0.25, 0.3, -60.0), 3652, false);
             YearlyTable = false;
             Assert.Fail(Environment.NewLine + r + Environment.NewLine + "YEARLY" + Environment.NewLine + string.Join(Environment.NewLine, yearlyOut));
         }
@@ -194,7 +245,7 @@ namespace KardashevAscent.Simulation.Tests.Game
         {
             var sphere = HexSphere.Create(12);
             var surface = PlanetSurface.Generate(sphere, new SurfaceSettings(7));
-            var sim = new PlanetSimulation(sphere, surface, planet) { WiredGrid = true, LogisticsEnabled = true };   // the new-game defaults (SimulationRunner)
+            var sim = new PlanetSimulation(sphere, surface, planet) { WiredGrid = true, LogisticsEnabled = true, DockOverflowEnabled = Environment.GetEnvironmentVariable("KA_DOCK") == "1" };   // the new-game defaults (SimulationRunner)
             int exhausted = 0; var exhaustedWhat = new List<string>();
             sim.DepositExhausted += (tile, m) => { exhausted++; exhaustedWhat.Add($"{m}@d{(int)(sim.TimeHours / 24)}"); };
             var outpostNotes = new List<string>();
@@ -230,11 +281,25 @@ namespace KardashevAscent.Simulation.Tests.Game
             string robotNote = "";
             int aluTooFarDays = 0, aluWant = 0, aluWantDay = 0, aluPlants = 0, aluElectro = 0, aluFirstDay = -1; aluMadeKg = 0.0;
             sim.RefineDone += (proc, kg) => { if (proc == RefineProcess.Aluminium) aluMadeKg += kg; };
+            int trAll = 0, trHaul = 0, trDays = 0, trOrdered = 0;
             bool dawnWasDay = false; int dawnLowDays = 0, pendingBatt = 0; double dawnCurt = 0.0, duskStored = 0.0;
             var yr = new YearAcc(); var yearRows = new List<string>(); bool yrDay = false;
             for (int hour = 0; hour < 24 * days; hour += 3)
             {
                 if (YearlyTable) yr.Step(sim, ref yrDay);
+                if (StallProbeDays > 0 && hour >= 24 * StallProbeDays && hour < 24 * StallProbeDays + 24 * 4 && hour % 12 == 0)
+                    haulTrace.Add($"t={hour} h: gridServed {sim.Grid.Last.ServedW / 1e6:0.0} MW top-up {sim.Grid.Last.TopUpServedW / 1e6:0.00} dock {sim.Grid.Last.DockServedW / 1e6:0.00} robotChargingW {sim.RobotChargingW:0} battery {sim.BatteryStoredWh / Math.Max(1.0, sim.BatteryCapacityWh):0.00} brownout {sim.IsBrownout} robots: " + string.Join(" | ", sim.Workforce.Robots.Select(q => $"R{q.Id} {(q.Task.HasValue ? q.Task.Value.Kind + "@" + q.Task.Value.Tile + "." + q.Task.Value.Slot : "none")} tile{q.Tile} {q.Activity} soc{q.Battery.StateOfCharge:0.00} trip{q.TripCharge:0.00} chg{q.LastChargeW:0}W fac{(q.Facility.HasValue ? q.Facility.Value.Tile + "." + q.Facility.Value.Slot : "-")} route{q.Route.Count}")) + " || hauls: " + string.Join(" ", sim.HaulOrders().Select(o => $"#{o.Id} {o.Material} {o.Kg:0.000}kg {o.From}>{o.To} {(o.Loaded ? "L" : "w")}R{o.RobotId}")) + " || open: " + string.Join(" ; ", sim.Workforce.Tasks.Open.Take(12).Select(q => q.Task.Kind + "@" + q.Task.Tile + " " + q.State + " " + (q.Reason ?? ""))));
+                if (TransportRule && sim.MilestonesReached >= 2)
+                {
+                    foreach (var tr in sim.Workforce.Robots) { trAll++; if (tr.Task.HasValue && tr.Task.Value.Kind == TaskKind.Haul) trHaul++; }
+                    if (hour % 24 == 0 && trAll > 0)
+                    {
+                        trDays = trHaul > 0.5 * trAll ? trDays + 1 : 0; trHaul = 0; trAll = 0;
+                        int transports = sim.Workforce.Robots.Count(q => q.Kind == RobotKind.Transport), others = sim.Workforce.Robots.Count - transports;
+                        // a Transport robot (existing kind, made at the workshop) when hauling has taken over half the robot hours for 10 days; one at a time; at most twice the other robots (game-side rule [rule] TBD)
+                        if (trDays >= 10 && transports == trOrdered && transports < 2 * others && sim.OrderRobot(RobotKind.Transport) == null) { trOrdered++; trDays = 0; }
+                    }
+                }
                 if (DawnRule)
                 {
                     dawnCurt += sim.CurtailedW;
@@ -292,6 +357,25 @@ namespace KardashevAscent.Simulation.Tests.Game
 
                 // from milestone 1 the trunk lines that are too thin become high-voltage lines, the most loaded first (the Guide's advice for the High-voltage line)
                 if (UpgradeTrunk && sim.MilestonesReached >= 1 && hour % 24 == 0 && sim.WireLinks().Count(q => q.HighVoltage && !q.Built) < 2) hvPlaced += UpgradeThinLines(sim, home, 2);
+                // a tile whose open pile is full of leftovers has no room for the lithium its battery sites wait for (found by the ten-year Viridia bot: 19 battery sites starved for years and
+                // filled the construction queue): a storage yard on that tile (it is built from the leftovers lying there)
+                if (YardRule && hour % 24 == 0)
+                {
+                    int yardsMade = 0;
+                    foreach (int yt in Enumerable.Range(0, sim.TileCount).Where(q => sim.StorageCount(q, BuildingType.StorageYard) == 0 && Enumerable.Range(0, sim.SlotCount(q)).Any(qs => sim.GetBuilding(q, qs) == BuildingType.Battery && sim.IsUnderConstruction(q, qs)) && sim.RoomAt(q, Material.Lithium) < 1.0).Take(3))
+                    {
+                        for (int sl = 0; sl < sim.SlotCount(yt) && yardsMade < 3; sl++) if (sim.CanPlace(BuildingType.StorageYard, yt, sl) && sim.PlaceStorage(BuildingType.StorageYard, yt, sl)) { yardsMade++; break; }
+                    }
+                }
+                // charging capacity grows with the crew: robots charging on the landing tile live on the lander's RTGs (about 440 W for all of them, RobotUpkeep), so from milestone 1 the crew's stations stand on the
+                // nearest grid-powered tiles instead (a station takes 6 robots at 5 kW from the grid): one more whenever there are more than 4 robots per station off the landing tile
+                if (StationRule && hour % 24 == 0 && sim.MilestonesReached >= 1 && sim.Workforce.Robots.Count > 6)
+                {
+                    var stationTiles = inRange.Where(q => q != home && sim.IsPowered(q)).Take(6).ToList();
+                    int offStations = stationTiles.Sum(q => Enumerable.Range(0, sim.SlotCount(q)).Count(sl => sim.GetBuilding(q, sl) == BuildingType.ChargingStation));
+                    if (sim.Workforce.Robots.Count > 4 * Math.Max(1, offStations) && sim.Materials[Material.Iron] > 2000.0)
+                        foreach (int q in stationTiles) { bool placed = false; for (int sl = sim.SlotCount(q) - 1; sl >= 0 && !placed; sl--) placed = sim.PlaceChargingStation(q, sl); if (placed) break; }
+                }
                 // aluminium chain (decided 2026-11-27, bot behaviour inside existing systems): when every copper mining task has said "too far" for 10 days, build an alumina plant and an electrolyser
                 // next to the workshop at the base (more, up to four pairs, every 20 days while aluminium is short) and keep aluminium in stock; the stand-in chooser then spends it instead of copper
                 if (AluminiumRule && hour % 24 == 0)
@@ -396,11 +480,13 @@ namespace KardashevAscent.Simulation.Tests.Game
                 // the outposts toward the deposit come first
                 bool copperHold = target.TryGetValue(Material.Copper, out int cuT0) && cuT0 > 0 && sim.MiningWarning(cuT0, Material.Copper) != null
                                   && sim.Materials[Material.Copper] + sim.Materials[Material.Aluminium] / KardashevAscent.Simulation.Resources.StandIns.AluminiumPerCopperKg < 130.0;
+                if (StallProbeDays > 0 && hour >= 24 * StallProbeDays && hour < 24 * StallProbeDays + 24 * 2 && hour % 12 == 0)
+                    haulTrace.Add($"GATES t={hour}: saveForRobot {saveForRobot} copperHold {copperHold} copperComing {copperComing} Cu {sim.Materials[Material.Copper]:0} Al {sim.Materials[Material.Aluminium]:0} queue {sim.ConstructionQueueCount} (limit {3 + sim.Workforce.Robots.Count}) gen {sim.GenerationW / 1e6:0.0} demand {sim.DemandW / 1e6:0.0} inRange {inRange.Count} poweredInRange {inRange.Take(PanelTiles).Count(q => sim.IsPowered(q))} freeSlotsOnPowered {inRange.Take(PanelTiles).Where(q => sim.IsPowered(q)).Sum(q => FreeSlots(sim, q))} robots {sim.Workforce.Robots.Count} idleCharging {sim.Workforce.Robots.Count(q => q.Activity == RobotActivity.Charging && !q.Task.HasValue)} sites: " + string.Join(" ", Enumerable.Range(0, sim.TileCount).SelectMany(qt => Enumerable.Range(0, sim.SlotCount(qt)).Where(qs => sim.GetBuilding(qt, qs) != BuildingType.None && sim.IsUnderConstruction(qt, qs)).Select(qs => sim.GetBuilding(qt, qs) + "@" + qt + "." + qs + ":" + sim.ConstructionProgress(qt, qs).ToString("0.00") + " reach[" + sim.WorkReachProblem(qt) + "]"))) + " TILES: " + string.Join(" | ", new[] { 472, 474, 482, 483, 494, 1172, 1173, 1183 }.Select(qt => qt + " room Li " + sim.RoomAt(qt, Material.Lithium).ToString("0") + " have Li " + sim.KgAt(qt, Material.Lithium).ToString("0") + " Rock " + sim.KgAt(qt, Material.Rock).ToString("0") + " Fe " + sim.KgAt(qt, Material.Iron).ToString("0") + " Cu " + sim.KgAt(qt, Material.Copper).ToString("0") + " yards " + sim.StorageCount(qt, BuildingType.StorageYard))) + " stock Li " + sim.Materials[Material.Lithium].ToString("0") + " Fe " + sim.Materials[Material.Iron].ToString("0") + " Rock " + sim.Materials[Material.Rock].ToString("0"));
                 if (!saveForRobot && !copperHold && (copperComing || sim.Materials[Material.Copper] > 150.0) && sim.ConstructionQueueCount < 3 + sim.Workforce.Robots.Count)
                 {
                     int slots = 0;
                     if (sim.GenerationW < 2.0 * Math.Max(sim.DemandW, 2e5))
-                        foreach (int t in new[] { home }.Concat(inRange.Take(12)).Where(q => sim.IsPowered(q)))
+                        foreach (int t in new[] { home }.Concat(inRange.Take(PanelTiles)).Where(q => sim.IsPowered(q)))
                         {
                             for (int s = 0; s < sim.SlotCount(t) && slots < 1; s++)
                                 if (!(t == home && refSlots.Contains(s)) && !(FreeSlotRule && sim.MilestonesReached >= 1 && FreeSlots(sim, t) <= 1 && sim.WireLinks().Any(w => w.From == t || w.To == t)) && sim.CanPlace(BuildingType.SolarPanel, t, s) && sim.PlacePanel(t, s, 0.35, Math.PI)) slots++;
@@ -413,7 +499,7 @@ namespace KardashevAscent.Simulation.Tests.Game
                         if (farm > 0) Powered(sim, sphere, farm);
                     }
                     if (sim.BatteryCapacityWh < Math.Max(sim.DemandW, sim.DemandTargetW) * 16.0 || pendingBatt > 0)
-                        foreach (int t in new[] { home }.Concat(inRange.Skip(1).Take(12)).Where(q => sim.IsPowered(q)))
+                        foreach (int t in new[] { home }.Concat(inRange.Skip(1).Take(PanelTiles)).Where(q => sim.IsPowered(q)))
                             if (Enumerable.Range(0, sim.SlotCount(t)).Any(s => !(t == home && refSlots.Contains(s)) && sim.PlaceBattery(t, s))) { if (pendingBatt > 0) pendingBatt--; break; }
                 }
 

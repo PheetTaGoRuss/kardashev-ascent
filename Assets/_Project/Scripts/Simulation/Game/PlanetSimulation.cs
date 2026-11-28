@@ -167,6 +167,7 @@ namespace KardashevAscent.Simulation.Game
             Grid.Battery.UsableShare = BatteryUsableShare;   // a margin until the surface temperature is known
             // Chargers on an island are served from the island's own sources, before the lander grid is stepped.
             var islandOffers = ServeIslands(dt, out double islandGenW, out double islandServedW, out double islandCurtailedW);
+            if (DockOverflowEnabled && Workforce.Robots.Count > DockOverflowAboveRobots) Upkeep.SplitDockOverflow(Grid.RtgPowerW(TimeHours / Rtg.HoursPerYear));   // what the RTGs cannot give the landing-tile dock is asked of the grid
             GridStep grid = Grid.Step(ComputeGeneration(), dt, TimeHours / Rtg.HoursPerYear,
                                       Upkeep.CriticalRequestW + Network.PowerW + ComputingLoadW() + WorkshopPowerW + CircuitLoadW, Upkeep.DockRequestW, Upkeep.TopUpRequestW);
             GenerationW = grid.GenerationW + islandGenW;
@@ -256,6 +257,12 @@ namespace KardashevAscent.Simulation.Game
         /// "Lines too thin" text when over a day more than <see cref="ThinLinesWarnShare"/> of what the generators make could not get through the lines, with the
         /// tile whose line carries most now; null otherwise. The advice is the Guide's: a high-voltage line there.
         /// </summary>
+        /// <summary>A crew of more robots than this outgrows the lander's RTGs as a charging dock and may ask the grid's spare power for the rest ([rule] TBD; the first eight robots charge on the RTGs as before, so the opening of every run is unchanged).</summary>
+        public const int DockOverflowAboveRobots = 8;
+
+        /// <summary>Off until the director decides the dock rule (proposal 2026-11-28): with it on, a crew above <see cref="DockOverflowAboveRobots"/> robots charges on the grid's spare power at the landing dock too.</summary>
+        public bool DockOverflowEnabled { get; set; }
+
         bool HasFreeSlotFor(BuildingType type, int tile)
         {
             for (int s = 0; s < SlotCount(tile); s++) if (CanPlace(type, tile, s)) return true;
