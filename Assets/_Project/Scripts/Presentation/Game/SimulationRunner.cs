@@ -227,6 +227,21 @@ namespace KardashevAscent.Presentation.Game
             if (Simulation == null)
                 return;
             ReadKeys();
+#if UNITY_EDITOR || DEVELOPMENT_BUILD
+            // Dev only (never in a shipped build): F8 toggles debug fast-forward, as many 6-hour steps a frame as fit in 12 ms (used for forecasts and diagnosis; the coarser step and planner are in DebugOptions.FastForward).
+            if (ScreenInput.KeyDown(KeyCode.F8))
+            {
+                Simulation.Debug.FastForward = !Simulation.Debug.FastForward;
+                UnityEngine.Debug.Log("Debug fast-forward " + (Simulation.Debug.FastForward ? "ON" : "off"));
+            }
+            if (Simulation.Debug.FastForward)
+            {
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                while (watch.ElapsedMilliseconds < 12)
+                    Simulation.Tick(6.0);
+                return;
+            }
+#endif
             double hours = Clock.Advance(Time.unscaledDeltaTime);
             if (hours > 0.0)
                 Simulation.Tick(hours);

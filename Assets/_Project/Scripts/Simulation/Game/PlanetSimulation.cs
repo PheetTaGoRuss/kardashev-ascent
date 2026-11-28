@@ -19,6 +19,9 @@ namespace KardashevAscent.Simulation.Game
     public sealed partial class PlanetSimulation : IPlanetSimulation
     {
         const double MaxStepHours = 0.25;
+        /// <summary>The longest step with debug fast-forward on, hours.</summary>
+        const double FastForwardStepHours = 1.0;
+        double lastPlanHours = double.NegativeInfinity;
 
         /// <summary>Placeholder farm size for one placed panel, m².</summary>
         public double PanelAreaM2 { get; set; } = 10_000.0;
@@ -134,7 +137,7 @@ namespace KardashevAscent.Simulation.Game
                 return;
             while (hours > 0.0)
             {
-                double dt = Math.Min(hours, MaxStepHours);
+                double dt = Math.Min(hours, Debug.FastForward ? FastForwardStepHours : MaxStepHours);
                 Step(dt);
                 hours -= dt;
             }
@@ -146,27 +149,28 @@ namespace KardashevAscent.Simulation.Game
         void Step(double dt)
         {
             stepping = true;
+            long pts = SimProfile.Start();
             try { StepCore(dt); }
-            finally { stepping = false; }
+            finally { stepping = false; SimProfile.Stop("TOTAL StepCore", pts); }
         }
 
         void StepCore(double dt)
         {
             ApplyDebugOptions();
             TimeHours += dt;
-            UpdateStar();
+            { long pt = SimProfile.Start(); UpdateStar(); SimProfile.Stop("UpdateStar", pt); }
 
             // Robots at the lander charge from its RTGs first (D10); elsewhere, robots below 20 % charge right after the
             // colony and the rest top up from spare power (D6).
-            StepCircuits(dt);   // a circuit in a charging station decides whether the station charges
-            Movement moving = CurrentMovement();
+            { long pt = SimProfile.Start(); StepCircuits(dt); SimProfile.Stop("StepCircuits", pt); }   // a circuit in a charging station decides whether the station charges
+            long ptm = SimProfile.Start(); Movement moving = CurrentMovement(); SimProfile.Stop("CurrentMovement", ptm);
             Workforce.Movement = moving;
-            Upkeep.Plan(Workforce, RobotFacilities(), dt, moving);
+            { long pt = SimProfile.Start(); Upkeep.Plan(Workforce, RobotFacilities(), dt, moving); SimProfile.Stop("UpkeepPlan", pt); }
             // The network hub and relays draw as a priority load: they stay up until the colony itself browns out.
             Grid.BaselineW = Colony.BaseW;
             Grid.Battery.UsableShare = BatteryUsableShare;   // a margin until the surface temperature is known
             // Chargers on an island are served from the island's own sources, before the lander grid is stepped.
-            var islandOffers = ServeIslands(dt, out double islandGenW, out double islandServedW, out double islandCurtailedW);
+            long pti = SimProfile.Start(); var islandOffers = ServeIslands(dt, out double islandGenW, out double islandServedW, out double islandCurtailedW); SimProfile.Stop("ServeIslands", pti);
             GridStep grid = Grid.Step(ComputeGeneration(), dt, TimeHours / Rtg.HoursPerYear,
                                       Upkeep.CriticalRequestW + Network.PowerW + ComputingLoadW() + WorkshopPowerW + CircuitLoadW, Upkeep.DockRequestW, Upkeep.TopUpRequestW);
             GenerationW = grid.GenerationW + islandGenW;
@@ -183,21 +187,21 @@ namespace KardashevAscent.Simulation.Game
             var shelter = ShelterTiles();
             Upkeep.Apply(Workforce, dt, grid.DockServedW, grid.PriorityServedW - networkServedW, topUpW, IsFlaringStar, moving,
                          Materials, LiveAirTemperatureAt(BaseTileId), LiveAirTemperatureAt, shelter.Contains, islandOffers);
-            HandleRobotWeather();
-            ExposeWrecks();
-            StepRescue(dt);
-            StepChemistry(dt);
-            StepKnowledge();
-            AccumulateWeatherWaits(dt);
+            { long pt = SimProfile.Start(); HandleRobotWeather(); SimProfile.Stop("HandleRobotWeather", pt); }
+            { long pt = SimProfile.Start(); ExposeWrecks(); SimProfile.Stop("ExposeWrecks", pt); }
+            { long pt = SimProfile.Start(); StepRescue(dt); SimProfile.Stop("StepRescue", pt); }
+            { long pt = SimProfile.Start(); StepChemistry(dt); SimProfile.Stop("StepChemistry", pt); }
+            { long pt = SimProfile.Start(); StepKnowledge(); SimProfile.Stop("StepKnowledge", pt); }
+            { long pt = SimProfile.Start(); AccumulateWeatherWaits(dt); SimProfile.Stop("AccumulateWeatherWaits", pt); }
             RobotChargingW = Upkeep.ChargingW;
             Network.SetPowered(!Grid.IsBrownout);
-            Workforce.UpdateConnections(dt);
-            DeliverHeldFindings();
+            { long pt = SimProfile.Start(); Workforce.UpdateConnections(dt); SimProfile.Stop("UpdateConnections", pt); }
+            { long pt = SimProfile.Start(); DeliverHeldFindings(); SimProfile.Stop("DeliverHeldFindings", pt); }
             haulLedger.RecordEnergy(Upkeep.HaulDriveWh);   // what driving with cargo aboard cost
             Upkeep.HaulDriveWh = 0.0;
-            AdvanceFieldWork(dt);
-            EvaluateRules();   // step 7a: rules evaluate (mission operations 5.3)
-            PlanHauls();
+            { long pt = SimProfile.Start(); AdvanceFieldWork(dt); SimProfile.Stop("AdvanceFieldWork", pt); }
+            { long pt = SimProfile.Start(); EvaluateRules(); SimProfile.Stop("EvaluateRules", pt); }   // step 7a: rules evaluate (mission operations 5.3)
+            { long pt = SimProfile.Start(); if (!Debug.FastForward || TimeHours - lastPlanHours >= DebugOptions.PlanEveryHours - 1e-9) { lastPlanHours = TimeHours; PlanHauls(); } SimProfile.Stop("PlanHauls", pt); }
             Settle(null);
             // Used power: what reached the loads (the Workshop's included) or went into the battery; curtailed power is not used.
             // What the priority loads took beyond the network and the robots' critical charging is the Workshop's, the refineries'

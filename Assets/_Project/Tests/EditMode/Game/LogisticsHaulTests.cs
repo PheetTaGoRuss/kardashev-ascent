@@ -142,6 +142,23 @@ namespace KardashevAscent.Simulation.Tests.Game
             Assert.AreEqual(before, Everything(sim), 6.0, "mass is kept (a little goes to repairs)");
         }
 
+        /// <summary>Debug fast-forward is a dev tool: a coarser step and a slower planner, mass still kept, results close to the normal step (the bot reports the drift on a long run).</summary>
+        [Test]
+        public void DebugFastForward_KeepsMass_AndStaysCloseToTheNormalStep()
+        {
+            var normal = Make(); var fast = Make();
+            fast.Debug.FastForward = true;
+            int near = LandNeighbour(normal);
+            normal.SetStockTarget(near, Material.Iron, 300.0); fast.SetStockTarget(near, Material.Iron, 300.0);
+            double before = Everything(fast);
+            for (int i = 0; i < 400; i++) { normal.Tick(1.0); fast.Tick(1.0); Assert.LessOrEqual(Everything(fast), before + 1e-6, "no mass appears"); }
+            Assert.AreEqual(300.0, normal.KgAt(near, Material.Iron), 1e-6);
+            Assert.AreEqual(300.0, fast.KgAt(near, Material.Iron), 1e-6, "the same haul gets done");
+            Assert.AreEqual(normal.DayAveragePowerW, fast.DayAveragePowerW, 0.05 * Math.Max(1.0, normal.DayAveragePowerW), "the day-average used power stays within 5 %");
+            Assert.IsTrue(fast.Debug.EverUsed, "the screen says DEBUG");
+            Assert.IsFalse(normal.Debug.AnyOn, "off by default");
+        }
+
         [Test]
         public void SaveAndLoadInTheMiddleOfAHaul_FinishesIt()
         {
