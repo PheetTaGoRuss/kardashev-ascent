@@ -211,5 +211,31 @@ namespace KardashevAscent.Simulation.Tests.Game
             Assert.AreEqual(1.0, RobotCatalog.Efficiency(RobotKind.Transport, TaskKind.Haul, 0) / RobotCatalog.Profile(RobotKind.Transport)[RobotAttribute.Speed], 1e-12);
             Assert.IsFalse(RobotCatalog.CanDo(RobotKind.Research, TaskKind.Haul, 10), "researchers do not haul");
         }
+
+        [Test]
+        public void LithiumHydroxideOnABatteryTile_DoesNotUseUpTheLithiumLaydownRoom()
+        {
+            // Viridia bot, 2026-11-29: lithium waiting on an open pile met moist air and became LiOH. LiOH is hazardous like
+            // lithium, so it filled the site's laydown room; room for lithium stayed 0 and 19 battery sites starved for years.
+            var sim = Make();
+            int tile = LandNeighbour(sim);
+            Assert.IsTrue(sim.PlaceBattery(tile, 8));
+            double needLi = sim.ConstructionRemainingAt(tile, 8)[Material.Lithium];
+            Assume.That(needLi, Is.GreaterThan(0.0), "a battery site needs lithium");
+            Assert.AreEqual(needLi, sim.RoomAt(tile, Material.Lithium), 1e-9, "room for what the site needs");
+            sim.PutMaterials(tile, Material.LithiumHydroxide, needLi * 3.0);
+            Assert.AreEqual(needLi, sim.RoomAt(tile, Material.Lithium), 1e-9, "reaction products on the pile do not take the site's room");
+            sim.PutMaterials(tile, Material.Lithium, needLi * 0.25);
+            Assert.AreEqual(needLi * 0.75, sim.RoomAt(tile, Material.Lithium), 1e-9, "lithium already there still counts");
+        }
+
+        [Test]
+        public void HazardousMassWithNoSiteNeedingIt_StillLeavesNoRoomOnATileWithoutAStore()
+        {
+            var sim = Make();
+            int tile = LandNeighbour(sim);
+            sim.PutMaterials(tile, Material.LithiumHydroxide, 10.0);
+            Assert.AreEqual(0.0, sim.RoomAt(tile, Material.Lithium), 1e-9, "no site, no sealed store: no room for lithium");
+        }
     }
 }
