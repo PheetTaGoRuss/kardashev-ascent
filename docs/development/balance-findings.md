@@ -408,3 +408,19 @@ A loaded haul with under 5 kg left (the target pile had no room) tied its robot 
 - **Profile (Viridia, after milestone 2, `KA_PROFILE=1`, test `ViridiaTwoYears`):** 64-67 s of wall time per game year. Top parts of the step: PlanHauls 37 s (the mine-push loop alone 35 s: it worked out a payload for every depot every step), ServeIslands 9 s, StepKnowledge 5 s, Upkeep plan 0.8 s, CurrentMovement 0.7 s. Optimized the mine-push loop to work out the payload only for a mine that has ore to push: 44 s per game year (about 1.5 times faster), end state identical (730-day Viridia run: same milestone days and the same final-state line to the digit).
 - **Debug fast-forward** (`DebugOptions.FastForward`, off by default, never saved; dev key F8 in the editor and development builds only; the bot reads `KA_FF=1`): steps up to 1 h instead of 0.25 h and the haul planner every 6 game hours. About 15 times faster (Viridia 963 game days in 1 min 45 s). It drifts: Viridia milestone 1 day 76 (normal 53), milestone 2 day 217 (251); Mars milestone 1 day 43 (38), milestone 2 never (393). Use it for stall hunting and diagnosis only, never for merge checks.
 - **Stall detector** (`KA_STALLSTOP=1`): stops a run after two game years with no new panel and no rise in used power, and prints panels, queue, open hauls and robot states.
+
+## 2026-11-29: lithium laydown, hair-short sites, robots moving toward far work
+
+Found with the stall probe (`KA_PROBE=<day>`: site, building, reach and robot lines around that day). Fix 1 alone lost Viridia milestone 2 (it changed timing, not the cause); the cause was fix 3.
+
+- **Hazardous laydown:** on a tile with no sealed store, lithium that met moist air (LiOH) used up the laydown room a battery site needed for lithium, so the site starved for good. Mass of a class no site on the tile still needs now adds to that room (`PlanetSimulation.Storage.cs`, `UnneededClassMassKg`).
+- **Hair-short sites:** a site paid to 0.99999999999 of its bill sat in the queue for ever (0 % PowerLine sites; they count against the bot's queue gate of 3 + robots). A share within a billionth of 1 now counts as paid in full, and the work check looks at what is left of the bill (`Construction.cs`, `RobotsAtWork.cs CanAdvance`).
+- **Moving toward far work through chargers:** robots only drove straight to a task. On Viridia the copper mine at tile 496 was beyond one charge from every charger, and only robots that happened to be near it worked it. After about day 120 all 16 robots stood at the base, every copper haul said "too far", and panels stopped at 107. Now an idle robot at a charger drives charger to charger toward such a task, charges at each stop, and takes the task once it is in range; one robot per far tile, planned hourly (`Workforce.cs PlanRelocations`).
+
+| Value | Where | Why |
+| --- | --- | --- |
+| Paid-in-full tolerance 1e-9 of the bill | `Game/Construction.cs`, `Game/PlanetSimulation.RobotsAtWork.cs` | Rounding left sites a hair short for ever |
+| A chain hop uses at most 85 % of a full charge (with the 20 % reserve) | `Robots/Workforce.cs` `MaxChainHopShare` | A longer hop trips the keep-enough-to-get-back rule halfway and turns the robot round |
+| Charge before a hop: hop share + 15 %, at least the resume level, at most 99 % | `Robots/Workforce.cs` `PlanRelocations` | Stops plug-in/plug-out flicker near full |
+
+Five-year bot with all three (merge check): Viridia milestone 1 day 53, milestone 2 day 258 (main 251; limit 288), 397 panels (107 with fix 1 alone); Mars milestone 1 day 38, milestone 2 day 375 (main 393), 217 panels; no deaths. The "ran out of iron or rock on day 42" line on Viridia is old (main and the ten-year run show it too).
