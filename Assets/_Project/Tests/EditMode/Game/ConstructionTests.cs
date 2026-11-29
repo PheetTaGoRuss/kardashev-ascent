@@ -68,6 +68,21 @@ namespace KardashevAscent.Simulation.Tests.Game
         }
 
         [Test]
+        public void Pay_AHairShortOfTheBill_CountsAsPaidInFull()
+        {
+            // The scarcest pile a hair short (1e-11 of the need, as after a little lithium reacted): the share is 1, not 1 - 1e-11,
+            // so the site is open work for robots and does not sit in the queue forever (2026-11-29).
+            var c = new Construction();
+            c.Start(1, 0, Bill(100.0, 10.0), 5.0);
+            MaterialStock stock = Stock(1000.0, 10.0 * (1.0 - 1e-11));
+            c.Pay(stock, null);
+            Assert.AreEqual(1.0, c.MaterialShare(1, 0), 0.0);
+            Assert.AreEqual(0.0, c.RemainingAt(1, 0).TotalKg, 0.0);
+            Assert.AreEqual(5.0, c.Work(1, 0, 10.0), 1e-12, "all the work hours can go in");
+            Assert.AreEqual(1, c.Pay(stock, null).Count);
+        }
+
+        [Test]
         public void Pay_TakesTheSameShareOfEveryMaterial_AsTheScarcestAllows()
         {
             var c = new Construction { TimeEnabled = false };

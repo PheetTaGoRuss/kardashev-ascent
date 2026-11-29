@@ -59,12 +59,13 @@ namespace KardashevAscent.Simulation.Game
             return tasks;
         }
 
-        /// <summary>True when the stock holds some of every material a site still needs.</summary>
+        /// <summary>True when the stock holds some of every material a site still needs (what is left of its bill, not the whole bill).</summary>
         bool CanAdvance(MaterialBill bill, double share, MaterialStock stock)
         {
-            if (share >= 1.0) return true;
+            if (share >= 1.0 - 1e-9) return true;
+            double left = 1.0 - share;
             foreach (var (m, kg) in bill.Items())
-                if (kg > 1e-9 && stock[m] <= 1e-9) return false;
+                if (kg * left > 1e-9 && stock[m] <= 1e-9) return false;
             return true;
         }
 

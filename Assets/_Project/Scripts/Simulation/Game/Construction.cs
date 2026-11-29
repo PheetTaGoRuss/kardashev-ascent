@@ -192,6 +192,10 @@ namespace KardashevAscent.Simulation.Game
                     foreach (var (m, kg) in s.Bill.Items())
                         stock.Take(m, kg * left * f);
                     s.Share = f >= 1.0 - 1e-12 ? 1.0 : s.Share + left * f;
+                    // A share within a billionth of 1 is paid in full: the same tolerance the finish check below uses. Before, a site paid to
+                    // 1 - 1e-11 (the scarcest pile a hair short, as when a little lithium had reacted) counted as paid here but not for the
+                    // work check, which then waited for stock of every material forever and kept the site in the queue (2026-11-29).
+                    if (s.Share > 1.0 - 1e-9) s.Share = 1.0;
                 }
                 if (s.Share < 1.0 - 1e-9 || s.WorkDone < s.WorkHours - 1e-9)
                 {

@@ -68,7 +68,7 @@ namespace KardashevAscent.Simulation.Tests.Game
         public void FiveYearsToMilestoneTwo()
         {
             double au = SolarConstants.AstronomicalUnit, lum = SolarConstants.SolarLuminosity;
-            Assert.Fail("\n" + Run("Viridia, 5 years", new PlanetSolarParams(lum, au, 0.0167, 23.44 * Math.PI / 180.0, 282.94 * Math.PI / 180.0, 24.0, 365.256 * 24.0, 0.32, 0.3, 25.0), 1826, false));
+            Assert.Fail("\n" + Run("Viridia, 5 years", new PlanetSolarParams(lum, au, 0.0167, 23.44 * Math.PI / 180.0, 282.94 * Math.PI / 180.0, 24.0, 365.256 * 24.0, 0.32, 0.3, 25.0), StallProbeDays > 0 ? StallProbeDays + 1 : 1826, false) + Environment.NewLine + "PROBE" + Environment.NewLine + string.Join(Environment.NewLine, haulTrace));
         }
 
         [Test, Explicit("Balance tool: the Earth-like colony for 140 days, to see the high-voltage trunk order get built")]
@@ -186,12 +186,13 @@ namespace KardashevAscent.Simulation.Tests.Game
         {
             double au = SolarConstants.AstronomicalUnit, lum = SolarConstants.SolarLuminosity;
             YearlyTable = true; yearlyOut.Clear();
-            string r = Run("Mars-like 5y", new PlanetSolarParams(lum, 1.524 * au, 0.0934, 25.19 * Math.PI / 180.0, 336.0 * Math.PI / 180.0, 24.66, 686.98 * 24.0, 0.25, 0.3, -60.0), 1826, false);
+            string r = Run("Mars-like 5y", new PlanetSolarParams(lum, 1.524 * au, 0.0934, 25.19 * Math.PI / 180.0, 336.0 * Math.PI / 180.0, 24.66, 686.98 * 24.0, 0.25, 0.3, -60.0), StallProbeDays > 0 ? StallProbeDays + 1 : 1826, false);
             YearlyTable = false;
-            Assert.Fail(Environment.NewLine + r + Environment.NewLine + "YEARLY" + Environment.NewLine + string.Join(Environment.NewLine, yearlyOut));
+            Assert.Fail(Environment.NewLine + r + Environment.NewLine + "YEARLY" + Environment.NewLine + string.Join(Environment.NewLine, yearlyOut) + Environment.NewLine + "PROBE" + Environment.NewLine + string.Join(Environment.NewLine, haulTrace));
         }
 
         static readonly List<string> yearlyOut = new List<string>();
+        static int StallProbeDays = int.Parse(Environment.GetEnvironmentVariable("KA_PROBE") ?? "0");
 
         static bool TraceHauls = Environment.GetEnvironmentVariable("KA_TRACE") == "1";
         static readonly List<string> haulTrace = new List<string>();
@@ -426,6 +427,25 @@ namespace KardashevAscent.Simulation.Tests.Game
                 // the outposts toward the deposit come first
                 bool copperHold = target.TryGetValue(Material.Copper, out int cuT0) && cuT0 > 0 && sim.MiningWarning(cuT0, Material.Copper) != null
                                   && sim.Materials[Material.Copper] + sim.Materials[Material.Aluminium] / KardashevAscent.Simulation.Resources.StandIns.AluminiumPerCopperKg < 130.0;
+                if (StallProbeDays > 0 && hour == 24 * StallProbeDays)
+                    for (int qt = 0; qt < sim.TileCount; qt++)
+                        for (int qs = 0; qs < sim.SlotCount(qt); qs++)
+                            if (sim.GetBuilding(qt, qs) == BuildingType.ChargingStation || sim.GetBuilding(qt, qs) == BuildingType.Battery && qt != sim.BaseTileId || sim.GetBuilding(qt, qs) == BuildingType.SolarPanel && !sim.IsPowered(qt))
+                                haulTrace.Add($"BLD {sim.GetBuilding(qt, qs)}@{qt}.{qs} built {!sim.IsUnderConstruction(qt, qs)} powered {sim.IsPowered(qt)} source {sim.IslandHasSource(qt, true)} hopsHome {Hops(sphere, sim.BaseTileId, qt)}");
+                if (StallProbeDays > 0 && hour >= 24 * StallProbeDays - 48 && hour <= 24 * StallProbeDays && hour % 6 == 0)
+                    haulTrace.Add($"ROBOTS t={hour} " + string.Join(" | ", sim.Workforce.Robots.Select(r => $"R{r.Id} @{r.Tile} {(r.Task.HasValue ? r.Task.Value.Kind + "@" + r.Task.Value.Tile + "." + r.Task.Value.Slot : "none")} {r.Activity} {r.Battery.UsableWh:0}Wh")) + " || OPEN " + string.Join(" | ", sim.Workforce.Tasks.Open.Take(12).Select(q => $"{q.Task.Kind}@{q.Task.Tile}.{q.Task.Slot} {q.State} w{q.Workers} {q.Reason}")));
+                if (StallProbeDays > 0 && hour == 24 * StallProbeDays)
+                    foreach (int qt in new[] { 484, 485, 495, 496 })
+                        haulTrace.Add($"REACH {qt}: work [{sim.WorkReachProblem(qt)}] cuWarning [{sim.MiningWarning(qt, Material.Copper)}] payloadHome {sim.FeasiblePayloadKg(qt, sim.BaseTileId, PlanetSimulation.BasePayloadKg):0} cost {sim.HaulCostText(qt, sim.BaseTileId, 44.0)}");
+                if (StallProbeDays > 0 && hour == 24 * StallProbeDays)
+                    foreach (int qt in Enumerable.Range(0, sim.TileCount))
+                        foreach (int qs in Enumerable.Range(0, sim.SlotCount(qt)).Where(qs => sim.GetBuilding(qt, qs) != BuildingType.None && sim.IsUnderConstruction(qt, qs)).Take(2))
+                        {
+                            double pay = sim.FeasiblePayloadKg(sim.BaseTileId, qt, PlanetSimulation.BasePayloadKg);
+                            haulTrace.Add($"SITE {sim.GetBuilding(qt, qs)}@{qt}.{qs} prog {sim.ConstructionProgress(qt, qs):0.00} payloadFromBase {pay:0.0} kg hours {sim.HaulCostHours(sim.BaseTileId, qt, pay):0.0} powered {sim.IsPowered(qt)} reach[{sim.WorkReachProblem(qt)}] remaining: "
+                                + string.Join(", ", sim.ConstructionRemainingAt(qt, qs).Items().Select(it => $"{it.Material} {it.Kg:0.0} kg (tile has {sim.KgAt(qt, it.Material):0.0}, room {sim.RoomAt(qt, it.Material):0.0}, base has {sim.KgAt(sim.BaseTileId, it.Material):0.0}, colony {sim.Materials[it.Material]:0.0})"))
+                                + " || tile holds: " + string.Join(", ", ((Material[])Enum.GetValues(typeof(Material))).Where(m => sim.KgAt(qt, m) > 1e-6).Select(m => $"{m} {sim.KgAt(qt, m):0.000}")));
+                        }
                 if (!saveForRobot && !copperHold && (copperComing || sim.Materials[Material.Copper] > 150.0) && sim.ConstructionQueueCount < 3 + sim.Workforce.Robots.Count)
                 {
                     int slots = 0;

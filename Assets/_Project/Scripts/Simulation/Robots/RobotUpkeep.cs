@@ -110,13 +110,13 @@ namespace KardashevAscent.Simulation.Robots
                     Leave(r);
                 // Charged to 80 %, or to what a long trip needs (TripCharge).
                 if (r.Activity == RobotActivity.Charging
-                    && r.Battery.StateOfCharge >= Math.Max(RobotSpecs.ResumeWorkFraction, r.TripCharge) - 1e-6)
+                    && r.Battery.StateOfCharge >= Math.Max(RobotSpecs.ResumeWorkFraction, Math.Max(r.TripCharge, r.RelocateCharge - 1e-3)) - 1e-6)
                     Leave(r);
                 // Above 20 % a robot doesn't wait at a charger that gave it nothing (no spare power): it goes back to
                 // work and charges again when it is below 20 % (design decision 2026-11-08: "keep working").
                 // A robot charging for a long trip waits: there is nothing else it can reach.
                 if (r.Activity == RobotActivity.Charging && r.Battery.StateOfCharge >= RobotSpecs.ReturnToChargeFraction
-                    && r.LastChargeW <= 0.0 && r.ChargedBefore && r.TripCharge <= 0.0)
+                    && r.LastChargeW <= 0.0 && r.ChargedBefore && r.TripCharge <= 0.0 && r.RelocateCharge <= 0.0)
                     Leave(r);
                 if (r.Activity == RobotActivity.Maintenance && r.Condition >= 1.0 - 1e-12 && !r.Battery.WornOut && !r.CriticallyDamaged)
                     Leave(r);

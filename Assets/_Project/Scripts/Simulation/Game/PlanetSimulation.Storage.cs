@@ -82,7 +82,30 @@ namespace KardashevAscent.Simulation.Game
             }
             if (double.IsPositiveInfinity(cap))
                 return null;
-            return cap + SiteLaydownKg(tile, storageClass);
+            double laydown = SiteLaydownKg(tile, storageClass);
+            // A tile with no sealed store holds hazardous solids and sealed liquids only as site laydown. What reacted there
+            // (lithium that met moist air is LiOH) is no longer a material any site needs, so it must not use up the laydown
+            // room: before, a few kg of LiOH on a battery tile left room 0 for lithium and the site starved for good (2026-11-29).
+            if (cap <= 0.0 && laydown > 0.0 && (storageClass == StorageClass.Hazardous || storageClass == StorageClass.SealedLiquid))
+                laydown += UnneededClassMassKg(tile, storageClass);
+            return cap + laydown;
+        }
+
+        /// <summary>Kg held in a tile's depot of materials of one class that no site on the tile still needs (reaction products and leftovers).</summary>
+        double UnneededClassMassKg(int tileId, StorageClass storageClass)
+        {
+            var needed = new HashSet<Material>();
+            foreach (var site in Build.Sites())
+            {
+                if (site.Tile != tileId) continue;
+                foreach (var (m, need) in Build.RemainingAt(site.Tile, site.Slot).Items())
+                    if (need > 0.0) needed.Add(m);
+            }
+            double kg = 0.0;
+            MaterialStock stock = inventories.StockOf(PlaceId.Depot(tileId));
+            foreach (Material m in (Material[])Enum.GetValues(typeof(Material)))
+                if (!needed.Contains(m) && stock[m] > 0.0 && MaterialCatalog.PropertiesOf(m).StorageClass == storageClass) kg += stock[m];
+            return kg;
         }
 
         /// <summary>What the sites on a tile still need of materials of one class: they may hold that much whatever the store.</summary>

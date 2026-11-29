@@ -117,6 +117,48 @@ namespace KardashevAscent.Simulation.Tests.Robots
         }
 
         [Test]
+        public void FarWork_BeyondOneCharge_IsReachedThroughAChargerOnTheWay()
+        {
+            // A survey farther than one charge from the base charger, with a charger part of the way: the idle robot drives to that charger, charges, and takes the survey
+            // from there (2026-11-29; before, work beyond one charge was only done by robots that happened to stand near it).
+            var sim = Create();
+            sim.WeatherEnabled = false;   // a storm on the way would send it to shelter first (that is right, but not what this test is about)
+            TestColony.AddCharger(sim);
+            Robot r0 = sim.Workforce.Robots[0];
+            Movement mv = sim.Workforce.Movement;
+            double p = sim.Routes.DrivePowerW, cap = r0.Battery.CapacityWh;
+            double E(int a, int b, double h) => p * h + mv.TripClimbWh(r0, a, b);
+            double[] fromBase = sim.Routes.HoursFrom(sim.BaseTileId);
+            int mid = -1, far = -1;
+            for (int a = 0; a < sim.TileCount && far < 0; a++)
+            {
+                if (a == sim.BaseTileId || sim.GetTile(a).IsWater || double.IsInfinity(fromBase[a]) || 0.2 + E(sim.BaseTileId, a, fromBase[a]) / cap > 0.75) continue;
+                double[] fromA = sim.Routes.HoursFrom(a);
+                for (int t = 0; t < sim.TileCount; t++)
+                    if (!sim.GetTile(t).IsWater && !double.IsInfinity(fromA[t]) && 0.2 + E(a, t, 2.0 * fromA[t]) / cap < 0.9
+                        && 0.2 + E(sim.BaseTileId, t, fromBase[t] + fromA[t]) / cap > 1.1) { mid = a; far = t; break; }
+            }
+            Assert.GreaterOrEqual(far, 0, "a tile beyond one charge, near one within reach");
+            sim.MovementEnabled = false;   // the far charger is built in place (the robots cannot reach it on one charge either)
+            TestColony.AddCharger(sim, mid);
+            sim.MovementEnabled = true;
+            Assert.IsTrue(sim.OrderSurvey(far));
+            bool atMid = false, surveying = false;
+            for (int i = 0; i < 4 * 400 && !surveying; i++)
+            {
+                sim.Tick(0.25);
+                foreach (Robot q in sim.Workforce.Robots)
+                {
+                    atMid |= q.Tile == mid;
+                    surveying |= q.Task.HasValue && q.Task.Value.Kind == TaskKind.Survey && q.Tile == far;
+                }
+            }
+            Assert.IsTrue(atMid, "it went by the charger on the way");
+            Assert.IsTrue(surveying, "it reached the survey and works on it");
+            foreach (Robot q in sim.Workforce.Robots) Assert.IsFalse(q.IsShutDown, "no robot ran empty on the way");
+        }
+
+        [Test]
         public void LowBattery_FarFromTheLander_DrivesBackToCharge()
         {
             var sim = Create();
