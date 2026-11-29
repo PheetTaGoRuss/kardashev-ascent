@@ -68,7 +68,10 @@ namespace KardashevAscent.Simulation.Tests.Game
         public void FiveYearsToMilestoneTwo()
         {
             double au = SolarConstants.AstronomicalUnit, lum = SolarConstants.SolarLuminosity;
-            Assert.Fail("\n" + Run("Viridia, 5 years", new PlanetSolarParams(lum, au, 0.0167, 23.44 * Math.PI / 180.0, 282.94 * Math.PI / 180.0, 24.0, 365.256 * 24.0, 0.32, 0.3, 25.0), StallProbeDays > 0 ? StallProbeDays + 1 : 1826, false) + Environment.NewLine + "PROBE" + Environment.NewLine + string.Join(Environment.NewLine, haulTrace));
+            YearlyTable = true; yearlyOut.Clear();
+            string vr = Run("Viridia, 5 years", new PlanetSolarParams(lum, au, 0.0167, 23.44 * Math.PI / 180.0, 282.94 * Math.PI / 180.0, 24.0, 365.256 * 24.0, 0.32, 0.3, 25.0), StallProbeDays > 0 ? StallProbeDays + 1 : 1826, false);
+            YearlyTable = false;
+            Assert.Fail("\n" + vr + Environment.NewLine + "YEARLY" + Environment.NewLine + string.Join(Environment.NewLine, yearlyOut) + Environment.NewLine + "PROBE" + Environment.NewLine + string.Join(Environment.NewLine, haulTrace));
         }
 
         [Test, Explicit("Balance tool: the Earth-like colony for 140 days, to see the high-voltage trunk order get built")]
@@ -133,7 +136,9 @@ namespace KardashevAscent.Simulation.Tests.Game
         }
 
         static bool StallStop = Environment.GetEnvironmentVariable("KA_STALLSTOP") == "1";
-        static readonly int AluDays = int.Parse(Environment.GetEnvironmentVariable("KA_ALUDAYS") ?? "5");
+        static readonly bool AluGate = Environment.GetEnvironmentVariable("KA_ALUGATE") != "0";   // 0: the main gates (copper only, aluminium rule after 10 days)
+        static readonly int AluDays = int.Parse(Environment.GetEnvironmentVariable("KA_ALUDAYS") ?? (AluGate ? "5" : "10"));
+        static double Cu(PlanetSimulation sim) => sim.Materials[Material.Copper] + (AluGate ? sim.Materials[Material.Aluminium] / KardashevAscent.Simulation.Resources.StandIns.AluminiumPerCopperKg : 0.0);
         static bool ProfileOn = Environment.GetEnvironmentVariable("KA_PROFILE") == "1";
         static System.Diagnostics.Stopwatch profWatch; static int profStartHour;
         static string ProfileReport(int endHour)
@@ -212,6 +217,7 @@ namespace KardashevAscent.Simulation.Tests.Game
 
         static string Run(string name, PlanetSolarParams planet, int days, bool full)
         {
+            KardashevAscent.Simulation.Robots.RobotUpkeep.DockSplit = Environment.GetEnvironmentVariable("KA_DOCK") != "0";
             var sphere = HexSphere.Create(12);
             var surface = PlanetSurface.Generate(sphere, new SurfaceSettings(7));
             var sim = new PlanetSimulation(sphere, surface, planet) { WiredGrid = true, LogisticsEnabled = true };   // the new-game defaults (SimulationRunner)
@@ -415,7 +421,7 @@ namespace KardashevAscent.Simulation.Tests.Game
                 // (no base chargers on cabled tiles: a power line costs 112 kg of copper a tile; chargers stand on outposts instead)
 
                 // robots, up to a crew of 12
-                if (robotsOrdered < 16 && sim.Materials[Material.Copper] + sim.Materials[Material.Aluminium] / KardashevAscent.Simulation.Resources.StandIns.AluminiumPerCopperKg > 120.0)
+                if (robotsOrdered < 16 && Cu(sim) > 120.0)
                 {
                     robotNote = sim.OrderRobot(RobotKind.General) ?? "ordered";
                     if (robotNote == "ordered") robotsOrdered++;
@@ -429,7 +435,7 @@ namespace KardashevAscent.Simulation.Tests.Game
                 // copper bootstrap: while the copper deposit is not on the haul chain and what copper there is (the aluminium stand-in counts, 0.494 kg per kg) cannot cover the next outpost on the way, home panels wait:
                 // the outposts toward the deposit come first
                 bool copperHold = target.TryGetValue(Material.Copper, out int cuT0) && cuT0 > 0 && sim.MiningWarning(cuT0, Material.Copper) != null
-                                  && sim.Materials[Material.Copper] + sim.Materials[Material.Aluminium] / KardashevAscent.Simulation.Resources.StandIns.AluminiumPerCopperKg < 130.0;
+                                  && Cu(sim) < 130.0;
                 if (StallProbeDays > 0 && hour == 24 * StallProbeDays)
                     for (int qt = 0; qt < sim.TileCount; qt++)
                         for (int qs = 0; qs < sim.SlotCount(qt); qs++)
@@ -449,7 +455,7 @@ namespace KardashevAscent.Simulation.Tests.Game
                                 + string.Join(", ", sim.ConstructionRemainingAt(qt, qs).Items().Select(it => $"{it.Material} {it.Kg:0.0} kg (tile has {sim.KgAt(qt, it.Material):0.0}, room {sim.RoomAt(qt, it.Material):0.0}, base has {sim.KgAt(sim.BaseTileId, it.Material):0.0}, colony {sim.Materials[it.Material]:0.0})"))
                                 + " || tile holds: " + string.Join(", ", ((Material[])Enum.GetValues(typeof(Material))).Where(m => sim.KgAt(qt, m) > 1e-6).Select(m => $"{m} {sim.KgAt(qt, m):0.000}")));
                         }
-                if (!saveForRobot && !copperHold && (copperComing || sim.Materials[Material.Copper] + sim.Materials[Material.Aluminium] / KardashevAscent.Simulation.Resources.StandIns.AluminiumPerCopperKg > 150.0) && sim.ConstructionQueueCount < 3 + sim.Workforce.Robots.Count)
+                if (!saveForRobot && !copperHold && (copperComing || Cu(sim) > 150.0) && sim.ConstructionQueueCount < 3 + sim.Workforce.Robots.Count)
                 {
                     int slots = 0;
                     if (sim.GenerationW < 2.0 * Math.Max(sim.DemandW, 2e5))

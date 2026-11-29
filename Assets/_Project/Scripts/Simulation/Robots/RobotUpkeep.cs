@@ -69,8 +69,12 @@ namespace KardashevAscent.Simulation.Robots
         /// ten-year Viridia bot). What the RTGs cannot give is asked of the grid the D6 way: a robot below 20 % asks for it as critical charging (served right after the colony), above 20 % as
         /// top-up (after critical, before the battery charges). Game rule, TBD; no robot-count threshold, a docked robot is capped at <see cref="DockRobotMaxW"/>.
         /// </summary>
+        /// <summary>Test-only switch: false turns the dock split off (balance runs compare with and without it).</summary>
+        public static bool DockSplit = true;
+
         public void SplitDockOverflow(Workforce workforce, double rtgW)
         {
+            if (!DockSplit) return;
             if (DockRequestW <= rtgW + 1e-9 || DockRequestW <= 0.0) return;
             double keep = Math.Max(0.0, rtgW) / DockRequestW;
             foreach (Robot r in workforce.Robots)
@@ -78,7 +82,7 @@ namespace KardashevAscent.Simulation.Robots
                 if (!dockRequest.TryGetValue(r.Id, out double d)) continue;
                 double rest = d * (1.0 - keep);
                 dockRequest[r.Id] = d * keep;
-                if (r.Battery.StateOfCharge < RobotSpecs.ReturnToChargeFraction - 1e-6 && Environment.GetEnvironmentVariable("KA_DOCKTOP") != "1")
+                if (r.Battery.StateOfCharge < RobotSpecs.ReturnToChargeFraction - 1e-6)
                 {
                     criticalRequest[r.Id] = (criticalRequest.TryGetValue(r.Id, out double c0) ? c0 : 0.0) + rest;
                     CriticalRequestW += rest;
