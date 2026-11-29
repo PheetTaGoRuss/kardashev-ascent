@@ -424,3 +424,11 @@ Found with the stall probe (`KA_PROBE=<day>`: site, building, reach and robot li
 | Charge before a hop: hop share + 15 %, at least the resume level, at most 99 % | `Robots/Workforce.cs` `PlanRelocations` | Stops plug-in/plug-out flicker near full |
 
 Five-year bot with all three (merge check): Viridia milestone 1 day 53, milestone 2 day 258 (main 251; limit 288), 397 panels (107 with fix 1 alone); Mars milestone 1 day 38, milestone 2 day 375 (main 393), 217 panels; no deaths. The "ran out of iron or rock on day 42" line on Viridia is old (main and the ten-year run show it too).
+
+## 2026-11-30: the bot spreads out (past the 12 nearest tiles)
+
+Viridia stopped growing in year 2 at about 380 panels with 78 % of the robots idle: the bot put panels and batteries only on the 12 nearest tiles in reach, and its next power line went to the nearest open tile anywhere (tiles 10, 23, 163 and so on), often out of reach, so those lines sat at 0 %. Now (`KA_EXPAND`, on unless 0) panels and batteries go on every powered tile in reach, and the next line goes to the nearest open tile robots can work on, one line at a time.
+
+Five-year bot: Viridia milestone 1 day 53, milestone 2 day 258 (unchanged), 1,023 panels (397 before), 323 MW used at year 5 (143), battery 6.8 GWh at 22 % at dawn (1 %); Mars unchanged (217 panels, milestone 2 day 375): Mars is held by copper and robot charging, not by tiles. No deaths.
+
+Milestone 3 (1 GW day-average on Viridia) now needs about three times this: night storage on that scale is the next wall (LFP takes about 0.09 kg of lithium per kWh; Viridia mined about 5 t of lithium in five years).

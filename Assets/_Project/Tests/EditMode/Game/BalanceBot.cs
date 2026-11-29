@@ -141,6 +141,8 @@ namespace KardashevAscent.Simulation.Tests.Game
             double years = (endHour - profStartHour) / 8766.0, wall = profWatch.Elapsed.TotalSeconds;
             return $"PROFILE after milestone 2: {years:0.00} game years in {wall:0} s wall = {wall / Math.Max(1e-9, years):0} s per game year; " + string.Join(", ", SimProfile.Seconds().Take(8).Select(kv => $"{kv.Key} {kv.Value:0.0} s"));
         }
+        /// <summary>Expansion (KA_EXPAND, on unless 0): panels and batteries on every powered tile in reach (not only the 12 nearest), and the next line goes to the nearest open tile robots can work on, one line at a time.</summary>
+        static bool Expand = Environment.GetEnvironmentVariable("KA_EXPAND") != "0";
         static bool FreeSlotRule = Environment.GetEnvironmentVariable("KA_FREE") == "1";   // off: on Viridia it cut used power 18 % (layout chaos); one-panel salvage for the post is enough
         static bool AluminiumRule = Environment.GetEnvironmentVariable("KA_ALU") != "0";
         static double aluMadeKg;
@@ -450,7 +452,7 @@ namespace KardashevAscent.Simulation.Tests.Game
                 {
                     int slots = 0;
                     if (sim.GenerationW < 2.0 * Math.Max(sim.DemandW, 2e5))
-                        foreach (int t in new[] { home }.Concat(inRange.Take(12)).Where(q => sim.IsPowered(q)))
+                        foreach (int t in new[] { home }.Concat(Expand ? inRange : inRange.Take(12)).Where(q => sim.IsPowered(q)))
                         {
                             for (int s = 0; s < sim.SlotCount(t) && slots < 1; s++)
                                 if (!(t == home && refSlots.Contains(s)) && !(FreeSlotRule && sim.MilestonesReached >= 1 && FreeSlots(sim, t) <= 1 && sim.WireLinks().Any(w => w.From == t || w.To == t)) && sim.CanPlace(BuildingType.SolarPanel, t, s) && sim.PlacePanel(t, s, 0.35, Math.PI)) slots++;
@@ -459,11 +461,13 @@ namespace KardashevAscent.Simulation.Tests.Game
                     // no room left on the powered tiles: lay a line toward the nearest open tile (112 kg of copper a tile) so the next panels can stand there
                     if (slots == 0 && sim.GenerationW < 2.0 * Math.Max(sim.DemandW, 2e5))
                     {
-                        int farm = land.Where(q => !sim.IsPowered(q) && !chargerTiles.Contains(q) && !sim.GetTile(q).IsWater && sim.IsOpenGround(q)).OrderBy(q => Hops(sphere, home, q)).ThenBy(q => q).FirstOrDefault();
+                        // expansion (2026-11-29): the next panel tile is the nearest open tile robots can work on, one line at a time (a line still being built waits)
+                        bool lineQueued = Expand && Enumerable.Range(0, sim.TileCount).Any(q => Enumerable.Range(0, sim.SlotCount(q)).Any(sl => sim.GetBuilding(q, sl) == BuildingType.PowerLine && sim.IsUnderConstruction(q, sl)));
+                        int farm = lineQueued ? 0 : (Expand ? inRange : land).Where(q => !sim.IsPowered(q) && !chargerTiles.Contains(q) && !sim.GetTile(q).IsWater && sim.IsOpenGround(q)).OrderBy(q => Hops(sphere, home, q)).ThenBy(q => q).FirstOrDefault();
                         if (farm > 0) Powered(sim, sphere, farm);
                     }
                     if (sim.BatteryCapacityWh < Math.Max(sim.DemandW, sim.DemandTargetW) * 16.0 || pendingBatt > 0)
-                        foreach (int t in new[] { home }.Concat(inRange.Skip(1).Take(12)).Where(q => sim.IsPowered(q)))
+                        foreach (int t in new[] { home }.Concat(Expand ? inRange.Skip(1) : inRange.Skip(1).Take(12)).Where(q => sim.IsPowered(q)))
                             if (Enumerable.Range(0, sim.SlotCount(t)).Any(s => !(t == home && refSlots.Contains(s)) && sim.PlaceBattery(t, s))) { if (pendingBatt > 0) pendingBatt--; break; }
                 }
 
