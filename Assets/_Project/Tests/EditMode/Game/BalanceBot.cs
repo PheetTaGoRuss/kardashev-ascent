@@ -136,7 +136,7 @@ namespace KardashevAscent.Simulation.Tests.Game
         }
 
         static bool StallStop = Environment.GetEnvironmentVariable("KA_STALLSTOP") == "1";
-        static readonly bool AluGate = Environment.GetEnvironmentVariable("KA_ALUGATE") != "0";   // 0: the main gates (copper only, aluminium rule after 10 days)
+        static readonly bool AluGate = Environment.GetEnvironmentVariable("KA_ALUGATE") == "1";   // off by default (broke Viridia M1 in the A/B runs); 1: aluminium counts as copper in the order gates, aluminium rule after 5 days
         static readonly int AluDays = int.Parse(Environment.GetEnvironmentVariable("KA_ALUDAYS") ?? (AluGate ? "5" : "10"));
         static double Cu(PlanetSimulation sim) => sim.Materials[Material.Copper] + (AluGate ? sim.Materials[Material.Aluminium] / KardashevAscent.Simulation.Resources.StandIns.AluminiumPerCopperKg : 0.0);
         static bool ProfileOn = Environment.GetEnvironmentVariable("KA_PROFILE") == "1";
