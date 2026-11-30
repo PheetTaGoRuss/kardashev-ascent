@@ -140,6 +140,10 @@ namespace KardashevAscent.Simulation.Robots
                 // A facility that is gone (taken down) sends its robots back.
                 if (r.Activity != RobotActivity.None && (!r.Facility.HasValue || !byKey.ContainsKey(r.Facility.Value)))
                     Leave(r);
+                // A robot going to a charger that is no longer on its way there (its route was cleared, or none was found) can never plug in: it leaves; an empty one is then stranded and
+                // rescued. Found 2026-11-30: a Viridia robot sat "charging" at 0 Wh two tiles from its station for four years, holding the copper haul for the next power line.
+                if (r.Activity == RobotActivity.Charging && movement != null && r.Facility.HasValue && !r.IsTravelling && r.Tile != r.Facility.Value.Tile)
+                    Leave(r);
                 // Charged to 80 %, or to what a long trip needs (TripCharge).
                 if (r.Activity == RobotActivity.Charging
                     && r.Battery.StateOfCharge >= Math.Max(RobotSpecs.ResumeWorkFraction, Math.Max(r.TripCharge, r.RelocateCharge - 1e-3)) - 1e-6)
