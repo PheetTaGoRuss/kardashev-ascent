@@ -165,6 +165,8 @@ namespace KardashevAscent.Simulation.Tests.Game
         static double aluMadeKg;
         static bool DawnRule = Environment.GetEnvironmentVariable("KA_DAWN") != "0";
         const double DawnLowShare = 0.20;
+        /// <summary>Crew growth ([rule] TBD): past the first 16 robots, one more General robot when over the last 10 days (haul + build) took over 55 % of robot time and idle under 15 %.</summary>
+        static bool CrewGrowth = Environment.GetEnvironmentVariable("KA_CREW") != "0";
         static bool YearlyTable = Environment.GetEnvironmentVariable("KA_YEARLY") == "1";
 
         /// <summary>One year of bot-run numbers for the yearly table.</summary>
@@ -272,6 +274,7 @@ namespace KardashevAscent.Simulation.Tests.Game
             sim.RefineDone += (proc, kg) => { if (proc == RefineProcess.Aluminium) aluMadeKg += kg; };
             int stallPanels = 0, stallHour = 0; double stallPower = 0.0; string stalledNote = "";
             bool dawnWasDay = false; int dawnLowDays = 0, pendingBatt = 0; double dawnCurt = 0.0, duskStored = 0.0;
+            var crewWin = new Queue<(int work, int idle, int n)>(); int lastCrewDay = -100;
             var yr = new YearAcc(); var yearRows = new List<string>(); bool yrDay = false;
             for (int hour = 0; hour < 24 * days; hour += 3)
             {
@@ -288,6 +291,13 @@ namespace KardashevAscent.Simulation.Tests.Game
                 }
                 if (ProfileOn) { bool want = sim.MilestonesReached >= 2; if (want && !SimProfile.On) { profWatch = System.Diagnostics.Stopwatch.StartNew(); profStartHour = hour; } SimProfile.On = want; }
                 if (YearlyTable) yr.Step(sim, ref yrDay);
+                {
+                    int wk = 0, idl = 0;
+                    foreach (var q in sim.Workforce.Robots)
+                        if (q.Task.HasValue) { if (q.Task.Value.Kind == TaskKind.Haul || q.Task.Value.Kind == TaskKind.Build) wk++; }
+                        else if (q.Activity == RobotActivity.None) idl++;
+                    crewWin.Enqueue((wk, idl, sim.Workforce.Robots.Count)); if (crewWin.Count > 80) crewWin.Dequeue();
+                }
                 if (DawnRule)
                 {
                     dawnCurt += sim.CurtailedW;
@@ -438,6 +448,30 @@ namespace KardashevAscent.Simulation.Tests.Game
                 {
                     robotNote = sim.OrderRobot(RobotKind.General) ?? "ordered";
                     if (robotNote == "ordered") robotsOrdered++;
+                }
+                else if (CrewGrowth && robotsOrdered >= 16 && sim.MilestonesReached >= 2 && crewWin.Count >= 80 && hour / 24 - lastCrewDay >= 3 && sim.ConstructionQueueCount < 40)
+                {
+                    double tot = Math.Max(1, crewWin.Sum(c => c.n));
+                    double workShare = crewWin.Sum(c => c.work) / tot, idleShare = crewWin.Sum(c => c.idle) / tot;
+                    if (workShare > 0.55 && idleShare < 0.15 && Cu(sim) > 200.0 + 6.0 * sim.ConstructionQueueCount)
+                    {
+                        robotNote = sim.OrderRobot(RobotKind.General) ?? "ordered";
+                        if (robotNote == "ordered") { robotsOrdered++; lastCrewDay = hour / 24; }
+                    }
+                }
+                // chargers grow with the crew ([rule] TBD): about one station per five robots, on a tile that already has a powered charger (outposts first, then the base)
+                if (CrewGrowth && hour % 24 == 0 && sim.ConstructionQueueCount < 40)
+                {
+                    int have = 0; foreach (int ct in chargerTiles) for (int sl = 0; sl < sim.SlotCount(ct); sl++) if (sim.GetBuilding(ct, sl) == BuildingType.ChargingStation) have++;
+                    if (planet.AirTemperatureC < 0.0) have++;
+                    if (sim.Workforce.Robots.Count / 5 > have && Cu(sim) > 150.0)
+                        foreach (int ct in chargerTiles.OrderBy(t => Enumerable.Range(0, sim.SlotCount(t)).Count(sl => sim.GetBuilding(t, sl) == BuildingType.ChargingStation)).ThenBy(t => t))
+                        {
+                            if (!sim.IslandHasSource(ct, true)) continue;
+                            bool placed = false;
+                            for (int sl = 12; sl < 20 && !placed; sl++) placed = sim.PlaceChargingStation(ct, sl);
+                            if (placed) break;
+                        }
                 }
 
                 // panels and batteries as the demand target rises
