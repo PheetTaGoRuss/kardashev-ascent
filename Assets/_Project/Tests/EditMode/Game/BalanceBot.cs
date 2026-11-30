@@ -196,7 +196,7 @@ namespace KardashevAscent.Simulation.Tests.Game
                 }
                 for (int qt = 0; qt < sim.TileCount; qt++) if (sim.HasChargingBay(qt)) bays++;
                 string robots = string.Join(" ", robotSteps.OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Key} {100.0 * kv.Value / Math.Max(1, robotN):0}%"));
-                string grid = $" | GRID: generation {sim.GenerationW / 1e6:0} MW, thin {sim.ThinLinesMeanW / 1e6:0} MW (share {sim.ThinLinesShare:0.00}), HV built {hv} in flight {sim.WireLinks().Count(q => q.HighVoltage && !q.Built)}, panels salvaged for posts {hvSalvaged}";
+                string grid = $" | GRID: generation {sim.GenerationW / 1e6:0} MW, thin {sim.ThinLinesMeanW / 1e6:0} MW (share {sim.ThinLinesShare:0.00}), HV built {hv} in flight {sim.WireLinks().Count(q => q.HighVoltage && !q.Built)}, panels salvaged for posts {hvSalvaged} | FRONTIER: no-land hours {frontierNoLandHours}, outposts {frontierOutposts}, last note '{frontierNote}'";
                 return $"day {day}: panels built {built}, ordered not built {ordered}, HV lines {hv}, charging stations {stations}, tiles with bays {bays}; gen {gen / n / 1e6:0.0} MW, used {used / n / 1e6:0.0} MW, curtailed {curt / n / 1e6:0.0} MW, battery at dawn {(dawn.Count > 0 ? dawn.Average() * 100.0 : double.NaN):0} % of {sim.BatteryCapacityWh / 1e6:0} MWh; stock Cu {sim.Materials[Material.Copper]:0} Al {sim.Materials[Material.Aluminium]:0} Rock {sim.Materials[Material.Rock]:0} Fe {sim.Materials[Material.Iron]:0} kg; robots ({sim.Workforce.Robots.Count}): {robots}; refinery {refW / n / 1e3:0.0} kW mean, running {100.0 * refOn / n:0} % of the time, aluminium made so far {aluMadeKg:0} kg, plants {sim.RefineryCount(RefineryKind.AluminaPlant)}+{sim.RefineryCount(RefineryKind.Electrolyser)}; copper mining task (steps): {string.Join(" / ", copperTask.OrderByDescending(kv => kv.Value).Take(3).Select(kv => kv.Value + "x " + kv.Key))}" + grid;
             }
         }
@@ -229,6 +229,7 @@ namespace KardashevAscent.Simulation.Tests.Game
 
         static string Run(string name, PlanetSolarParams planet, int days, bool full)
         {
+            frontierNoLandHours = 0; frontierOutposts = 0; frontierNote = "";
             KardashevAscent.Simulation.Robots.RobotUpkeep.DockSplit = Environment.GetEnvironmentVariable("KA_DOCK") != "0";
             { string ag = Environment.GetEnvironmentVariable("KA_ALUGATE"); AluGate = ag == "1" || (ag != "0" && planet.AirTemperatureC < 0.0); AluDays = int.Parse(Environment.GetEnvironmentVariable("KA_ALUDAYS") ?? (AluGate ? "5" : "10")); }
             var sphere = HexSphere.Create(12);
@@ -491,6 +492,30 @@ namespace KardashevAscent.Simulation.Tests.Game
                         bool lineQueued = Expand && Enumerable.Range(0, sim.TileCount).Any(q => Enumerable.Range(0, sim.SlotCount(q)).Any(sl => sim.GetBuilding(q, sl) == BuildingType.PowerLine && sim.IsUnderConstruction(q, sl)));
                         int farm = lineQueued ? 0 : (Expand ? inRange : land).Where(q => !sim.IsPowered(q) && !chargerTiles.Contains(q) && !sim.GetTile(q).IsWater && sim.IsOpenGround(q)).OrderBy(q => Hops(sphere, home, q)).ThenBy(q => q).FirstOrDefault();
                         if (farm > 0) Powered(sim, sphere, farm);
+                        // frontier outposts (2026-12-01): with no open tile left in robot reach, Viridia stopped at ~1,275 panels from year 6 (10-year run). An outpost (charger and
+                        // panels) on open land just past the reach edge, nearest home first, widens the reach; one at a time, after milestone 2. KA_FRONTIER=0 turns it off.
+                        else if (Frontier && Expand && !lineQueued && sim.MilestonesReached >= 2)
+                        {
+                            frontierNoLandHours++;
+                            bool outpostBuilding = chargerTiles.Any(ct => Enumerable.Range(0, sim.SlotCount(ct)).Any(sl => sim.GetBuilding(ct, sl) != BuildingType.None && sim.IsUnderConstruction(ct, sl)));
+                            if (!outpostBuilding && hour % 24 == 0)
+                            {
+                                var reach = new HashSet<int>(inRange);
+                                var edge = land.Where(t => !reach.Contains(t) && t != home && !chargerTiles.Contains(t) && !sim.GetTile(t).IsWater && sim.IsOpenGround(t) && sphere.Neighbors[t].Any(reach.Contains))
+                                               .OrderBy(t => Hops(sphere, home, t)).ThenBy(t => t).Take(6).ToList();
+                                if (edge.Count == 0) frontierNote = "no open land at the reach edge";
+                                foreach (int step in edge)
+                                {
+                                    string err = sim.OrderOutpost(step, planet.AirTemperatureC < 0.0 ? 1 : 2);
+                                    if (err != null) { frontierNote = $"tile {step}: {err}"; continue; }
+                                    string edgeVerdict = sim.OutpostTextAtFullCharge(step);
+                                    if (edgeVerdict.StartsWith("one-way")) { chargerTiles.Add(step); frontierOutposts++; break; }
+                                    for (int sl = 0; sl < sim.SlotCount(step); sl++) if (sim.GetBuilding(step, sl) != BuildingType.None && sim.IsUnderConstruction(step, sl)) sim.OrderSalvage(step, sl);
+                                    foreach (Material km in Materials.All) sim.SetStockTarget(step, km, 0.0);
+                                    frontierNote = $"tile {step}: {edgeVerdict}";
+                                }
+                            }
+                        }
                     }
                     if (sim.BatteryCapacityWh < Math.Max(sim.DemandW, sim.DemandTargetW) * 16.0 || pendingBatt > 0)
                         foreach (int t in new[] { home }.Concat(Expand ? inRange.Skip(1) : inRange.Skip(1).Take(12)).Where(q => sim.IsPowered(q)))
@@ -606,6 +631,8 @@ namespace KardashevAscent.Simulation.Tests.Game
     public static bool UpgradeTrunk = true;
     static string hvProblem = "";
     static int hvSalvaged;
+    static readonly bool Frontier = Environment.GetEnvironmentVariable("KA_FRONTIER") != "0";
+    static int frontierNoLandHours, frontierOutposts; static string frontierNote = "";
     static int FreeSlots(PlanetSimulation sim, int tile) { int n = 0; for (int q = 0; q < sim.SlotCount(tile); q++) if (sim.CanPlace(BuildingType.SolarPanel, tile, q)) n++; return n; }
 
     /// <summary>Put a high-voltage line next to each overloaded plain line on the way to the lander, most loaded first. Returns how many were ordered.</summary>
