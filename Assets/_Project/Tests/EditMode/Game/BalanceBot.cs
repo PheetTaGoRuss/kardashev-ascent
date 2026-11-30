@@ -196,7 +196,7 @@ namespace KardashevAscent.Simulation.Tests.Game
                 }
                 for (int qt = 0; qt < sim.TileCount; qt++) if (sim.HasChargingBay(qt)) bays++;
                 string robots = string.Join(" ", robotSteps.OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Key} {100.0 * kv.Value / Math.Max(1, robotN):0}%"));
-                string grid = $" | GRID: generation {sim.GenerationW / 1e6:0} MW, thin {sim.ThinLinesMeanW / 1e6:0} MW (share {sim.ThinLinesShare:0.00}), HV built {hv} in flight {sim.WireLinks().Count(q => q.HighVoltage && !q.Built)}, panels salvaged for posts {hvSalvaged} | FRONTIER: no-land hours {frontierNoLandHours}, outposts {frontierOutposts}, last note '{frontierNote}'";
+                string grid = $" | GRID: generation {sim.GenerationW / 1e6:0} MW, thin {sim.ThinLinesMeanW / 1e6:0} MW (share {sim.ThinLinesShare:0.00}), HV built {hv} in flight {sim.WireLinks().Count(q => q.HighVoltage && !q.Built)}, panels salvaged for posts {hvSalvaged} | FRONTIER: no-land hours {frontierNoLandHours}, outposts {frontierOutposts}, last note '{frontierNote}' | STUCK: cancelled {stuckCancelled}, last {stuckNote} | PANEL GATE (hours after M2): " + string.Join(", ", gate.Select(kv => kv.Key + " " + kv.Value)) + $" | demand {sim.DemandW / 1e6:0} MW target {sim.DemandTargetW / 1e6:0} MW";
                 return $"day {day}: panels built {built}, ordered not built {ordered}, HV lines {hv}, charging stations {stations}, tiles with bays {bays}; gen {gen / n / 1e6:0.0} MW, used {used / n / 1e6:0.0} MW, curtailed {curt / n / 1e6:0.0} MW, battery at dawn {(dawn.Count > 0 ? dawn.Average() * 100.0 : double.NaN):0} % of {sim.BatteryCapacityWh / 1e6:0} MWh; stock Cu {sim.Materials[Material.Copper]:0} Al {sim.Materials[Material.Aluminium]:0} Rock {sim.Materials[Material.Rock]:0} Fe {sim.Materials[Material.Iron]:0} kg; robots ({sim.Workforce.Robots.Count}): {robots}; refinery {refW / n / 1e3:0.0} kW mean, running {100.0 * refOn / n:0} % of the time, aluminium made so far {aluMadeKg:0} kg, plants {sim.RefineryCount(RefineryKind.AluminaPlant)}+{sim.RefineryCount(RefineryKind.Electrolyser)}; copper mining task (steps): {string.Join(" / ", copperTask.OrderByDescending(kv => kv.Value).Take(3).Select(kv => kv.Value + "x " + kv.Key))}" + grid;
             }
         }
@@ -229,7 +229,7 @@ namespace KardashevAscent.Simulation.Tests.Game
 
         static string Run(string name, PlanetSolarParams planet, int days, bool full)
         {
-            frontierNoLandHours = 0; frontierOutposts = 0; frontierNote = "";
+            frontierNoLandHours = 0; frontierOutposts = 0; frontierNote = ""; siteSeen = new Dictionary<(int, int), (double, int)>(); badTiles.Clear(); stuckCancelled = 0; stuckNote = ""; foreach (var gk in gate.Keys.ToList()) gate[gk] = 0;
             KardashevAscent.Simulation.Robots.RobotUpkeep.DockSplit = Environment.GetEnvironmentVariable("KA_DOCK") != "0";
             { string ag = Environment.GetEnvironmentVariable("KA_ALUGATE"); AluGate = ag == "1" || (ag != "0" && planet.AirTemperatureC < 0.0); AluDays = int.Parse(Environment.GetEnvironmentVariable("KA_ALUDAYS") ?? (AluGate ? "5" : "10")); }
             var sphere = HexSphere.Create(12);
@@ -475,11 +475,30 @@ namespace KardashevAscent.Simulation.Tests.Game
                                 + string.Join(", ", sim.ConstructionRemainingAt(qt, qs).Items().Select(it => $"{it.Material} {it.Kg:0.0} kg (tile has {sim.KgAt(qt, it.Material):0.0}, room {sim.RoomAt(qt, it.Material):0.0}, base has {sim.KgAt(sim.BaseTileId, it.Material):0.0}, colony {sim.Materials[it.Material]:0.0})"))
                                 + " || tile holds: " + string.Join(", ", ((Material[])Enum.GetValues(typeof(Material))).Where(m => sim.KgAt(qt, m) > 1e-6).Select(m => $"{m} {sim.KgAt(qt, m):0.000}")));
                         }
+                // stuck sites (2026-12-01): a site whose progress has not moved for 30 days is taken back and its tile avoided for 200 days. In the 10-year Viridia run a power
+                // line on tile 477 sat at 0 % from year 5 and held up every new panel tile (the bot waits for a line in progress), and batteries at 486/495 stuck at 42-55 %
+                // kept the build queue full. KA_STUCK=0 turns it off.
+                if (StuckCleanup && hour % 24 == 0 && sim.MilestonesReached >= 1)
+                {
+                    var seenNow = new Dictionary<(int, int), (double, int)>();
+                    for (int qt = 0; qt < sim.TileCount; qt++)
+                        for (int qs = 0; qs < sim.SlotCount(qt); qs++)
+                        {
+                            if (sim.GetBuilding(qt, qs) == BuildingType.None || !sim.IsUnderConstruction(qt, qs)) continue;
+                            double pr = sim.ConstructionProgress(qt, qs);
+                            var key = (qt, qs);
+                            int since = siteSeen.TryGetValue(key, out var was) && Math.Abs(was.Item1 - pr) < 1e-9 ? was.Item2 : hour;
+                            if (hour - since >= 24 * 30) { sim.OrderSalvage(qt, qs); badTiles[qt] = hour; stuckCancelled++; stuckNote = $"{sim.GetBuilding(qt, qs)}@{qt}.{qs} {pr * 100.0:0}%"; continue; }
+                            seenNow[key] = (pr, since);
+                        }
+                    siteSeen = seenNow;
+                }
+                if (sim.MilestonesReached >= 2) { if (saveForRobot) gate["saveRobot"]++; else if (copperHold) gate["cuHold"]++; else if (!(copperComing || Cu(sim) > 150.0)) gate["cuLow"]++; else if (sim.ConstructionQueueCount >= 3 + sim.Workforce.Robots.Count) gate["queueFull"]++; else if (!(sim.GenerationW < 2.0 * Math.Max(sim.DemandW, 2e5))) gate["genOver2xDemand"]++; else gate["open"]++; }
                 if (!saveForRobot && !copperHold && (copperComing || Cu(sim) > 150.0) && sim.ConstructionQueueCount < 3 + sim.Workforce.Robots.Count)
                 {
                     int slots = 0;
                     if (sim.GenerationW < 2.0 * Math.Max(sim.DemandW, 2e5))
-                        foreach (int t in new[] { home }.Concat(Expand ? inRange : inRange.Take(12)).Where(q => sim.IsPowered(q)))
+                        foreach (int t in new[] { home }.Concat(Expand ? inRange : inRange.Take(12)).Where(q => sim.IsPowered(q) && !BadTile(q, hour)))
                         {
                             for (int s = 0; s < sim.SlotCount(t) && slots < 1; s++)
                                 if (!(t == home && refSlots.Contains(s)) && !(FreeSlotRule && sim.MilestonesReached >= 1 && FreeSlots(sim, t) <= 1 && sim.WireLinks().Any(w => w.From == t || w.To == t)) && sim.CanPlace(BuildingType.SolarPanel, t, s) && sim.PlacePanel(t, s, 0.35, Math.PI)) slots++;
@@ -490,8 +509,10 @@ namespace KardashevAscent.Simulation.Tests.Game
                     {
                         // expansion (2026-11-29): the next panel tile is the nearest open tile robots can work on, one line at a time (a line still being built waits)
                         bool lineQueued = Expand && Enumerable.Range(0, sim.TileCount).Any(q => Enumerable.Range(0, sim.SlotCount(q)).Any(sl => sim.GetBuilding(q, sl) == BuildingType.PowerLine && sim.IsUnderConstruction(q, sl)));
-                        int farm = lineQueued ? 0 : (Expand ? inRange : land).Where(q => !sim.IsPowered(q) && !chargerTiles.Contains(q) && !sim.GetTile(q).IsWater && sim.IsOpenGround(q)).OrderBy(q => Hops(sphere, home, q)).ThenBy(q => q).FirstOrDefault();
-                        if (farm > 0) Powered(sim, sphere, farm);
+                        int farm = lineQueued ? 0 : (Expand ? inRange : land).Where(q => !sim.IsPowered(q) && !chargerTiles.Contains(q) && !sim.GetTile(q).IsWater && sim.IsOpenGround(q) && !BadTile(q, hour)).OrderBy(q => Hops(sphere, home, q)).ThenBy(q => q)
+                                       .FirstOrDefault(q => !StuckCleanup || sim.FeasiblePayloadKg(home, q, PlanetSimulation.BasePayloadKg) >= 50.0);   // a farm tile the base can haul a real load to (2026-12-01: a line on tile 477 waited at 0 % for years)
+                        if (farm > 0) { bool pw = Powered(sim, sphere, farm); if (sim.MilestonesReached >= 2) gate[pw ? "farmPowered" : "farmLineTry"]++; }
+                        if (sim.MilestonesReached >= 2 && lineQueued) gate["lineQueued"]++;
                         // frontier outposts (2026-12-01): with no open tile left in robot reach, Viridia stopped at ~1,275 panels from year 6 (10-year run). An outpost (charger and
                         // panels) on open land just past the reach edge, nearest home first, widens the reach; one at a time, after milestone 2. KA_FRONTIER=0 turns it off.
                         else if (Frontier && Expand && !lineQueued && sim.MilestonesReached >= 2)
@@ -518,7 +539,7 @@ namespace KardashevAscent.Simulation.Tests.Game
                         }
                     }
                     if (sim.BatteryCapacityWh < Math.Max(sim.DemandW, sim.DemandTargetW) * 16.0 || pendingBatt > 0)
-                        foreach (int t in new[] { home }.Concat(Expand ? inRange.Skip(1) : inRange.Skip(1).Take(12)).Where(q => sim.IsPowered(q)))
+                        foreach (int t in new[] { home }.Concat(Expand ? inRange.Skip(1) : inRange.Skip(1).Take(12)).Where(q => sim.IsPowered(q) && !BadTile(q, hour)))
                             if (!(FreeSlotRule && sim.MilestonesReached >= 1 && FreeSlots(sim, t) <= 1 && sim.WireLinks().Any(w => w.From == t || w.To == t)) && Enumerable.Range(0, sim.SlotCount(t)).Any(s => !(t == home && refSlots.Contains(s)) && sim.PlaceBattery(t, s))) { if (pendingBatt > 0) pendingBatt--; break; }
                 }
 
@@ -633,6 +654,12 @@ namespace KardashevAscent.Simulation.Tests.Game
     static int hvSalvaged;
     static readonly bool Frontier = Environment.GetEnvironmentVariable("KA_FRONTIER") != "0";
     static int frontierNoLandHours, frontierOutposts; static string frontierNote = "";
+    static readonly bool StuckCleanup = Environment.GetEnvironmentVariable("KA_STUCK") != "0";
+    static Dictionary<(int, int), (double, int)> siteSeen = new Dictionary<(int, int), (double, int)>();
+    static readonly Dictionary<int, int> badTiles = new Dictionary<int, int>();
+    static int stuckCancelled; static string stuckNote = "";
+    static bool BadTile(int tile, int hour) => StuckCleanup && badTiles.TryGetValue(tile, out int at) && hour - at < 24 * 200;
+    static readonly Dictionary<string, int> gate = new Dictionary<string, int> { ["saveRobot"] = 0, ["cuHold"] = 0, ["cuLow"] = 0, ["queueFull"] = 0, ["genOver2xDemand"] = 0, ["open"] = 0, ["farmPowered"] = 0, ["farmLineTry"] = 0, ["lineQueued"] = 0 };
     static int FreeSlots(PlanetSimulation sim, int tile) { int n = 0; for (int q = 0; q < sim.SlotCount(tile); q++) if (sim.CanPlace(BuildingType.SolarPanel, tile, q)) n++; return n; }
 
     /// <summary>Put a high-voltage line next to each overloaded plain line on the way to the lander, most loaded first. Returns how many were ordered.</summary>
