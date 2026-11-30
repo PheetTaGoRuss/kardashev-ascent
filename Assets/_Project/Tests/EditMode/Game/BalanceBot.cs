@@ -136,8 +136,8 @@ namespace KardashevAscent.Simulation.Tests.Game
         }
 
         static bool StallStop = Environment.GetEnvironmentVariable("KA_STALLSTOP") == "1";
-        static readonly bool AluGate = Environment.GetEnvironmentVariable("KA_ALUGATE") == "1";   // off by default (broke Viridia M1 in the A/B runs); 1: aluminium counts as copper in the order gates, aluminium rule after 5 days
-        static readonly int AluDays = int.Parse(Environment.GetEnvironmentVariable("KA_ALUDAYS") ?? (AluGate ? "5" : "10"));
+        static bool AluGate;   // cold worlds only (Mars needs it: without it milestone 2 never comes; it broke Viridia M1): aluminium counts as copper in the order gates, aluminium rule after 5 days. KA_ALUGATE=1/0 forces it
+        static int AluDays = 10;
         static double Cu(PlanetSimulation sim) => sim.Materials[Material.Copper] + (AluGate ? sim.Materials[Material.Aluminium] / KardashevAscent.Simulation.Resources.StandIns.AluminiumPerCopperKg : 0.0);
         static bool ProfileOn = Environment.GetEnvironmentVariable("KA_PROFILE") == "1";
         static System.Diagnostics.Stopwatch profWatch; static int profStartHour;
@@ -218,6 +218,7 @@ namespace KardashevAscent.Simulation.Tests.Game
         static string Run(string name, PlanetSolarParams planet, int days, bool full)
         {
             KardashevAscent.Simulation.Robots.RobotUpkeep.DockSplit = Environment.GetEnvironmentVariable("KA_DOCK") != "0";
+            { string ag = Environment.GetEnvironmentVariable("KA_ALUGATE"); AluGate = ag == "1" || (ag != "0" && planet.AirTemperatureC < 0.0); AluDays = int.Parse(Environment.GetEnvironmentVariable("KA_ALUDAYS") ?? (AluGate ? "5" : "10")); }
             var sphere = HexSphere.Create(12);
             var surface = PlanetSurface.Generate(sphere, new SurfaceSettings(7));
             var sim = new PlanetSimulation(sphere, surface, planet) { WiredGrid = true, LogisticsEnabled = true };   // the new-game defaults (SimulationRunner)
