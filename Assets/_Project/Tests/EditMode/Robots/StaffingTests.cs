@@ -129,6 +129,21 @@ namespace KardashevAscent.Simulation.Tests.Robots
             Assert.AreEqual(1, asked);
         }
 
+        [Test]
+        public void UnstaffedFacility_WithAnIdleCapableRobot_NeverSaysEveryRobotIsBusy()
+        {
+            Workforce w = WithRobots(1);
+            Robot idle = w.Robots[0];
+            w.SetGroupProgram(idle.GroupId, OperatingProgram.Facility);
+            w.SetGroupFacility(idle.GroupId, 99);   // tied to a facility elsewhere, so it stands idle
+            var tasks = new List<WorkTask> { MineAt(3) };
+            w.Assign(tasks);
+            TaskRecord mine = w.Tasks.Get(MineAt(3));
+            Assert.IsFalse(idle.Task.HasValue, "the robot is idle");
+            StringAssert.DoesNotContain("is busy", mine.Reason);
+            StringAssert.Contains("another facility", mine.Reason);
+        }
+
         // ---- In the colony ----
 
         static readonly HexSphere Sphere = HexSphere.Create(12);
