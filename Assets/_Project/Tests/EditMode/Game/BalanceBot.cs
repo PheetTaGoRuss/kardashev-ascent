@@ -152,7 +152,7 @@ namespace KardashevAscent.Simulation.Tests.Game
         /// <summary>Grid pacing and post room (KA_GRID, on unless 0): up to 6 HV lines in flight, every link at 70 % of a plain line or more is upgraded, most loaded first, and panels/batteries leave 1 slot free on every wired tile for its HV post.</summary>
         static bool GridPace = Environment.GetEnvironmentVariable("KA_GRID") != "0";
         static int HvInFlight => GridPace ? 6 : 2;
-        static bool FreeSlotRule => GridPace || Environment.GetEnvironmentVariable("KA_FREE") == "1";
+        static bool FreeSlotRule => Environment.GetEnvironmentVariable("KA_POST") == "1" || Environment.GetEnvironmentVariable("KA_FREE") == "1";   // post room: off unless KA_POST=1 (on Viridia it cost 20 % of the panels)
         static bool AluminiumRule = Environment.GetEnvironmentVariable("KA_ALU") != "0";
         static double aluMadeKg;
         static bool DawnRule = Environment.GetEnvironmentVariable("KA_DAWN") != "0";
@@ -189,7 +189,7 @@ namespace KardashevAscent.Simulation.Tests.Game
                 for (int qt = 0; qt < sim.TileCount; qt++) if (sim.HasChargingBay(qt)) bays++;
                 string robots = string.Join(" ", robotSteps.OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Key} {100.0 * kv.Value / Math.Max(1, robotN):0}%"));
                 string grid = $" | GRID: generation {sim.GenerationW / 1e6:0} MW, thin {sim.ThinLinesMeanW / 1e6:0} MW (share {sim.ThinLinesShare:0.00}), HV built {hv} in flight {sim.WireLinks().Count(q => q.HighVoltage && !q.Built)}, panels salvaged for posts {hvSalvaged}";
-                return $"day {day}: panels built {built}, ordered not built {ordered}, HV lines {hv}, charging stations {stations}, tiles with bays {bays}; gen {gen / n / 1e6:0.0} MW, used {used / n / 1e6:0.0} MW, curtailed {curt / n / 1e6:0.0} MW, battery at dawn {(dawn.Count > 0 ? dawn.Average() * 100.0 : double.NaN):0} % of {sim.BatteryCapacityWh / 1e6:0} MWh; stock Cu {sim.Materials[Material.Copper]:0} Al {sim.Materials[Material.Aluminium]:0} Rock {sim.Materials[Material.Rock]:0} Fe {sim.Materials[Material.Iron]:0} kg; robots ({sim.Workforce.Robots.Count}): {robots}; refinery {refW / n / 1e3:0.0} kW mean, running {100.0 * refOn / n:0} % of the time, aluminium made so far {aluMadeKg:0} kg, plants {sim.RefineryCount(RefineryKind.AluminaPlant)}+{sim.RefineryCount(RefineryKind.Electrolyser)}; copper mining task (steps): {string.Join(" / ", copperTask.OrderByDescending(kv => kv.Value).Take(3).Select(kv => kv.Value + "x " + kv.Key))}";
+                return $"day {day}: panels built {built}, ordered not built {ordered}, HV lines {hv}, charging stations {stations}, tiles with bays {bays}; gen {gen / n / 1e6:0.0} MW, used {used / n / 1e6:0.0} MW, curtailed {curt / n / 1e6:0.0} MW, battery at dawn {(dawn.Count > 0 ? dawn.Average() * 100.0 : double.NaN):0} % of {sim.BatteryCapacityWh / 1e6:0} MWh; stock Cu {sim.Materials[Material.Copper]:0} Al {sim.Materials[Material.Aluminium]:0} Rock {sim.Materials[Material.Rock]:0} Fe {sim.Materials[Material.Iron]:0} kg; robots ({sim.Workforce.Robots.Count}): {robots}; refinery {refW / n / 1e3:0.0} kW mean, running {100.0 * refOn / n:0} % of the time, aluminium made so far {aluMadeKg:0} kg, plants {sim.RefineryCount(RefineryKind.AluminaPlant)}+{sim.RefineryCount(RefineryKind.Electrolyser)}; copper mining task (steps): {string.Join(" / ", copperTask.OrderByDescending(kv => kv.Value).Take(3).Select(kv => kv.Value + "x " + kv.Key))}" + grid;
             }
         }
 
