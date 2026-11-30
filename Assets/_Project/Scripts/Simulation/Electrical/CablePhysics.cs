@@ -99,6 +99,14 @@ namespace KardashevAscent.Simulation.Electrical
     {
         public const double MinResistanceOhm = 1e-9;
 
+        sealed class FactoredNetwork
+        {
+            public object Branches; public int BranchCount, NodeCount, Slack, M, ZeroCables; public int[] Index; public double[] Gs; public double[,] Chol;
+        }
+
+        /// <summary>The last network factored on this thread (tests run in parallel). Callers never change a branch list after passing it in.</summary>
+        [ThreadStatic] static FactoredNetwork lastNetwork;
+
         public static DcFlowResult Solve(int nodeCount, IReadOnlyList<FlowBranch> branches, double[] injectionW, int slack, double slackVoltageV,
                                          int maxIterations = 100, double tolerance = 1e-10)
         {
@@ -114,26 +122,39 @@ namespace KardashevAscent.Simulation.Electrical
                 r.Diagnostics.Add("No slack node: a network needs one grid-forming node to hold the voltage.");
                 return r;
             }
-            // Conductance matrix over non-slack nodes.
-            var index = new int[nodeCount];
-            int m = 0;
-            for (int i = 0; i < nodeCount; i++) index[i] = i == slack ? -1 : m++;
-            var g = new double[m, m];
-            var gs = new double[m];   // conductance to the slack, per free node
-            for (int k = 0; k < branches.Count; k++)
+            // Conductance matrix over non-slack nodes. The grid flow solves the same network many times in one step (each curtailment round and each generator
+            // alone), so the factored matrix is kept for the last network (the same branch list object, node count and slack) and only the injections change.
+            int[] index; int m; double[] gs; double[,] chol; int zeroCables;
+            var memo = lastNetwork;
+            if (memo != null && ReferenceEquals(memo.Branches, branches) && memo.BranchCount == branches.Count && memo.NodeCount == nodeCount && memo.Slack == slack)
             {
-                var br = branches[k];
-                double res = br.ResistanceOhm;
-                if (res < MinResistanceOhm) { res = MinResistanceOhm; r.Diagnostics.Add("A cable has about zero resistance."); }
-                double c = 1.0 / res;
-                int a = index[br.A], b = index[br.B];
-                if (a >= 0) g[a, a] += c;
-                if (b >= 0) g[b, b] += c;
-                if (a >= 0 && b >= 0) { g[a, b] -= c; g[b, a] -= c; }
-                if (a >= 0 && br.B == slack) gs[a] += c;
-                if (b >= 0 && br.A == slack) gs[b] += c;
+                index = memo.Index; m = memo.M; gs = memo.Gs; chol = memo.Chol; zeroCables = memo.ZeroCables;
             }
-            double[,] chol = DenseSpd.Factor(g, m);
+            else
+            {
+                index = new int[nodeCount];
+                m = 0;
+                for (int i = 0; i < nodeCount; i++) index[i] = i == slack ? -1 : m++;
+                var g = new double[m, m];
+                gs = new double[m];   // conductance to the slack, per free node
+                zeroCables = 0;
+                for (int k = 0; k < branches.Count; k++)
+                {
+                    var br = branches[k];
+                    double res = br.ResistanceOhm;
+                    if (res < MinResistanceOhm) { res = MinResistanceOhm; zeroCables++; }
+                    double c = 1.0 / res;
+                    int a = index[br.A], b = index[br.B];
+                    if (a >= 0) g[a, a] += c;
+                    if (b >= 0) g[b, b] += c;
+                    if (a >= 0 && b >= 0) { g[a, b] -= c; g[b, a] -= c; }
+                    if (a >= 0 && br.B == slack) gs[a] += c;
+                    if (b >= 0 && br.A == slack) gs[b] += c;
+                }
+                chol = DenseSpd.Factor(g, m);
+                lastNetwork = new FactoredNetwork { Branches = branches, BranchCount = branches.Count, NodeCount = nodeCount, Slack = slack, Index = index, M = m, Gs = gs, Chol = chol, ZeroCables = zeroCables };
+            }
+            for (int z = 0; z < zeroCables; z++) r.Diagnostics.Add("A cable has about zero resistance.");
             if (chol == null)
             {
                 r.Diagnostics.Add("Part of the network is not connected to the slack node, so its voltage is undefined.");
