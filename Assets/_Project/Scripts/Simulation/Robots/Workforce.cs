@@ -1083,7 +1083,7 @@ namespace KardashevAscent.Simulation.Robots
 
                 // A facility with nobody on it is short of workers (spec v2 §5); if that lasts, the player is told.
                 bool shortage = state == TaskState.Available && rec.Capacity > 1;
-                if (shortage) reason = $"short of workers (0/{rec.Capacity}): every robot that could do it is busy";
+                if (shortage) reason = $"short of workers (0/{rec.Capacity}): " + WhyNobodyTakesIt(t);
                 if (state == TaskState.Blocked || shortage)
                 {
                     if (rec.BlockedSinceHours < 0.0) rec.BlockedSinceHours = NowHours;
@@ -1101,6 +1101,35 @@ namespace KardashevAscent.Simulation.Robots
                 rec.State = state;
                 rec.Reason = reason;
             }
+        }
+
+        /// <summary>The true reason a facility has no crew. "Every robot that could do it is busy" only when no capable robot is free; otherwise it names what keeps the free ones off it.</summary>
+        string WhyNobodyTakesIt(WorkTask t)
+        {
+            int busy = 0, notFree = 0, outOfRange = 0, otherFacility = 0, free = 0;
+            foreach (Robot r in robots)
+            {
+                if (!Capable(r, t.Kind) || ProgramPriority(r, t.Kind) == TaskPriority.Disabled) continue;
+                if (r.Task.HasValue || r.OnTemporaryTask || r.ReservedTask.HasValue) busy++;
+                else if (!r.Available || Paused(r)) notFree++;
+                else if (!Eligible(r, t))
+                {
+                    RobotGroup g = GetGroup(r.GroupId);
+                    if (EffectiveProgram(r) == OperatingProgram.Facility && g.FacilityTile.HasValue && t.Tile != g.FacilityTile.Value) otherFacility++;
+                    else outOfRange++;
+                }
+                else free++;
+            }
+            if (free > 0) return $"{free} free robot(s) could take it and the next planning step will assign them";
+            if (outOfRange + otherFacility > 0)
+            {
+                var parts = new List<string>();
+                if (outOfRange > 0) parts.Add($"{outOfRange} idle robot(s) are out of range on their current charge");
+                if (otherFacility > 0) parts.Add($"{otherFacility} idle robot(s) are tied to another facility");
+                return string.Join(", ", parts);
+            }
+            if (notFree > 0 && busy == 0) return "every robot that could do it is charging, paused or shut down";
+            return "every robot that could do it is busy";
         }
 
         /// <summary>Why nobody is on a task: waiting for a free robot, paused, or blocked (and by what).</summary>
