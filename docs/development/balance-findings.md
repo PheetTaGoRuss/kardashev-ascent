@@ -455,3 +455,8 @@ Bot-only change (BalanceBot, [rule] TBD: 6 HV lines in flight, 70 % of `LineCapa
 | Mars | M1 29, M2 240, 882 panels, 222.9 MW | M1 29, M2 237, 1,397 panels, 289.9 MW | M1 29, M2 253, 1,480 panels, 295.0 MW |
 
 Pacing alone passes on both worlds. The post-room rule costs Viridia 20 % of its panels and delays M2, and gains Mars only 6 % panels, so it stays off (`KA_POST=1` turns it on). Side findings: Transport robots on Viridia gave 1,026 panels / 313 MW (below baseline), on Mars 1,473 panels / 297.8 MW, M2 240 (above); the 500 W dock cap back on Mars gave 576 panels / 150 MW, M2 216 (below the 882 baseline, so the cap stays removed).
+
+### Bot Transport robots (2026-12-01) — not merged
+- Main, same seed, 5 years: Viridia Transport on 861 panels / 297.6 MW used (years 3-5) vs off 1270 / 303.9 MW (68% panels, 98% MW); Mars on 1113 / 256.2 MW vs pacing-only 1397 / 289.9 MW. M1/M2 and deaths unchanged.
+- Cause: 8 Transport robots take 28-32% of haul robot-hours and 8 robots' worth of copper, so panels lag and used MW does not rise. The earlier Mars gain (1473 vs 882 panels) was against an old base.
+- Not merged 2026-12-01, cold-world-only dropped too; branch `feat/bot-transport` kept.
