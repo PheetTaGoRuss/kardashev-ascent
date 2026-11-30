@@ -444,3 +444,14 @@ Correction to the note above: the robots mine only the on-site share of the cell
 ## 2026-12-01: the simulation is about 11 times faster (same results)
 
 A profile of a running ten-year Viridia bot (`dotnet-trace`) had three quarters of the step in `StagingStops`, rebuilt for every robot and haul order, each time scanning the build queue for every battery. Now the build queue answers `IsQueued` from a set, the stops and haul leg costs are worked out once per robot assignment, haul orders are found by id, and the grid flow keeps the factored conductance matrix of the network it is solving. The two-year Viridia bot is identical line for line and runs in 4.8 minutes instead of 53.9 (182 s instead of 2,262 s per game year after milestone 2).
+
+## 2026-12-01: bot grid pacing (up to 6 HV lines in flight, links at 70 % of a plain line upgraded)
+
+Bot-only change (BalanceBot, [rule] TBD: 6 HV lines in flight, 70 % of `LineCapacityPlainW`; `KA_GRID=0` turns it off). Five-year runs on main with PR 246 (no deaths in any):
+
+| World | Baseline | Pacing only | Pacing + post room (1 free slot on wired tiles) |
+| --- | --- | --- | --- |
+| Viridia | M1 42, M2 219, 1,133 panels, 325.6 MW | M1 42, M2 221, 1,270 panels, 326.9 MW | M1 42, M2 239, 898 panels, 299.7 MW |
+| Mars | M1 29, M2 240, 882 panels, 222.9 MW | M1 29, M2 237, 1,397 panels, 289.9 MW | M1 29, M2 253, 1,480 panels, 295.0 MW |
+
+Pacing alone passes on both worlds. The post-room rule costs Viridia 20 % of its panels and delays M2, and gains Mars only 6 % panels, so it stays off (`KA_POST=1` turns it on). Side findings: Transport robots on Viridia gave 1,026 panels / 313 MW (below baseline), on Mars 1,473 panels / 297.8 MW, M2 240 (above); the 500 W dock cap back on Mars gave 576 panels / 150 MW, M2 216 (below the 882 baseline, so the cap stays removed).

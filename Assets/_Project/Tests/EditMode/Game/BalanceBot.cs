@@ -149,7 +149,10 @@ namespace KardashevAscent.Simulation.Tests.Game
         }
         /// <summary>Expansion (KA_EXPAND, on unless 0): panels and batteries on every powered tile in reach (not only the 12 nearest), and the next line goes to the nearest open tile robots can work on, one line at a time.</summary>
         static bool Expand = Environment.GetEnvironmentVariable("KA_EXPAND") != "0";
-        static bool FreeSlotRule = Environment.GetEnvironmentVariable("KA_FREE") == "1";   // off: on Viridia it cut used power 18 % (layout chaos); one-panel salvage for the post is enough
+        /// <summary>Grid pacing and post room (KA_GRID, on unless 0): up to 6 HV lines in flight, every link at 70 % of a plain line or more is upgraded, most loaded first, and panels/batteries leave 1 slot free on every wired tile for its HV post.</summary>
+        static bool GridPace = Environment.GetEnvironmentVariable("KA_GRID") != "0";
+        static int HvInFlight => GridPace ? 6 : 2;
+        static bool FreeSlotRule => Environment.GetEnvironmentVariable("KA_POST") == "1" || Environment.GetEnvironmentVariable("KA_FREE") == "1";   // post room: off unless KA_POST=1 (on Viridia it cost 20 % of the panels)
         static bool AluminiumRule = Environment.GetEnvironmentVariable("KA_ALU") != "0";
         static double aluMadeKg;
         static bool DawnRule = Environment.GetEnvironmentVariable("KA_DAWN") != "0";
@@ -185,7 +188,8 @@ namespace KardashevAscent.Simulation.Tests.Game
                 }
                 for (int qt = 0; qt < sim.TileCount; qt++) if (sim.HasChargingBay(qt)) bays++;
                 string robots = string.Join(" ", robotSteps.OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Key} {100.0 * kv.Value / Math.Max(1, robotN):0}%"));
-                return $"day {day}: panels built {built}, ordered not built {ordered}, HV lines {hv}, charging stations {stations}, tiles with bays {bays}; gen {gen / n / 1e6:0.0} MW, used {used / n / 1e6:0.0} MW, curtailed {curt / n / 1e6:0.0} MW, battery at dawn {(dawn.Count > 0 ? dawn.Average() * 100.0 : double.NaN):0} % of {sim.BatteryCapacityWh / 1e6:0} MWh; stock Cu {sim.Materials[Material.Copper]:0} Al {sim.Materials[Material.Aluminium]:0} Rock {sim.Materials[Material.Rock]:0} Fe {sim.Materials[Material.Iron]:0} kg; robots ({sim.Workforce.Robots.Count}): {robots}; refinery {refW / n / 1e3:0.0} kW mean, running {100.0 * refOn / n:0} % of the time, aluminium made so far {aluMadeKg:0} kg, plants {sim.RefineryCount(RefineryKind.AluminaPlant)}+{sim.RefineryCount(RefineryKind.Electrolyser)}; copper mining task (steps): {string.Join(" / ", copperTask.OrderByDescending(kv => kv.Value).Take(3).Select(kv => kv.Value + "x " + kv.Key))}";
+                string grid = $" | GRID: generation {sim.GenerationW / 1e6:0} MW, thin {sim.ThinLinesMeanW / 1e6:0} MW (share {sim.ThinLinesShare:0.00}), HV built {hv} in flight {sim.WireLinks().Count(q => q.HighVoltage && !q.Built)}, panels salvaged for posts {hvSalvaged}";
+                return $"day {day}: panels built {built}, ordered not built {ordered}, HV lines {hv}, charging stations {stations}, tiles with bays {bays}; gen {gen / n / 1e6:0.0} MW, used {used / n / 1e6:0.0} MW, curtailed {curt / n / 1e6:0.0} MW, battery at dawn {(dawn.Count > 0 ? dawn.Average() * 100.0 : double.NaN):0} % of {sim.BatteryCapacityWh / 1e6:0} MWh; stock Cu {sim.Materials[Material.Copper]:0} Al {sim.Materials[Material.Aluminium]:0} Rock {sim.Materials[Material.Rock]:0} Fe {sim.Materials[Material.Iron]:0} kg; robots ({sim.Workforce.Robots.Count}): {robots}; refinery {refW / n / 1e3:0.0} kW mean, running {100.0 * refOn / n:0} % of the time, aluminium made so far {aluMadeKg:0} kg, plants {sim.RefineryCount(RefineryKind.AluminaPlant)}+{sim.RefineryCount(RefineryKind.Electrolyser)}; copper mining task (steps): {string.Join(" / ", copperTask.OrderByDescending(kv => kv.Value).Take(3).Select(kv => kv.Value + "x " + kv.Key))}" + grid;
             }
         }
 
@@ -332,7 +336,7 @@ namespace KardashevAscent.Simulation.Tests.Game
                 foreach (Material hm in new[] { Material.Iron, Material.Copper, Material.Lithium }) sim.SetStockTarget(home, hm, (hm == Material.Iron ? 20_000.0 : 1_500.0));   // targets are buffers: they never keep stock back from a waiting site   // the base keeps nothing back while an outpost kit is being hauled out   // the game's advice: keep a stock at the base; hauls bring the ore
 
                 // from milestone 1 the trunk lines that are too thin become high-voltage lines, the most loaded first (the Guide's advice for the High-voltage line)
-                if (UpgradeTrunk && sim.MilestonesReached >= 1 && hour % 24 == 0 && sim.WireLinks().Count(q => q.HighVoltage && !q.Built) < 2) hvPlaced += UpgradeThinLines(sim, home, 2);
+                if (UpgradeTrunk && sim.MilestonesReached >= 1 && hour % 24 == 0 && sim.WireLinks().Count(q => q.HighVoltage && !q.Built) < HvInFlight) hvPlaced += UpgradeThinLines(sim, home, HvInFlight - sim.WireLinks().Count(q => q.HighVoltage && !q.Built));
                 // aluminium chain (decided 2026-11-27, bot behaviour inside existing systems): when every copper mining task has said "too far" for 10 days, build an alumina plant and an electrolyser
                 // next to the workshop at the base (more, up to four pairs, every 20 days while aluminium is short) and keep aluminium in stock; the stand-in chooser then spends it instead of copper
                 if (AluminiumRule && hour % 24 == 0)
@@ -482,7 +486,7 @@ namespace KardashevAscent.Simulation.Tests.Game
                     }
                     if (sim.BatteryCapacityWh < Math.Max(sim.DemandW, sim.DemandTargetW) * 16.0 || pendingBatt > 0)
                         foreach (int t in new[] { home }.Concat(Expand ? inRange.Skip(1) : inRange.Skip(1).Take(12)).Where(q => sim.IsPowered(q)))
-                            if (Enumerable.Range(0, sim.SlotCount(t)).Any(s => !(t == home && refSlots.Contains(s)) && sim.PlaceBattery(t, s))) { if (pendingBatt > 0) pendingBatt--; break; }
+                            if (!(FreeSlotRule && sim.MilestonesReached >= 1 && FreeSlots(sim, t) <= 1 && sim.WireLinks().Any(w => w.From == t || w.To == t)) && Enumerable.Range(0, sim.SlotCount(t)).Any(s => !(t == home && refSlots.Contains(s)) && sim.PlaceBattery(t, s))) { if (pendingBatt > 0) pendingBatt--; break; }
                 }
 
                 if ((hour == 24 * 100 || hour == 24 * 200) && full)
@@ -609,7 +613,7 @@ namespace KardashevAscent.Simulation.Tests.Game
             }
         }
         int ordered = 0;
-        foreach (int t in dist.Keys.Where(q => sim.IsLineOverloaded(q) || (q == sim.ThinLinesTile && sim.ThinLinesShare > 0.02)).OrderByDescending(q => q == sim.ThinLinesTile ? double.MaxValue : sim.LineFlowW(q)).ToList())
+        foreach (int t in dist.Keys.Where(q => sim.IsLineOverloaded(q) || (q == sim.ThinLinesTile && sim.ThinLinesShare > 0.02) || (GridPace && sim.LineFlowW(q) >= 0.7 * PlanetSimulation.LineCapacityPlainW)).OrderByDescending(q => q == sim.ThinLinesTile ? double.MaxValue : sim.LineFlowW(q)).ToList())
         {
             foreach (var l in links.Where(q => !q.HighVoltage && q.Built && (q.From == t || q.To == t)))
             {
