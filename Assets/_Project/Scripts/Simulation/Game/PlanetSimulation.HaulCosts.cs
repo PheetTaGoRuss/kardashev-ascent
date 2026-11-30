@@ -29,10 +29,17 @@ namespace KardashevAscent.Simulation.Game
         public HaulLeg HaulLegCost(int from, int to, double cargoKg)
         {
             if (Routes == null || from == to) return new HaulLeg(0.0, 0.0, 0.0, 0.0);
+            bool memo = stagingStopsMemoOn && legAnomalyK == null;
+            var key = (from, to, BitConverter.DoubleToInt64Bits(cargoKg));
+            if (memo && legCostMemo.TryGetValue(key, out HaulLeg known)) return known;
             List<int> route = Routes.Route(from, to);
-            if (route == null) return new HaulLeg(double.PositiveInfinity, 0.0, 0.0, 0.0);
-            return LegAlong(from, route, cargoKg);
+            HaulLeg leg = route == null ? new HaulLeg(double.PositiveInfinity, 0.0, 0.0, 0.0) : LegAlong(from, route, cargoKg);
+            if (memo) legCostMemo[key] = leg;
+            return leg;
         }
+
+        /// <summary>Legs worked out during one robot assignment (the same game hour, nothing built or moved, no forecast air): each one is the same every time it is asked for.</summary>
+        readonly Dictionary<(int, int, long), HaulLeg> legCostMemo = new Dictionary<(int, int, long), HaulLeg>();
 
         /// <summary>The energy of driving a given route (the tiles after the start, in order) with this much cargo.</summary>
         /// <summary>When set, the air along a leg is the climate plus this forecast anomaly (K) for the tile and the hours ahead (the per-leg check of KI-46 uses the forecast where it is known).</summary>
@@ -116,6 +123,18 @@ namespace KardashevAscent.Simulation.Game
 
         /// <summary>The stops a haul can be staged through: the lander, workshops and battery yards, and charging stations (and bays) that have power.</summary>
         HashSet<int> StagingStops()
+        {
+            if (stagingStopsMemoOn) return stagingStopsMemo ??= BuildStagingStops();
+            return BuildStagingStops();
+        }
+
+        /// <summary>
+        /// While robots are assigned (Settle), nothing is built, finished or wired, so the stops are worked out once for the whole assignment instead of on every haul check
+        /// (a profile of a ten-year Viridia run had three quarters of the step in this set, rebuilt for every robot and order).
+        /// </summary>
+        bool stagingStopsMemoOn; HashSet<int> stagingStopsMemo;
+
+        HashSet<int> BuildStagingStops()
         {
             var tiles = new HashSet<int> { BaseTileId };
             foreach (var b in batteries) if (!Build.IsQueued(b.Tile, b.Slot)) tiles.Add(b.Tile);

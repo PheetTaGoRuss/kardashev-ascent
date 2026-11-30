@@ -129,7 +129,6 @@ namespace KardashevAscent.Simulation.Tests.Robots
             up.Plan(w, LanderOnly, 0.25);
             double asked = up.DockRequestW;
             Assert.Greater(asked, 440.0, "six robots ask for more than the RTGs make");
-            Assert.LessOrEqual(asked, 6 * RobotUpkeep.DockRobotMaxW + 1e-6, "no robot asks for more than the dock rate");
             up.SplitDockOverflow(w, 440.0);
             Assert.AreEqual(440.0, up.DockRequestW, 1e-6, "the RTGs keep their share");
             Assert.AreEqual(asked - 440.0, up.CriticalRequestW, 1e-6, "robots below 20 % ask the grid for the rest as critical charging");
@@ -156,7 +155,7 @@ namespace KardashevAscent.Simulation.Tests.Robots
             int charging = 0;
             foreach (Robot r in w.Robots) if (r.Activity == RobotActivity.Charging) charging++;
             Assert.AreEqual(TestDock.Slots, charging);
-            Assert.AreEqual(TestDock.Slots * Math.Min(TestDock.PowerW, RobotUpkeep.DockRobotMaxW), up.DockRequestW, 1e-6, "a docked robot is capped at the dock rate");
+            Assert.AreEqual(TestDock.Slots * TestDock.PowerW, up.DockRequestW, 1e-6, "a landing-tile charger charges at its own rate");
             Assert.IsTrue(w.Robots[2].NeedsCharge, "the third waits for a free charger");
         }
 

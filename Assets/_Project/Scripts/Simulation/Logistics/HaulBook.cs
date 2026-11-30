@@ -58,6 +58,8 @@ namespace KardashevAscent.Simulation.Logistics
     public sealed class HaulBook
     {
         readonly List<HaulOrder> orders = new List<HaulOrder>();
+        /// <summary>The orders by id (ids are unique), so <see cref="Find"/> is a lookup: robots and tasks ask for their order many times a step.</summary>
+        readonly Dictionary<int, HaulOrder> byId = new Dictionary<int, HaulOrder>();
         readonly Dictionary<(int Tile, Material Material), double> targets = new Dictionary<(int, Material), double>();
         int nextId = 1;
 
@@ -67,22 +69,20 @@ namespace KardashevAscent.Simulation.Logistics
         public HaulOrder Add(int from, int to, Material material, double kg)
         {
             var o = new HaulOrder { Id = nextId++, FromTile = from, ToTile = to, Material = material, Kg = kg };
-            orders.Add(o);
+            orders.Add(o); byId.TryAdd(o.Id, o);
             return o;
         }
 
         public HaulOrder Find(int id)
         {
-            foreach (HaulOrder o in orders)
-                if (o.Id == id) return o;
-            return null;
+            return byId.TryGetValue(id, out HaulOrder o) ? o : null;
         }
 
         public bool Remove(int id)
         {
             int i = orders.FindIndex(o => o.Id == id);
             if (i < 0) return false;
-            orders.RemoveAt(i);
+            orders.RemoveAt(i); byId.Remove(id);
             return true;
         }
 
@@ -105,7 +105,7 @@ namespace KardashevAscent.Simulation.Logistics
                 if (o.ToTile != tile || o.Material != m || o.Stage != 0 || o.RobotId >= 0 || o.WreckId != 0 || o.CountsAsOnTheWay) continue;
                 double cut = Math.Min(left, o.Kg);
                 o.Kg -= cut; left -= cut;
-                if (o.Kg <= 1e-6) orders.RemoveAt(i);
+                if (o.Kg <= 1e-6) { orders.RemoveAt(i); byId.Remove(o.Id); }
             }
         }
 
@@ -138,7 +138,7 @@ namespace KardashevAscent.Simulation.Logistics
 
         public void Clear()
         {
-            orders.Clear();
+            orders.Clear(); byId.Clear();
             targets.Clear();
             nextId = 1;
         }
@@ -147,7 +147,7 @@ namespace KardashevAscent.Simulation.Logistics
         public void Restore(IEnumerable<HaulOrder> saved, IEnumerable<StockTarget> savedTargets, int next)
         {
             Clear();
-            foreach (HaulOrder o in saved) orders.Add(o);
+            foreach (HaulOrder o in saved) { orders.Add(o); byId.TryAdd(o.Id, o); }
             foreach (StockTarget t in savedTargets) SetTarget(t.Tile, t.Material, t.Kg);
             int top = 0;
             foreach (HaulOrder o in orders) top = Math.Max(top, o.Id);

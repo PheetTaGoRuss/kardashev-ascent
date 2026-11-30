@@ -37,6 +37,30 @@ namespace KardashevAscent.Simulation.Tests.Robots
             return r;
         }
 
+        /// <summary>
+        /// A robot "charging" for a charger on another tile with no route left and an empty battery, on a tile that has a charger of its own, leaves and plugs in there instead of
+        /// waiting forever (found 2026-11-30: a Viridia robot sat at 0 Wh for four years two tiles from its station, holding the copper haul for the next power line).
+        /// </summary>
+        [Test]
+        public void ARobotChargingForAFarCharger_WithNoRouteAndNoCharge_PlugsInWhereItIs()
+        {
+            var sim = Colony(15.0, out int tile);
+            int slot = Enumerable.Range(0, sim.SlotCount(sim.BaseTileId)).First(sl => sim.GetBuilding(sim.BaseTileId, sl) == BuildingType.ChargingStation);
+            sim.Debug.FreeBuilding = true;
+            bool placed = Enumerable.Range(0, sim.SlotCount(tile)).Any(sl => sim.PlaceChargingStation(tile, sl));
+            sim.Debug.FreeBuilding = false;
+            Assert.IsTrue(placed, "a station on the robot's tile");
+            var s = Strand(sim, tile);
+            s.Activity = RobotActivity.Charging;
+            s.Facility = (sim.BaseTileId, slot);
+            s.Route.Clear();
+            for (int h = 0; h < 48; h++) sim.Tick(0.5);
+            Robot after = sim.Workforce.GetRobot(s.Id);
+            Assert.Greater(after.Battery.UsableWh, 0.0, "it charged");
+            Assert.AreEqual(tile, after.Tile);
+            Assert.AreEqual(0, sim.RobotsDestroyed);
+        }
+
         [TestCase(RescueMethod.Jump)] [TestCase(RescueMethod.Tow)]
         public void BothMethodsWork_FromStartToFinish(RescueMethod method)
         {
