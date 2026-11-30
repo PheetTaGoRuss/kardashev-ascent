@@ -61,13 +61,10 @@ namespace KardashevAscent.Simulation.Robots
             return taken;
         }
 
-        /// <summary>The most one docked robot charges at, W ([rule] TBD, decided 2026-11-28 with the director's delegate: no stronger than a charging bay, 500 W).</summary>
-        public const double DockRobotMaxW = 500.0;
-
         /// <summary>
         /// The lander's RTGs feed the landing-tile dock first (D10), but they make about 440 W for all the robots there: a crew of 16 charged at 26 W each and never left the dock (found by the
         /// ten-year Viridia bot). What the RTGs cannot give is asked of the grid the D6 way: a robot below 20 % asks for it as critical charging (served right after the colony), above 20 % as
-        /// top-up (after critical, before the battery charges). Game rule, TBD; no robot-count threshold, a docked robot is capped at <see cref="DockRobotMaxW"/>.
+        /// top-up (after critical, before the battery charges). Game rule, TBD; no robot-count threshold. A charger on the landing tile charges at its own rate (a 500 W cap there made station robots queue: Viridia five years fell from 1,023 panels to 571, 2026-11-30).
         /// </summary>
         /// <summary>Test-only switch: false turns the dock split off (balance runs compare with and without it).</summary>
         public static bool DockSplit = true;
@@ -204,7 +201,6 @@ namespace KardashevAscent.Simulation.Robots
                 if (!RobotThermal.CanCharge(r.BatteryTempC))
                     continue;   // a battery too cold or hot to charge is warmed first and asks for no power (otherwise the grid would serve energy nobody takes)
                 double req = r.Battery.ChargeRequestW(byKey[r.Facility.Value].Capability.PowerW, hours);
-                if (r.Facility.Value.Slot < 0 || r.Facility.Value.Tile == landerTile) req = Math.Min(req, DockRobotMaxW);   // a docked robot charges no faster than a charging bay
                 // A charger on the landing tile is wired to the lander: its RTGs serve it first, so robots can always
                 // recover there (D10; the lander itself no longer charges: director 2026-11-15).
                 if (r.Facility.Value.Slot < 0 || r.Facility.Value.Tile == landerTile)
