@@ -171,6 +171,7 @@ namespace KardashevAscent.Simulation.Game
             Grid.Battery.UsableShare = BatteryUsableShare;   // a margin until the surface temperature is known
             // Chargers on an island are served from the island's own sources, before the lander grid is stepped.
             long pti = SimProfile.Start(); var islandOffers = ServeIslands(dt, out double islandGenW, out double islandServedW, out double islandCurtailedW); SimProfile.Stop("ServeIslands", pti);
+            Upkeep.SplitDockOverflow(Workforce, Grid.RtgPowerW(TimeHours / Rtg.HoursPerYear));   // what the RTGs cannot give the landing-tile dock is asked of the grid (D6 split)
             GridStep grid = Grid.Step(ComputeGeneration(), dt, TimeHours / Rtg.HoursPerYear,
                                       Upkeep.CriticalRequestW + Network.PowerW + ComputingLoadW() + WorkshopPowerW + CircuitLoadW, Upkeep.DockRequestW, Upkeep.TopUpRequestW);
             GenerationW = grid.GenerationW + islandGenW;

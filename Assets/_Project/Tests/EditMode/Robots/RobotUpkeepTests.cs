@@ -120,6 +120,25 @@ namespace KardashevAscent.Simulation.Tests.Robots
             Assert.IsTrue(r.Available);
         }
 
+        /// <summary>The RTGs make about 440 W for the whole landing-tile dock; what they cannot give is asked of the grid the D6 way: critical below 20 %, top-up above (decided 2026-11-28, [rule] TBD).</summary>
+        [Test]
+        public void DockRequestBeyondTheRtgs_IsAskedOfTheGrid_CriticalBelow20_TopUpAbove()
+        {
+            Workforce w = WithRobots(6, 0.10);
+            var up = new RobotUpkeep();
+            up.Plan(w, LanderOnly, 0.25);
+            double asked = up.DockRequestW;
+            Assert.Greater(asked, 440.0, "six robots ask for more than the RTGs make");
+            Assert.LessOrEqual(asked, 6 * RobotUpkeep.DockRobotMaxW + 1e-6, "no robot asks for more than the dock rate");
+            up.SplitDockOverflow(w, 440.0);
+            Assert.AreEqual(440.0, up.DockRequestW, 1e-6, "the RTGs keep their share");
+            Assert.AreEqual(asked - 440.0, up.CriticalRequestW, 1e-6, "robots below 20 % ask the grid for the rest as critical charging");
+            Assert.AreEqual(0.0, up.TopUpRequestW, 1e-9);
+            double crit = up.CriticalRequestW;
+            up.SplitDockOverflow(w, 440.0);
+            Assert.AreEqual(crit, up.CriticalRequestW, 1e-9, "a second call changes nothing");
+        }
+
         [Test]
         public void Above20_DoesNotGoToCharge()
         {
@@ -137,7 +156,7 @@ namespace KardashevAscent.Simulation.Tests.Robots
             int charging = 0;
             foreach (Robot r in w.Robots) if (r.Activity == RobotActivity.Charging) charging++;
             Assert.AreEqual(TestDock.Slots, charging);
-            Assert.AreEqual(TestDock.Slots * TestDock.PowerW, up.DockRequestW, 1e-6);
+            Assert.AreEqual(TestDock.Slots * Math.Min(TestDock.PowerW, RobotUpkeep.DockRobotMaxW), up.DockRequestW, 1e-6, "a docked robot is capped at the dock rate");
             Assert.IsTrue(w.Robots[2].NeedsCharge, "the third waits for a free charger");
         }
 
