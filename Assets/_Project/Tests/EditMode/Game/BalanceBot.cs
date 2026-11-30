@@ -167,6 +167,7 @@ namespace KardashevAscent.Simulation.Tests.Game
         const double DawnLowShare = 0.20;
         /// <summary>Crew growth ([rule] TBD): past the first 16 robots, one more General robot when over the last 10 days (haul + build) took over 55 % of robot time and idle under 15 %.</summary>
         static bool CrewGrowth = Environment.GetEnvironmentVariable("KA_CREW") != "0";
+        static int CrewCap = int.Parse(Environment.GetEnvironmentVariable("KA_CREWCAP") ?? "28");
         static bool YearlyTable = Environment.GetEnvironmentVariable("KA_YEARLY") == "1";
 
         /// <summary>One year of bot-run numbers for the yearly table.</summary>
@@ -449,11 +450,11 @@ namespace KardashevAscent.Simulation.Tests.Game
                     robotNote = sim.OrderRobot(RobotKind.General) ?? "ordered";
                     if (robotNote == "ordered") robotsOrdered++;
                 }
-                else if (CrewGrowth && robotsOrdered >= 16 && sim.MilestonesReached >= 2 && crewWin.Count >= 80 && hour / 24 - lastCrewDay >= 3 && sim.ConstructionQueueCount < 40)
+                else if (CrewGrowth && robotsOrdered >= 16 && sim.MilestonesReached >= 2 && crewWin.Count >= 80 && hour / 24 - lastCrewDay >= 10 && sim.Workforce.Robots.Count < CrewCap && sim.ConstructionQueueCount < 40)
                 {
                     double tot = Math.Max(1, crewWin.Sum(c => c.n));
                     double workShare = crewWin.Sum(c => c.work) / tot, idleShare = crewWin.Sum(c => c.idle) / tot;
-                    if (workShare > 0.55 && idleShare < 0.15 && Cu(sim) > 200.0 + 6.0 * sim.ConstructionQueueCount)
+                    if (workShare > 0.55 && idleShare < 0.10 && Cu(sim) > 200.0 + 6.0 * sim.ConstructionQueueCount)
                     {
                         robotNote = sim.OrderRobot(RobotKind.General) ?? "ordered";
                         if (robotNote == "ordered") { robotsOrdered++; lastCrewDay = hour / 24; }
