@@ -109,12 +109,12 @@ namespace KardashevAscent.Simulation.Logistics
             }
         }
 
-        /// <summary>Kg of a material still to be loaded at a tile (promised, not yet taken from the depot).</summary>
+        /// <summary>Kg of a material still to be loaded at a tile (promised, not yet taken from the depot). A stale order promises nothing: it frees the stock for builds a hauler can reach.</summary>
         public double ReservedAt(int tile, Material m)
         {
             double t = 0.0;
             foreach (HaulOrder o in orders)
-                if (o.Stage == 0 && o.WreckId == 0 && o.FromTile == tile && o.Material == m) t += o.Kg;
+                if (o.Stage == 0 && o.WreckId == 0 && o.FromTile == tile && o.Material == m && o.CountsAsOnTheWay) t += o.Kg;   // a stale order holds no stock (2026-12-01)
             return t;
         }
 
