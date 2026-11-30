@@ -29,6 +29,8 @@ namespace KardashevAscent.Simulation.Game
         }
 
         readonly List<Site> queue = new List<Site>();
+        /// <summary>The keys in <see cref="queue"/> (each slot is queued at most once), so <see cref="IsQueued"/> is a lookup, not a scan: the haul planner asks it for every battery many times a step.</summary>
+        readonly HashSet<(int, int)> queued = new HashSet<(int, int)>();
 
         /// <summary>False: a site is finished as soon as its materials are in (no work time; for tests about other things).</summary>
         public bool TimeEnabled { get; set; } = true;
@@ -48,7 +50,7 @@ namespace KardashevAscent.Simulation.Game
             }
         }
 
-        public bool IsQueued(int tile, int slot) => Find((tile, slot)) >= 0;
+        public bool IsQueued(int tile, int slot) => queued.Contains((tile, slot));
 
         /// <summary>How far a site is built, 0–1; 1 when it is not a site (finished, or nothing there).</summary>
         public double Progress(int tile, int slot)
@@ -104,6 +106,7 @@ namespace KardashevAscent.Simulation.Game
             if (IsQueued(tile, slot)) throw new InvalidOperationException($"Slot {tile}.{slot} is already a construction site.");
             if (bill.IsEmpty)
                 return true;
+            queued.Add((tile, slot));
             queue.Add(new Site { Key = (tile, slot), Bill = bill, Share = 0.0, WorkHours = TimeEnabled ? Math.Max(0.0, workHours) : 0.0 });
             return false;
         }
@@ -118,6 +121,7 @@ namespace KardashevAscent.Simulation.Game
             bill = bill ?? new MaterialBill();
             share = Math.Max(0.0, Math.Min(share, 1.0));
             double hours = TimeEnabled ? Math.Max(0.0, workHours) : 0.0;
+            queued.Add((tile, slot));
             queue.Add(new Site { Key = (tile, slot), Bill = bill, Share = share, WorkHours = hours,
                                  WorkDone = Math.Max(0.0, Math.Min(workDone ?? share * hours, share * hours)) });
         }
@@ -142,6 +146,7 @@ namespace KardashevAscent.Simulation.Game
             if (i < 0)
                 return new MaterialBill();
             MaterialBill refund = queue[i].Bill.Times(queue[i].Share);
+            queued.Remove(queue[i].Key);
             queue.RemoveAt(i);
             AddTo(stock, refund);
             return refund;
@@ -202,6 +207,7 @@ namespace KardashevAscent.Simulation.Game
                     i++;
                     continue;
                 }
+                queued.Remove(s.Key);
                 queue.RemoveAt(i);
                 finished.Add(s.Key);
             }
@@ -216,7 +222,7 @@ namespace KardashevAscent.Simulation.Game
         }
 
         /// <summary>Drop every site without refunds (when a game is loaded).</summary>
-        public void Reset() => queue.Clear();
+        public void Reset() { queue.Clear(); queued.Clear(); }
 
         static void AddTo(MaterialStock stock, MaterialBill bill)
         {
