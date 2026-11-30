@@ -126,6 +126,27 @@ namespace KardashevAscent.Simulation.Tests.Game
             Assert.AreEqual(300.0, other.KgAt(near, Material.Iron), 1e-6, "the nearer depot supplied it within 400 hours");
         }
 
+        /// <summary>An order no hauler can start holds no stock once stale, and its route gets no new orders (2026-12-01): on Viridia ~3,300 orders piled up
+        /// for one unreachable HV site, held all the base's iron and rock, and stopped every other build from year 5.6.</summary>
+        [Test]
+        public void AStaleOrder_FreesItsStock_AndItsRouteIsNotFlooded()
+        {
+            var sim = Make();
+            int home = sim.BaseTileId, near = LandNeighbour(sim);
+            int far = Enumerable.Range(0, Sphere.TileCount).Where(t => !sim.GetTile(t).IsWater && t != home).OrderByDescending(t => -(Sphere.Centers[t].X * Sphere.Centers[home].X + Sphere.Centers[t].Y * Sphere.Centers[home].Y + Sphere.Centers[t].Z * Sphere.Centers[home].Z)).First();
+            if (sim.KgAt(home, Material.Iron) < 300.0) sim.PutMaterials(home, Material.Iron, 300.0 - sim.KgAt(home, Material.Iron));
+            sim.SetStockTarget(far, Material.Iron, 5000.0);   // a wish the planner keeps trying to meet
+            sim.SetStockTarget(near, Material.Iron, 300.0);
+            var state = sim.CaptureState();
+            state.HaulOrders.Add(new HaulOrderRecord { Id = 900, FromTile = home, ToTile = far, Material = Material.Iron, Kg = sim.KgAt(home, Material.Iron), Stage = 0, RobotId = -1 });
+            var other = new PlanetSimulation(Sphere, Surface, Earthlike) { LogisticsEnabled = true, ChemistryEnabled = false };
+            Assert.IsTrue(other.RestoreState(state));
+            int most = 0;
+            for (int i = 0; i < 24 * 10; i++) { other.Tick(1.0); most = Math.Max(most, other.HaulOrders().Count(o => o.To == far)); }
+            Assert.AreEqual(300.0, other.KgAt(near, Material.Iron), 1e-6, "the stale far order no longer holds the base's iron");
+            Assert.LessOrEqual(most, 1 + 4, "no new order every day on a route no hauler could start (at most one plan's worth, MaxHaulsPerDemand)");
+        }
+
         /// <summary>A loaded haul with a few grams left (the target depot has no room for them) does not tie its carrier up for ever: the grams go back to the source and the order ends.</summary>
         [Test]
         public void ADustLoad_GoesBackToTheSource_AndFreesTheCarrier()

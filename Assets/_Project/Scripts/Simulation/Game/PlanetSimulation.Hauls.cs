@@ -136,7 +136,13 @@ namespace KardashevAscent.Simulation.Game
             // Sources are ranked by what the haul really costs: driving hours plus the climb and the heater, as hours (logistics-routes.md).
             // A load a robot's battery cannot carry through the stops is split into smaller loads (more trips), down to the largest load that fits, at least MinHaulLoadKg (L5 2026-11-24, floor lifted 2026-11-26).
             double PayloadBetween(int a, int b) => Routes == null ? 0.0 : FeasiblePayloadKg(a, b, BasePayloadKg * capacity);
-            double Hours(int a, int b) => Routes == null ? double.PositiveInfinity : HaulCostHours(a, b, PayloadBetween(a, b));
+            // A route with an order no hauler could start for a day is not planned again until that order moves or goes (2026-12-01): before, each stale order
+            // stopped counting as on its way, so a new one was made every day; on Viridia ~3,300 orders piled up for one HV site no load could reach, held all the
+            // base's iron and rock, and stopped every other build from year 5.6 (the 10-year run).
+            var staleRoutes = new HashSet<(int, int)>();
+            foreach (HaulOrder o in haulBook.Orders)
+                if (o.Stage == 0 && o.RobotId < 0 && o.WreckId == 0 && o.Stale) staleRoutes.Add((o.FromTile, o.ToTile));
+            double Hours(int a, int b) => Routes == null || staleRoutes.Contains((a, b)) ? double.PositiveInfinity : HaulCostHours(a, b, PayloadBetween(a, b));
 
             for (int phase = 0; phase < 2; phase++)
             {
