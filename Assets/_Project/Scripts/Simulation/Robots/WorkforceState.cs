@@ -95,6 +95,10 @@ namespace KardashevAscent.Simulation.Robots
         /// <summary>Version 64: the wreck a rebuild comes from.</summary>
         public int WreckId;
         public RobotModule Module;
+        /// <summary>Version 70: a Component job's part, the robot order it belongs to, and the parts an Assemble job holds.</summary>
+        public ComponentKind Component;
+        public int OrderId;
+        public List<ComponentKind> Held = new List<ComponentKind>();
         public Resources.Material Output;
         public double OutputKg;
         public double DoneHours;

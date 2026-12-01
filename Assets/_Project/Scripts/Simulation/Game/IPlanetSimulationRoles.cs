@@ -416,6 +416,9 @@ namespace KardashevAscent.Simulation.Game
         /// <summary>Order a new robot. Returns null if ordered, else why not (locked, no Workshop, missing materials or parts).</summary>
         string OrderRobot(Robots.RobotKind kind);
 
+        /// <summary>Parts made and waiting for a robot order (workforce v2 stage F).</summary>
+        int ComponentCount(Robots.ComponentKind kind);
+
         /// <summary>Order an upgrade for a robot. Returns null if ordered, else why not.</summary>
         string OrderUpgrade(int robotId, Robots.RobotModule module);
 

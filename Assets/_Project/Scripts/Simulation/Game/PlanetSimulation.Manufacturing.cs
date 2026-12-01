@@ -78,13 +78,35 @@ namespace KardashevAscent.Simulation.Game
                     ? $"{kind} robots are not available (transport is a later feature)."
                     : $"{kind} robots unlock at milestone {RobotTech.UnlockMilestone(kind)}.";
             bool al = UseAluminium(40.0), na = UseSodium(2.0, 6.0);
-            Recipe recipe = RobotTech.Robot(kind, na, al);
+            // the power pack in stock decides the battery: a Li-ion one first, else a Na-ion one, else what the materials allow
+            if (componentStock[(int)ComponentKind.PowerPackLi] > 0) na = false;
+            else if (componentStock[(int)ComponentKind.PowerPackNa] > 0) na = true;
+            // parts in stock are reserved for this robot; the others are made first (their materials are taken now, as before)
+            var parts = RobotTech.PartsOf(kind, na);
+            var reserved = new List<ComponentKind>();
+            var toMake = new List<ComponentKind>();
+            var left = (int[])componentStock.Clone();
+            foreach (ComponentKind part in parts)
+                if (left[(int)part] > 0) { left[(int)part]--; reserved.Add(part); }
+                else toMake.Add(part);
+            var recipe = new Recipe();
+            foreach (ComponentKind part in toMake) foreach (var (m, kg) in RobotTech.Component(part, al).Inputs) recipe.Add(m, kg);
             string why = TakeInputs(recipe);
             if (why != null) return why;
-            jobs.Add(new ManufacturingJob { Kind = JobKind.Robot, RobotKind = kind, SodiumBattery = na, AluminiumWiring = al, Recipe = recipe });
+            componentStock = left;
+            int orderId = ++lastRobotOrderId;
+            foreach (ComponentKind part in toMake)
+                jobs.Add(new ManufacturingJob { Kind = JobKind.Component, RobotKind = kind, Component = part, OrderId = orderId, SodiumBattery = na, AluminiumWiring = al, Recipe = RobotTech.Component(part, al) });
+            jobs.Add(new ManufacturingJob { Kind = JobKind.Assemble, RobotKind = kind, OrderId = orderId, SodiumBattery = na, AluminiumWiring = al, Recipe = RobotTech.Assembly(), Held = reserved });
             Settle(null);
             return null;
         }
+
+        /// <summary>Parts made and waiting for a robot order, per <see cref="ComponentKind"/> (saved).</summary>
+        int[] componentStock = new int[Enum.GetValues(typeof(ComponentKind)).Length];
+        int lastRobotOrderId;
+
+        public int ComponentCount(ComponentKind kind) => componentStock[(int)kind];
 
         public string OrderUpgrade(int robotId, RobotModule module)
         {
@@ -128,6 +150,8 @@ namespace KardashevAscent.Simulation.Game
             jobs.RemoveAt(index);
             foreach (var (m, kg) in j.Recipe.Inputs)
                 Materials.Add(m, kg);
+            if (j.Kind == JobKind.Assemble)
+                foreach (ComponentKind part in j.Held) componentStock[(int)part]++;   // the parts held for it go back to stock
             Settle(null);
             return true;
         }
@@ -137,6 +161,8 @@ namespace KardashevAscent.Simulation.Game
             j.Kind == JobKind.Robot ? RobotTech.Robot(j.RobotKind, j.SodiumBattery, j.AluminiumWiring)
             : j.Kind == JobKind.Upgrade ? RobotTech.Upgrade(j.Module, j.SodiumBattery, j.AluminiumWiring)
             : j.Kind == JobKind.Rebuild ? RobotTech.Rebuild(j.RobotKind, false)
+            : j.Kind == JobKind.Component ? RobotTech.Component(j.Component, j.AluminiumWiring)
+            : j.Kind == JobKind.Assemble ? RobotTech.Assembly()
             : RobotTech.Refine(j.Output);
 
         void FinishJob(ManufacturingJob j)
@@ -147,6 +173,19 @@ namespace KardashevAscent.Simulation.Game
                     Robot made = Workforce.AddRobot(j.RobotKind, BaseTileId);
                     made.SodiumBattery = j.SodiumBattery;
                     made.Battery = new RobotBattery(made.DesignBatteryWh);
+                    break;
+                case JobKind.Component:
+                {
+                    // the part goes to the robot it was made for, else to stock
+                    ManufacturingJob target = j.OrderId > 0 ? jobs.Find(q => q.Kind == JobKind.Assemble && q.OrderId == j.OrderId) : null;
+                    if (target != null) target.Held.Add(j.Component);
+                    else componentStock[(int)j.Component]++;
+                    break;
+                }
+                case JobKind.Assemble:
+                    Robot assembled = Workforce.AddRobot(j.RobotKind, BaseTileId);
+                    assembled.SodiumBattery = j.SodiumBattery;
+                    assembled.Battery = new RobotBattery(assembled.DesignBatteryWh);
                     break;
                 case JobKind.Rebuild:
                     Robot back = Workforce.AddRobot(j.RobotKind, BaseTileId);

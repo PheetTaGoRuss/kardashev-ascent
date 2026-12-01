@@ -361,6 +361,7 @@ namespace KardashevAscent.Presentation.UI
         void BuildQueue(IPlanetSimulation sim)
         {
             Section("Workshop jobs");
+            content.Add(Label("Parts in stock: " + string.Join(", ", System.Linq.Enumerable.Select((ComponentKind[])System.Enum.GetValues(typeof(ComponentKind)), c => $"{RobotTech.ComponentName(c)} {sim.ComponentCount(c)}")), "caption"));
             if (sim.Jobs.Count == 0) content.Add(Label("No jobs queued.", "caption"));
             for (int i = 0; i < sim.Jobs.Count; i++)
             {
