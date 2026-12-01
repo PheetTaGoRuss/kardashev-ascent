@@ -507,6 +507,7 @@ namespace KardashevAscent.Simulation.Game
         void RawPanelsByTile(Dictionary<int, double> map)
         {
             double meanAnomaly = CurrentMeanAnomaly();
+            double designShare = SolarDesignShare;   // the same for every panel in this pass
             foreach (var pair in panels)
             {
                 if (Build.QueueCount > 0 && Build.IsQueued(pair.Key.Tile, pair.Key.Slot))
@@ -524,7 +525,7 @@ namespace KardashevAscent.Simulation.Game
                                              out _, out _, out _, out _);
                 double raw = floatingPanels.Contains(pair.Key) ? power * (1.0 + FloatingCoolingGain) : power;
                 // Designed for the cautious end of whatever the colony hasn't measured yet (director 2026-11-14).
-                map[pair.Key.Tile] = (map.TryGetValue(pair.Key.Tile, out double v) ? v : 0.0) + raw * SolarDesignShare;
+                map[pair.Key.Tile] = (map.TryGetValue(pair.Key.Tile, out double v) ? v : 0.0) + raw * designShare;
             }
         }
 

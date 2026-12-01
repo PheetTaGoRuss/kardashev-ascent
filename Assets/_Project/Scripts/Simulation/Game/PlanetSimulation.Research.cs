@@ -348,6 +348,8 @@ namespace KardashevAscent.Simulation.Game
         /// are designed for the cautious end of every unknown value. 1 − the combined spread of the unknown values for a
         /// typical panel at the base (the "±" in the Research window), never below <see cref="MinimumDesignShare"/>.
         /// </summary>
+        static readonly SolarParameter[] SolarParameters = (SolarParameter[])Enum.GetValues(typeof(SolarParameter));
+
         public double SolarDesignShare
         {
             get
@@ -355,7 +357,7 @@ namespace KardashevAscent.Simulation.Game
                 if (!SafetyMarginsEnabled || BaseTileId < 0 || BaseTileId >= TileCount)
                     return 1.0;
                 int signature = 0, bit = 0;
-                foreach (SolarParameter p in (SolarParameter[])Enum.GetValues(typeof(SolarParameter)))
+                foreach (SolarParameter p in SolarParameters)
                 {
                     if (IsParameterKnown(p, BaseTileId)) signature |= 1 << bit;
                     if (Parameters.IsRough(p)) signature |= 1 << (bit + 8);
