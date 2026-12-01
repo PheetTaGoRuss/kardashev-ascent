@@ -389,13 +389,15 @@ namespace KardashevAscent.Simulation.Robots
             }
             // Nearby exchange (spec: robots talk directly during outages): a cut-off robot near a connected one syncs
             // its rules through it and hands over what it found. It stays off the network itself.
+            var balls = new Dictionary<(int Tile, int Range), HashSet<int>>();   // the tiles within reach of a tile, worked out once per tile and range (many robots share one)
             foreach (Robot r in robots)
             {
                 if (r.Connected || Network == null)
                     continue;
                 int range = ExchangeRange(EffectiveAILevel(r));
+                if (!balls.TryGetValue((r.Tile, range), out HashSet<int> ball)) balls[(r.Tile, range)] = ball = Network.TilesWithin(r.Tile, range);
                 foreach (Robot o in robots)
-                    if (o.Connected && o != r && Network.Within(r.Tile, o.Tile, range))
+                    if (o.Connected && o != r && ball.Contains(o.Tile))
                     {
                         Sync(r);
                         r.ExchangeVia = o.Id;
@@ -435,11 +437,37 @@ namespace KardashevAscent.Simulation.Robots
             }
         }
 
+        static readonly TaskKind[] AllTaskKinds = (TaskKind[])System.Enum.GetValues(typeof(TaskKind));
+
+        /// <summary>The robots that can do one kind of task, and those of them that do not have it disabled, as worked out once for a pass of <see cref="UpdateBook"/> (robots, kinds and priorities do not change inside it).</summary>
+        sealed class KindRobots
+        {
+            public readonly List<Robot> Capable = new List<Robot>(), Enabled = new List<Robot>();
+            public TaskPriority Best = TaskPriority.Disabled;
+        }
+        Dictionary<TaskKind, KindRobots> kindMemo;
+
+        KindRobots KindRobotsOf(TaskKind kind)
+        {
+            if (kindMemo.TryGetValue(kind, out KindRobots known)) return known;
+            var made = new KindRobots();
+            foreach (Robot r in robots)
+            {
+                if (!Capable(r, kind)) continue;
+                made.Capable.Add(r);
+                TaskPriority p = ProgramPriority(r, kind);
+                if (p != TaskPriority.Disabled) made.Enabled.Add(r);
+                if (p < made.Best) made.Best = p;
+            }
+            kindMemo[kind] = made;
+            return made;
+        }
+
         /// <summary>A connected robot takes the live program and priorities, and hands over what it found.</summary>
         void Sync(Robot r)
         {
             r.CachedProgram = EffectiveProgram(r);
-            foreach (TaskKind k in (TaskKind[])System.Enum.GetValues(typeof(TaskKind)))
+            foreach (TaskKind k in AllTaskKinds)
                 r.CachedPriorities[k] = EffectivePriority(r, k);
             r.CachedNeeds = Needs;
         }
@@ -891,23 +919,28 @@ namespace KardashevAscent.Simulation.Robots
 
             // Everyone else: the best robot–task pairs first (priority, the group's order, the robot best suited, the
             // nearest, the fullest battery, then fixed tie-breaks), so specialists get their work and nobody waits idle.
-            HandOut(open, taken, reservedTasks);
+            { long pt = KardashevAscent.Simulation.Game.SimProfile.Start(); HandOut(open, taken, reservedTasks); KardashevAscent.Simulation.Game.SimProfile.Stop("Assign:HandOut", pt); }
 
             // Critical tasks pull a busy robot off a task that may be interrupted (spec v2 §3); the freed task is handed on.
+            long ptCritical = KardashevAscent.Simulation.Game.SimProfile.Start();
             bool changed = true;
             for (int pass = 0; changed && pass <= robots.Count; pass++)
             {
                 changed = false;
+                // the robots a critical task could pull off their work: only they are looked at for each task (a robot with no task, or one that was just given a critical one, is not one)
+                var pullable = new List<Robot>();
+                foreach (Robot r in robots)
+                    if (r.Available && r.Task.HasValue && !r.OnTemporaryTask && !Paused(r) && !r.ReservedTask.HasValue && EffectiveProgram(r) != OperatingProgram.TaskQueue)
+                        pullable.Add(r);
                 foreach (WorkTask t in open.Values)
                 {
                     if (taken.Has(t) || reservedTasks.Contains(t))
                         continue;
                     Robot pick = null;
                     Score pickScore = default;
-                    foreach (Robot r in robots)
+                    foreach (Robot r in pullable)
                     {
-                        if (!r.Available || !r.Task.HasValue || r.OnTemporaryTask || Paused(r) || r.ReservedTask.HasValue
-                            || EffectiveProgram(r) == OperatingProgram.TaskQueue)
+                        if (!r.Task.HasValue || r.OnTemporaryTask)
                             continue;
                         if (ProgramPriority(r, t.Kind) != TaskPriority.Critical || ProgramPriority(r, r.Task.Value.Kind) == TaskPriority.Critical)
                             continue;
@@ -933,9 +966,18 @@ namespace KardashevAscent.Simulation.Robots
                     HandOut(open, taken, reservedTasks);
             }
 
+            KardashevAscent.Simulation.Game.SimProfile.Stop("Assign:criticalPass", ptCritical);
+            long ptTrip = KardashevAscent.Simulation.Game.SimProfile.Start();
             PlanTripCharges(open);
-            UpdateBook(open);
+            KardashevAscent.Simulation.Game.SimProfile.Stop("Assign:PlanTripCharges", ptTrip);
+            long ptBook = KardashevAscent.Simulation.Game.SimProfile.Start();
+            kindMemo = new Dictionary<TaskKind, KindRobots>();
+            try { UpdateBook(open); }
+            finally { kindMemo = null; }
+            KardashevAscent.Simulation.Game.SimProfile.Stop("Assign:UpdateBook", ptBook);
+            long ptReloc = KardashevAscent.Simulation.Game.SimProfile.Start();
             PlanRelocations(open);
+            KardashevAscent.Simulation.Game.SimProfile.Stop("Assign:PlanRelocations", ptReloc);
 
             // Drive to the task; robots with nothing to do stop where they are.
             if (Movement != null)
@@ -1016,6 +1058,7 @@ namespace KardashevAscent.Simulation.Robots
         {
             // Every free robot's eligible tasks, scored once: only the crews change while pairs are handed out, so a
             // pair's score is its base score with the task's crew now (the same order as scoring each round afresh).
+            long ptPairs = KardashevAscent.Simulation.Game.SimProfile.Start();
             var pairs = new List<(Robot R, WorkTask T, Score S)>();
             foreach (Robot r in robots)
             {
@@ -1025,6 +1068,14 @@ namespace KardashevAscent.Simulation.Robots
                     if (!reservedTasks.Contains(t) && Eligible(r, t))
                         pairs.Add((r, t, ScoreOf(r, t, 0)));
             }
+            KardashevAscent.Simulation.Game.SimProfile.Stop("HandOut:pairs", ptPairs);
+            long ptPick = KardashevAscent.Simulation.Game.SimProfile.Start();
+            try { HandOutPick(pairs, taken); }
+            finally { KardashevAscent.Simulation.Game.SimProfile.Stop("HandOut:pick", ptPick); }
+        }
+
+        void HandOutPick(List<(Robot R, WorkTask T, Score S)> pairs, Staffing taken)
+        {
             while (true)
             {
                 int bestI = -1;
@@ -1065,9 +1116,7 @@ namespace KardashevAscent.Simulation.Robots
                 rec.Capacity = Capacity(t);
                 rec.RobotId = w?.Id;
                 rec.ReservedFor = reserved?.Id;
-                TaskPriority p = TaskPriority.Disabled;
-                foreach (Robot r in robots)
-                    if (Capable(r, t.Kind) && ProgramPriority(r, t.Kind) < p) p = ProgramPriority(r, t.Kind);
+                TaskPriority p = KindRobotsOf(t.Kind).Best;
                 rec.Priority = p;
                 TaskState state;
                 string reason = "";
@@ -1113,9 +1162,8 @@ namespace KardashevAscent.Simulation.Robots
         string WhyNobodyTakesIt(WorkTask t)
         {
             int busy = 0, notFree = 0, outOfRange = 0, otherFacility = 0, free = 0;
-            foreach (Robot r in robots)
+            foreach (Robot r in KindRobotsOf(t.Kind).Enabled)
             {
-                if (!Capable(r, t.Kind) || ProgramPriority(r, t.Kind) == TaskPriority.Disabled) continue;
                 if (r.Task.HasValue || r.OnTemporaryTask || r.ReservedTask.HasValue) busy++;
                 else if (!r.Available || Paused(r)) notFree++;
                 else if (!Eligible(r, t))
@@ -1141,13 +1189,12 @@ namespace KardashevAscent.Simulation.Robots
         /// <summary>Why nobody is on a task: waiting for a free robot, paused, or blocked (and by what).</summary>
         TaskState WhyWaiting(WorkTask t, out string reason)
         {
-            bool anyKind = false, anyEnabled = false, anyInRange = false, anyRunning = false;
-            foreach (Robot r in robots)
+            bool anyInRange = false, anyRunning = false;
+            KindRobots who = KindRobotsOf(t.Kind);
+            bool anyKind = who.Capable.Count > 0, anyEnabled = who.Enabled.Count > 0;
+            foreach (Robot r in who.Enabled)
             {
-                if (!Capable(r, t.Kind)) continue;
-                anyKind = true;
-                if (ProgramPriority(r, t.Kind) == TaskPriority.Disabled) continue;
-                anyEnabled = true;
+                if (anyInRange && anyRunning) break;   // both answers are settled: the rest of the robots cannot change them
                 if (!InRangeWhenCharged(r, t)) continue;
                 anyInRange = true;
                 if (!Paused(r)) anyRunning = true;

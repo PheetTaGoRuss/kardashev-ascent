@@ -109,18 +109,19 @@ namespace KardashevAscent.Simulation.Tests.Game
             SimProfile.Reset();
             SimProfile.On = true;
             var watch = Stopwatch.StartNew();
-            for (int h = 0; h < 48; h++) sim.Tick(1.0);
+            int hours = int.Parse(Environment.GetEnvironmentVariable("KA_PERFHOURS") ?? "48");   // longer to attach a profiler
+            for (int h = 0; h < hours; h++) sim.Tick(1.0);
             watch.Stop();
             SimProfile.On = false;
-            double msPerHour = watch.Elapsed.TotalMilliseconds / 48.0;
+            double msPerHour = watch.Elapsed.TotalMilliseconds / hours;
             var top = SimProfile.Seconds();
             var sb = new StringBuilder($"500 robots, {built} buildings, 48 game hours: {msPerHour:0.0} ms per game hour. Top sections:");
-            for (int i = 0; i < Math.Min(5, top.Count); i++) sb.Append($"\n  {top[i].Key}: {top[i].Value:0.00} s");
+            for (int i = 0; i < Math.Min(12, top.Count); i++) sb.Append($"\n  {top[i].Key}: {top[i].Value:0.00} s");
             TestContext.WriteLine(sb.ToString());
             Assert.Less(msPerHour, BudgetMsPerHour, sb.ToString());
         }
 
         /// <summary>2 x the time measured on the author's machine on 2026-12-01 ([rule] TBD): a regression guard, not a target.</summary>
-        const double BudgetMsPerHour = 450.0;   // 2 x the 225 ms per game hour measured after the speed-ups (2134 before)
+        const double BudgetMsPerHour = 110.0;   // 2 x about 52 ms per game hour measured on 2026-12-02 after the speed-ups (2134 at the start)
     }
 }
