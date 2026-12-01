@@ -30,6 +30,7 @@ namespace KardashevAscent.Presentation.UI
         static readonly string[] MonthNames = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12" };
 
         VisualElement panelRoot, monthly, monthLabels, groundActions;
+        Label supplyText;   // "no load can reach this tile", only when true
         Label ground, landingText, weatherHead, weatherNow, weatherForecast;
         // "Storage here" and "Measured here": their own headed sections, two lines and a "more" toggle (UI/UX pass 1)
         Label storageHead, storageText, measuredHead, measuredText;
@@ -87,7 +88,9 @@ namespace KardashevAscent.Presentation.UI
                 measuredHead = new Label("MEASURED HERE (F7 Knowledge)"); measuredHead.AddToClassList("heading"); measuredHead.AddToClassList("section");
                 measuredText = new Label(); measuredText.AddToClassList("caption"); measuredText.AddToClassList("wrap");
                 measuredMore = new Button(() => { measuredOpen = !measuredOpen; shownTile = -1; }) { text = "more" }; measuredMore.AddToClassList("small-button");
-                foreach (VisualElement e in new VisualElement[] { measuredMore, measuredText, measuredHead, storageMore, storageText, storageHead, weatherForecast, weatherNow, weatherHead })
+                supplyText = new Label(); supplyText.AddToClassList("caption"); supplyText.AddToClassList("wrap");
+                supplyText.style.color = UiPalette.Warning; supplyText.style.display = DisplayStyle.None;
+                foreach (VisualElement e in new VisualElement[] { measuredMore, measuredText, measuredHead, storageMore, storageText, storageHead, weatherForecast, weatherNow, weatherHead, supplyText })
                     parent.Insert(at, e);
             }
             landingText = root.Q<Label>("landing-text");
@@ -650,6 +653,14 @@ namespace KardashevAscent.Presentation.UI
         void Refresh(IPlanetSimulation sim, int tile)
         {
             TileInfo info = sim.GetTile(tile);
+
+            if (supplyText != null)
+            {
+                // asked of the one selected tile; SupplyNote keeps the answer for a second (the call searches routes)
+                string unreachable = GameFlow.IsPlaying ? SupplyNote.For(sim, tile) : null;
+                supplyText.text = unreachable != null ? "⚠ " + unreachable : "";
+                supplyText.style.display = unreachable != null ? DisplayStyle.Flex : DisplayStyle.None;
+            }
 
             double kwh = lightMap != null ? lightMap.ValueAt(tile) : double.NaN;
             sunlight.text = double.IsNaN(kwh) ? "–" : $"{kwh:N0}";

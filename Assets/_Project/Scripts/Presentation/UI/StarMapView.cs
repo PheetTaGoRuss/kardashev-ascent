@@ -47,6 +47,8 @@ namespace KardashevAscent.Presentation.UI
         Vector2 insetCentre;
         float insetRadius;
         Rect keplerBox;
+        /// <summary>Where each distance ring's label goes (worked out in <see cref="Layout"/>); a ring whose label has no clear spot has none.</summary>
+        readonly List<(double Pc, Rect Box)> ringLabels = new List<(double, Rect)>();
 
         public event Action<StarSystem> Picked;
         public StarSystem Selected => selected;
@@ -156,11 +158,33 @@ namespace KardashevAscent.Presentation.UI
             // nearest stars to the Sun first (they are the most crowded).
             var placed = new List<Rect>();
             foreach (StarSystem o in systems) placed.Add(new Rect(o.At.x - 7f, o.At.y - 7f, 14f, 14f));
-            // the ring labels ("1 pc · 3 ly" ...) are obstacles too: a star's name tag never lands on one
+            // the ring labels ("1 pc · 3 ly" ...) are obstacles too: a star's name tag never lands on one, and a ring label never lands
+            // on a star's marker (its glow and hover ring are about 13 px out) or another ring label; one with no clear spot is left out
+            ringLabels.Clear();
+            var markers = new List<Rect>();
+            foreach (StarSystem o in systems) markers.Add(new Rect(o.At.x - 14f, o.At.y - 14f, 28f, 28f));
             foreach (double pc in new[] { 1.0, 10.0, 100.0, 1000.0 })
             {
                 float rr = RadiusOf(pc);
-                placed.Add(new Rect(centre.x + rr * 0.71f + 2f, centre.y - rr * 0.71f - 16f, 118f, 20f));
+                float lw = RingText(pc).Length * 8.4f + 6f;
+                Rect[] spots =
+                {
+                    new Rect(centre.x + rr * 0.71f + 4f, centre.y - rr * 0.71f - 14f, lw, 20f),    // up and right (the usual place)
+                    new Rect(centre.x + rr * 0.71f + 4f, centre.y + rr * 0.71f - 2f, lw, 20f),     // down and right
+                    new Rect(centre.x - rr * 0.71f - lw - 4f, centre.y + rr * 0.71f - 2f, lw, 20f),// down and left
+                    new Rect(centre.x - rr * 0.71f - lw - 4f, centre.y - rr * 0.71f - 14f, lw, 20f)// up and left
+                };
+                foreach (Rect spot in spots)
+                {
+                    if (spot.x < LeftInset + 8f) continue;
+                    bool clear = true;
+                    foreach (Rect m in markers) if (m.Overlaps(spot)) { clear = false; break; }
+                    foreach (var other in ringLabels) if (other.Box.Overlaps(spot)) { clear = false; break; }
+                    if (!clear) continue;
+                    ringLabels.Add((pc, spot));
+                    placed.Add(spot);
+                    break;
+                }
             }
             // "KEPLER TELESCOPE'S FIELD" is an obstacle too: put it first where it hits no star marker or ring label,
             // then every star name keeps clear of it.
@@ -181,7 +205,7 @@ namespace KardashevAscent.Presentation.UI
             foreach (Rect c0 in kCandidates)
             {
                 Rect c = c0;
-                c.x = Mathf.Max(c.x, LeftInset + 8f);   // never under the system list on the left
+                c.x = Mathf.Max(c.x, LeftInset + 24f);   // never under the system list on the left (or its scroll bar)
                 float overlap = 0f;
                 foreach (Rect o in placed)
                     if (o.Overlaps(c))
@@ -241,14 +265,13 @@ namespace KardashevAscent.Presentation.UI
             live.MarkDirtyRepaint();
         }
 
+        static string RingText(double pc) => $"{pc:N0} pc · {pc * GalacticCoordinates.LightYearsPerParsec:N0} ly";
+
         void LayoutStaticTags()
         {
             staticTags.Clear();
-            foreach (double pc in new[] { 1.0, 10.0, 100.0, 1000.0 })
-            {
-                float rr = RadiusOf(pc);
-                Tag(staticTags, $"{pc:N0} pc · {pc * GalacticCoordinates.LightYearsPerParsec:N0} ly", centre + new Vector2(rr * 0.71f + 4f, -rr * 0.71f - 14f), "map-ring-tag");
-            }
+            foreach (var ring in ringLabels)
+                Tag(staticTags, RingText(ring.Pc), ring.Box.position, "map-ring-tag");
             Tag(staticTags, "0° · TOWARDS THE GALACTIC CENTRE", centre + new Vector2(-110f, -radius - 30f), "map-axis-tag");
             Tag(staticTags, "90°", centre + new Vector2(-radius - 34f, -8f), "map-axis-tag");
             Tag(staticTags, "180°", centre + new Vector2(-14f, radius + 10f), "map-axis-tag");

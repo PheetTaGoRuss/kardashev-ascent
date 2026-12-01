@@ -19,6 +19,8 @@ namespace KardashevAscent.Presentation.UI
         public override int Order => 10;
 
         Label now, sources, uses, battery, buildings, sizing;
+        Button thinLines;
+        IPlanetSimulation lastSim;
         InfoTip nowTip;
         VisualElement lineRows;
         readonly System.Collections.Generic.Dictionary<int, (Label Text, Button Meter)> lineRowOf = new System.Collections.Generic.Dictionary<int, (Label, Button)>();
@@ -38,6 +40,10 @@ namespace KardashevAscent.Presentation.UI
             corona = new Button(() => GuideWindow.Open("Corona and air density")) { text = "⚠ outside model: Peek's law is not valid in this thin air, cable ratings use a labelled fallback. Guide ›" };
             corona.AddToClassList("small-button"); corona.AddToClassList(UiType.Secondary); corona.style.whiteSpace = WhiteSpace.Normal; corona.style.height = StyleKeyword.Auto; corona.style.minHeight = 22; corona.style.paddingTop = corona.style.paddingBottom = 3; corona.style.display = DisplayStyle.None;
             Body.Add(corona);
+            thinLines = new Button(() => ThinLinesNote.SelectWorst(lastSim)) { text = "" };
+            thinLines.AddToClassList("small-button"); thinLines.AddToClassList(UiType.Secondary); thinLines.style.whiteSpace = WhiteSpace.Normal; thinLines.style.height = StyleKeyword.Auto; thinLines.style.minHeight = 22; thinLines.style.paddingTop = thinLines.style.paddingBottom = 3; thinLines.style.display = DisplayStyle.None;
+            thinLines.style.color = UiPalette.Warning;
+            Body.Add(thinLines);
             brownoutWhy = new WhyChain();
             Body.Add(brownoutWhy);
             stormWhy = new WhyChain();
@@ -88,6 +94,10 @@ namespace KardashevAscent.Presentation.UI
             double barrage = sim.BarragePowerW();
             double wind = sim.WindPowerW();
             double solar = sim.GenerationW - sim.RtgW - tidal - waves - barrage - wind;
+            lastSim = sim;
+            string thinText = ThinLinesNote.Text(sim);
+            thinLines.style.display = thinText != null ? DisplayStyle.Flex : DisplayStyle.None;
+            if (thinText != null) thinLines.text = "⚠ " + thinText + (ThinLinesNote.WorstTile(sim) >= 0 ? " ›" : "");
             now.text = (sim.IsBrownout ? "BROWNOUT · " : "") +
                        $"Making {Format.Power(sim.GenerationW)} · need {Format.Power(sim.DemandW)}";
             if (nowTip != null)

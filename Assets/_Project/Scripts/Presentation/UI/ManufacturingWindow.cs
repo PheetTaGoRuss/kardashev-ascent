@@ -33,6 +33,7 @@ namespace KardashevAscent.Presentation.UI
 
         Tab tab = Tab.Robots;
         Label status, message;
+        VisualElement hintBox;
         VisualElement stock, content;
         readonly Dictionary<Tab, Button> tabButtons = new Dictionary<Tab, Button>();
         string shownShape;
@@ -70,6 +71,8 @@ namespace KardashevAscent.Presentation.UI
             message = Label("", "caption");
             message.AddToClassList("message");
             Body.Add(message);
+            hintBox = new VisualElement();
+            Body.Add(hintBox);
             content = new VisualElement();
             Body.Add(content);
         }
@@ -115,7 +118,7 @@ namespace KardashevAscent.Presentation.UI
                 var row = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center, flexWrap = Wrap.Wrap } };
                 int id = w.Id;
                 row.Add(Label($"{w.Kind} robot {w.RobotId}: " + (w.Blocker == null ? "its structure survived; the Workshop can rebuild it (6 h, 5 kWh, the recovered metals and a new cell and boards)." : "can't rebuild: " + w.Blocker + "."), "body"));
-                if (w.Blocker == null) { var b = MakeButton("Rebuild", () => { string why = sim.OrderRebuild(id); if (why != null) message.text = why; shownShape = null; }); b.style.marginLeft = 8; row.Add(b); }
+                if (w.Blocker == null) { var b = MakeButton("Rebuild", () => { string why = sim.OrderRebuild(id); if (why != null) { message.text = why; ShowSourceHints(why); } shownShape = null; }); b.style.marginLeft = 8; row.Add(b); }
                 content.Add(row);
             }
         }
@@ -246,12 +249,16 @@ namespace KardashevAscent.Presentation.UI
                                    "Queue it at the Workshop. Copper can be aluminium and lithium sodium (stand-ins) if that is what you have.");
                 go.SetEnabled(sim.MilestonesReached >= unlock);
                 content.Add(Card(null, $"{kind} robot", RobotInfo(kind), bill, sim.Materials, null,
-                                 $"{r.WorkHours:0} h of Workshop work · {r.EnergyWh / 1000.0:0} kWh", blocker, go));
+                                 $"Cost {CostText(r)} · {r.WorkHours:0} h of Workshop work · {r.EnergyWh / 1000.0:0} kWh", blocker, go));
             }
             var note = Label("Upgrades for a robot are ordered from the Robots window (G).", "caption");
             note.style.marginTop = 4;
             content.Add(note);
         }
+
+        /// <summary>A recipe's inputs as words, read from the recipe: "400 kg iron, 200 kg rock".</summary>
+        static string CostText(Recipe r) =>
+            string.Join(", ", r.Inputs.Select(i => $"{i.Kg:0.#} kg {Materials.Name(i.Material).ToLowerInvariant()}"));
 
         static string RobotInfo(RobotKind k)
         {
@@ -419,7 +426,59 @@ namespace KardashevAscent.Presentation.UI
         void Say(IPlanetSimulation sim, string why, string ok)
         {
             message.text = why ?? ok;
+            ShowSourceHints(why);
             Changed(sim);
+        }
+
+        /// <summary>
+        /// After "Missing 12 kg copper, 3 kg lithium.": one line per material saying where it comes from, with a Guide link
+        /// (the Guide has a page titled with the material's name).
+        /// </summary>
+        void ShowSourceHints(string why)
+        {
+            hintBox.Clear();
+            if (why == null || !why.StartsWith("Missing ")) return;
+            int shown = 0;
+            foreach (string part in why.Substring("Missing ".Length).TrimEnd('.').Split(new[] { ", " }, System.StringSplitOptions.RemoveEmptyEntries))
+            {
+                foreach (Material m in Materials.All)
+                {
+                    if (!part.EndsWith(" kg " + Materials.Name(m).ToLowerInvariant())) continue;
+                    if (shown++ >= 3) return;
+                    Material mat = m;
+                    var row = new VisualElement();
+                    row.style.flexDirection = FlexDirection.Row;
+                    row.style.alignItems = Align.Center;
+                    row.style.flexWrap = Wrap.Wrap;
+                    var l = new Label(SourceOf(m));
+                    l.AddToClassList(UiType.Secondary);
+                    l.style.whiteSpace = WhiteSpace.Normal;
+                    l.style.flexShrink = 1;
+                    row.Add(l);
+                    var guide = MakeButton("Guide ›", () => GuideWindow.Open(Materials.Name(mat)));
+                    guide.AddToClassList(UiType.Secondary);
+                    guide.style.marginLeft = 6;
+                    row.Add(guide);
+                    hintBox.Add(row);
+                    break;
+                }
+            }
+        }
+
+        /// <summary>One line on where a material comes from: mined ones from <see cref="Materials.Mined"/>, refined ones from <see cref="Refining.All"/>.</summary>
+        static string SourceOf(Material m)
+        {
+            string name = Materials.Name(m);
+            string lower = name.ToLowerInvariant();
+            if (System.Array.IndexOf(Materials.Mined, m) >= 0)
+                return m == Material.Rock
+                    ? "Rock comes from mining: order Mine on any land tile."
+                    : $"{name} comes from mining: survey a tile with {lower} and order Mine.";
+            foreach (RefineRecipe r in Refining.All)
+                if (r.Output == m)
+                    return $"{name} is refined (Manufacturing > Refining) from {Materials.Name(r.Input).ToLowerInvariant()}.";
+            // [assumption] anything else (slag, gases, wastes, hydroxides) is a by-product or decay product; the Guide page says more
+            return $"{name} is made by the colony's refining and decay, not mined.";
         }
 
         void Changed(IPlanetSimulation sim)

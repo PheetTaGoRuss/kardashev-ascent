@@ -466,7 +466,9 @@ namespace KardashevAscent.Presentation.UI
             Show(adjustBox, hasPanel && (placer.SelectedBuilding == BuildingType.SolarPanel || placer.SelectedBuilding == BuildingType.FloatingSolar));
             int tile = siteView.Site.Tile;
             siteTitle.text = $"Building site · tile #{tile}";
-            siteText.text = $"{placer.PanelsOnTile + placer.BatteriesOnTile}/{siteView.Site.SlotCount} slots used";
+            // Can a robot bring a load here at all? Cached per tile for a second (the call searches routes).
+            string unreachable = SupplyNote.For(tile);
+            siteText.text = $"{placer.PanelsOnTile + placer.BatteriesOnTile}/{siteView.Site.SlotCount} slots used" + (unreachable != null ? "\n⚠ " + unreachable : "");
             totals.text = placer.PanelCount == 0
                 ? ""
                 : placer.BestAngleUnlocked
@@ -493,6 +495,8 @@ namespace KardashevAscent.Presentation.UI
                 if (placer.SelectedBuilding == BuildingType.FloatingSolar)
                     siteLine = "Needs a boat robot.\n";
             }
+            if (isSite && unreachable != null)
+                siteLine = $"⚠ Waiting: {unreachable}\n" + siteLine;
             if (hasPanel && placer.SelectedSalvageOrdered)
                 siteLine = "Salvage ordered (Del: cancel).\n" + siteLine;
             if (hasPanel && placer.SelectedBuilding == BuildingType.ResearchStation)

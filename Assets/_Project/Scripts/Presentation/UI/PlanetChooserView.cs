@@ -525,9 +525,14 @@ namespace KardashevAscent.Presentation.UI
             {
                 float viewport = listScroll.contentViewport.layout.height, content = systemList.layout.height;
                 if (float.IsNaN(viewport) || float.IsNaN(content) || viewport <= 0f) return;
-                ScrollerVisibility want = content <= viewport + 1f ? ScrollerVisibility.Hidden : ScrollerVisibility.Auto;
+                bool fits = content <= viewport + 8f;   // a few pixels of margin: the last row's margin must not count as overflow
+                ScrollerVisibility want = fits ? ScrollerVisibility.Hidden : ScrollerVisibility.Auto;
                 if (listScroll.verticalScrollerVisibility != want) listScroll.verticalScrollerVisibility = want;
+                // the scroller can keep its dark track while "hidden": take it out of the layout so nothing is drawn or covered
+                DisplayStyle shown = fits ? DisplayStyle.None : DisplayStyle.Flex;
+                if (listScroll.verticalScroller.resolvedStyle.display != shown) listScroll.verticalScroller.style.display = shown;
             }
+            listScroll.schedule.Execute(FitScroller).Every(500);   // the list is filled after the first layout
             listScroll.contentViewport.RegisterCallback<GeometryChangedEvent>(_ => FitScroller());
             systemList.RegisterCallback<GeometryChangedEvent>(_ => FitScroller());
             root.Add(listScroll);

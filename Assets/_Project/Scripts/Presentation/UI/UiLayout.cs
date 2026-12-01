@@ -88,8 +88,8 @@ namespace KardashevAscent.Presentation.UI
                 VisualElement hints = root.Q("hints");
                 if (hints != null)
                 {
-                    // At a large UI size the hints bar would sit over the foot of a floating window: hide it while a window is open.
-                    hints.style.display = UiScale.Value > 1.3f && SystemTabs.AnyOpen ? DisplayStyle.None : StyleKeyword.Null;
+                    // The centre windows now run down to the build bar, so the hints bar would sit over their foot: hide it while a window is open.
+                    hints.style.display = SystemTabs.AnyOpen ? DisplayStyle.None : StyleKeyword.Null;
                     hints.style.bottom = Bottom;
                     if (Shown(hints)) hintsHeight = Mathf.Max(hintsHeight, hints.worldBound.height + 8f);
                 }
@@ -104,6 +104,9 @@ namespace KardashevAscent.Presentation.UI
 
             // windows start under the tabs and end above the bottom row
             float maxHeight = Mathf.Max(160f, panelHeight - WindowTop - ClearBottom - 6f);
+            // A centre window is as tall as the room: from under the tabs to just above the build bar (or a margin without one), so its tabs and lists
+            // show without an inner scroll. ClearBottom counts the hints, which are hidden while a window is open (above).
+            float windowHeight = Mathf.Max(160f, panelHeight - WindowTop - Bottom - 6f);
             foreach (UIDocument d in documents)
             {
                 VisualElement root = d.rootVisualElement;
@@ -143,7 +146,9 @@ namespace KardashevAscent.Presentation.UI
             void Place(VisualElement window)
             {
                 window.style.top = WindowTop;
-                window.style.maxHeight = maxHeight;
+                bool pinned = window.ClassListContains("drag-pinned");   // a dragged window keeps its place, so it can only be capped
+                window.style.maxHeight = pinned ? maxHeight : windowHeight;
+                window.style.height = pinned ? StyleKeyword.Auto : (StyleLength)windowHeight;
             }
         }
 
