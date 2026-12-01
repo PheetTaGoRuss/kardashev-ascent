@@ -162,16 +162,19 @@ namespace KardashevAscent.Presentation.UI
             {
                 string why = stall.TopReasonShort;
                 string text = $"{stall.Count} order{(stall.Count == 1 ? "" : "s")} can't start: {why}{(why.EndsWith("…") ? "" : ".")}";
-                // a haul refused for "no chain of legs": say where one charger would open the land (asked once per game hour, see ReachAdvice)
+                // a haul refused for "no chain of legs": say where one charger would open the land (asked once per game hour, see ReachAdviceCache)
                 int dest = StuckHaulDestination(sim, stall);
                 if (dest >= 0)
                 {
-                    var reach = ReachAdvice.For(sim, dest);
-                    int go = ReachAdvice.GoTile(reach);
-                    if (reach.Tile >= 0) text += $" A charger on tile {reach.Tile} would open it.";
-                    else if (go >= 0) text += $" To reach tile {dest}: {reach.Why}.";
+                    var reach = ReachAdviceCache.For(sim, dest);
+                    int go = ReachAdviceCache.GoTile(reach);
+                    string line = ReachAdviceCache.Line(reach);
+                    if (reach.Kind == ReachKind.OneCharger) text += " " + line;
+                    else if (line != null) text += $" To reach tile {dest}: {line}";
                     if (go >= 0 && select != null)
-                        return new Advice { Text = text, ButtonLabel = "Go", ButtonAction = () => select(go) };
+                        return new Advice { Text = text, ButtonLabel = $"Go to tile {go}", ButtonAction = () => select(go) };
+                    if (ReachAdviceCache.NeedsUpgrade(reach))
+                        return new Advice { Text = text, ButtonLabel = "Go to Workshop", ButtonAction = ReachAdviceCache.OpenUpgrades };
                 }
                 return new Advice { Text = text, ButtonLabel = "Show", ButtonAction = WorkforceView.ShowTasks };
             }
@@ -181,12 +184,15 @@ namespace KardashevAscent.Presentation.UI
             if (site.HasValue)
             {
                 int tile = site.Value.Tile;
-                var reach = ReachAdvice.For(sim, tile);
-                int go = ReachAdvice.GoTile(reach);
-                string text = reach.Tile >= 0
+                var reach = ReachAdviceCache.For(sim, tile);
+                int go = ReachAdviceCache.GoTile(reach);
+                string line = ReachAdviceCache.Line(reach);
+                string text = reach.Kind == ReachKind.OneCharger
                     ? $"Site on tile {tile} can't be supplied. Build a charger on tile {reach.Tile} to reach it."
                     : $"Site on tile {tile} can't be supplied: {StallReport.Shorten(site.Value.Why, 100)}";
-                if (reach.Tile < 0 && go >= 0) text += $" ({reach.Why})";
+                if (reach.Kind != ReachKind.OneCharger && line != null) text += $" ({line})";
+                if (ReachAdviceCache.NeedsUpgrade(reach))
+                    return new Advice { Text = text, ButtonLabel = "Go to Workshop", ButtonAction = ReachAdviceCache.OpenUpgrades };
                 int target = go >= 0 ? go : tile;
                 return new Advice
                 {
