@@ -1388,11 +1388,32 @@ namespace KardashevAscent.Simulation.Robots
             return best;
         }
 
+        // ---- Group templates (kept with the save) ----
+
+        readonly List<GroupTemplateRecord> groupTemplates = new List<GroupTemplateRecord>();
+
+        /// <summary>The player's group templates in this game (built-in presets are not here).</summary>
+        public IReadOnlyList<GroupTemplateRecord> GroupTemplates => groupTemplates;
+
+        /// <summary>Keep a template, replacing one of the same name (case-insensitive). False for an empty name or no priorities.</summary>
+        public bool SaveTemplate(GroupTemplateRecord t)
+        {
+            if (t == null || string.IsNullOrWhiteSpace(t.Name) || t.Priorities == null) return false;
+            t.Name = t.Name.Trim();
+            groupTemplates.RemoveAll(x => string.Equals(x.Name, t.Name, StringComparison.OrdinalIgnoreCase));
+            groupTemplates.Add(t);
+            return true;
+        }
+
+        public bool DeleteTemplate(string name) => groupTemplates.RemoveAll(x => x.Name == name) > 0;
+
         // ---- Saving ----
 
         public WorkforceState Capture()
         {
             var s = new WorkforceState { NextRobotId = nextRobotId, NextGroupId = nextGroupId, GroupCapacity = groupCapacity };
+            foreach (GroupTemplateRecord t in groupTemplates)
+                s.Templates.Add(new GroupTemplateRecord { Name = t.Name, Priorities = (int[])t.Priorities.Clone(), Program = t.Program, MaintenanceBelow = t.MaintenanceBelow, Ranking = t.Ranking != null ? (int[])t.Ranking.Clone() : new int[0] });
             foreach (RobotGroup g in groups)
             {
                 var gs = new GroupRecord
@@ -1483,6 +1504,10 @@ namespace KardashevAscent.Simulation.Robots
         {
             if (s == null || s.Robots == null || s.Groups == null || s.Robots.Count == 0)
                 return false;
+            groupTemplates.Clear();   // version 72; an older save has none
+            if (s.Templates != null)
+                foreach (GroupTemplateRecord t in s.Templates)
+                    if (t != null && t.Priorities != null && !string.IsNullOrWhiteSpace(t.Name)) groupTemplates.Add(t);
             var newGroups = new List<RobotGroup>();
             foreach (GroupRecord gs in s.Groups)
             {

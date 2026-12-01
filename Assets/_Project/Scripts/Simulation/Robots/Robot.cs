@@ -40,6 +40,9 @@ namespace KardashevAscent.Simulation.Robots
 
         public bool Has(RobotModule m) => (Modules & m) != 0;
 
+        /// <summary>What this robot withstands, from its modules and the weather rules (read-only; no new rules).</summary>
+        public RobotResistance Resistance => new RobotResistance(Has(RobotModule.Shielding), Has(RobotModule.ThermalInsulation));
+
         /// <summary>The parts behind each fitted module (stage F), derived from <see cref="Modules"/>: a robot built or upgraded before stage F reports the same parts. Tier by <see cref="RobotTech.ComponentTier"/>.</summary>
         public System.Collections.Generic.IReadOnlyList<ComponentKind> FittedParts
         {
