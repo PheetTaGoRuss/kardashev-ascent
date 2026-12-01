@@ -442,6 +442,17 @@ namespace KardashevAscent.EditorTools
                     sim?.ForceBrownoutForTests();
                     return true;
                 }
+                case "wireall":
+                {
+                    // wireall: wire every building built so far (what Skip setup does), so DevDriver-built colonies make power; logs what is still unwired.
+                    var sim = Runner()?.Simulation as KardashevAscent.Simulation.Game.PlanetSimulation;
+                    if (sim == null) { Log("wireall: no sim"); return true; }
+                    sim.WireAllBuildings();
+                    int left = 0;
+                    foreach (var _ in sim.UnwiredBuildings()) left++;
+                    Log($"wireall: done, {left} still unwired");
+                    return true;
+                }
                 case "heavyhaul":
                 {
                     // heavyhaul: put a haul to a tile too far for one charge into the book (reflection: no public way), so the planner marks it waiting.
