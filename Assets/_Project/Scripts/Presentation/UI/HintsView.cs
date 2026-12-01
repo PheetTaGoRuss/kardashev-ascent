@@ -21,11 +21,19 @@ namespace KardashevAscent.Presentation.UI
         [SerializeField] ColonyView colony;
         [SerializeField] PlanetChooserView chooser;
 
-        VisualElement panelRoot;
-        Label stepLabel, textLabel;
+        VisualElement panelRoot, advisorBox, firstSteps;
+        Label stepLabel, textLabel, advisorText;
+        Button advisorButton;
         int step;
         bool skipped, colonyOpened;
         float nextCheck;
+
+        // NEXT STEP card: asked once per game hour, or when the selection changes (never every frame).
+        const double AdvisorEveryHours = 1.0, StallDays = 2.0;
+        double stepSinceHours, nextAdviceHours = double.NegativeInfinity;
+        int lastStep = -1, adviceTile = int.MinValue;
+        NextStepAdvisor.Advice advice;
+        System.Action advisorAction;
 
         const int Steps = 6;
 
@@ -40,6 +48,16 @@ namespace KardashevAscent.Presentation.UI
             root.pickingMode = PickingMode.Ignore;
             ScreenInput.Register(root.panel);
             panelRoot = root.Q("hints");
+            advisorBox = root.Q("advisor");
+            firstSteps = root.Q("first-steps");
+            advisorText = root.Q<Label>("advisor-text");
+            advisorButton = root.Q<Button>("advisor-button");
+            if (advisorButton != null)
+                advisorButton.clicked += () =>
+                {
+                    advisorAction?.Invoke();
+                    nextAdviceHours = double.NegativeInfinity;   // look again at once
+                };
             stepLabel = root.Q<Label>("step");
             textLabel = root.Q<Label>("text");
             Button skip = root.Q<Button>("skip");
@@ -59,8 +77,8 @@ namespace KardashevAscent.Presentation.UI
             if (panelRoot == null)
                 return;
             IPlanetSimulation sim = runner != null ? runner.Simulation : null;
-            if (colony != null && colony.Visible)
-                colonyOpened = true;
+            if ((colony != null && colony.Visible) || OverviewTabOpen())
+                colonyOpened = true;   // the overview by key C, by its tab, or by any other route
             if (Time.unscaledTime >= nextCheck)
             {
                 nextCheck = Time.unscaledTime + 0.25f;
@@ -68,12 +86,59 @@ namespace KardashevAscent.Presentation.UI
                     step++;
             }
 
-            bool show = !skipped && sim != null && step < Steps && (chooser == null || !chooser.Visible) && GameFlow.IsPlaying && !GameFlow.InSetup;
-            panelRoot.EnableInClassList("hidden", !show);
-            if (!show)
+            bool play = sim != null && (chooser == null || !chooser.Visible) && GameFlow.IsPlaying && !GameFlow.InSetup;
+            bool hintOn = play && !skipped && step < Steps;
+            bool adviceOn = play && UpdateAdvice(sim, hintOn);
+            panelRoot.EnableInClassList("hidden", !(hintOn || adviceOn));
+            if (firstSteps != null)
+                firstSteps.EnableInClassList("hidden", !hintOn);
+            if (advisorBox != null)
+                advisorBox.EnableInClassList("hidden", !adviceOn);
+            if (!hintOn)
                 return;
             stepLabel.text = $"FIRST STEPS {step + 1} / {Steps}";
             textLabel.text = Text(step, sim);
+        }
+
+        /// <summary>The overview tab is open (a tab click goes through SystemTabs, not through the C key).</summary>
+        static bool OverviewTabOpen()
+        {
+            foreach (SystemTabs.Tab t in SystemTabs.All)
+                if (t.Id == "overview")
+                    return t.IsOpen != null && t.IsOpen();
+            return false;
+        }
+
+        /// <summary>
+        /// Show the NEXT STEP card when the first steps are finished or skipped, or the current step has not moved for two game days.
+        /// Re-asked once per game hour or when the selected tile changes. Returns whether the card is shown.
+        /// </summary>
+        bool UpdateAdvice(IPlanetSimulation sim, bool hintOn)
+        {
+            double hours = sim.TimeHours, dayHours = sim.DayLengthHours > 0.0 ? sim.DayLengthHours : 24.0;
+            if (step != lastStep || hours < stepSinceHours)
+            {
+                lastStep = step;
+                stepSinceHours = hours;
+            }
+            bool stalled = hintOn && hours - stepSinceHours >= StallDays * dayHours;
+            if (hintOn && !stalled)
+                return false;
+            int selected = picker != null ? picker.SelectedTile : -1;
+            if (hours >= nextAdviceHours + AdvisorEveryHours || hours < nextAdviceHours || selected != adviceTile)
+            {
+                nextAdviceHours = hours;
+                adviceTile = selected;
+                advice = NextStepAdvisor.Evaluate(sim, selected, picker != null ? picker.Select : (System.Action<int>)null);
+                if (advice != null)
+                {
+                    advisorText.text = advice.Text;
+                    advisorAction = advice.ButtonAction;
+                    advisorButton.text = advice.ButtonLabel ?? "";
+                    advisorButton.style.display = advice.ButtonAction != null ? DisplayStyle.Flex : DisplayStyle.None;
+                }
+            }
+            return advice != null;
         }
 
         bool Done(int i, IPlanetSimulation sim)

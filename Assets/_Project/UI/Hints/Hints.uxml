@@ -1,8 +1,15 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements">
     <Style src="Hints.uss" />
     <ui:VisualElement name="hints" class="hints panel hidden">
+        <ui:VisualElement name="advisor" class="advisor hidden">
+            <ui:Label name="advisor-title" class="heading" text="NEXT STEP" />
+            <ui:Label name="advisor-text" class="hint-text t-body" text="" />
+            <ui:Button name="advisor-button" class="primary-button advisor-button t-secondary" text="" />
+        </ui:VisualElement>
+        <ui:VisualElement name="first-steps">
         <ui:Label name="step" class="heading" text="FIRST STEPS 1 / 5" />
         <ui:Label name="text" class="hint-text" text="" />
         <ui:Button name="skip" class="skip-button" text="Skip hints" />
+        </ui:VisualElement>
     </ui:VisualElement>
 </ui:UXML>

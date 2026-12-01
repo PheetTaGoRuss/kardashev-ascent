@@ -1432,6 +1432,30 @@ namespace KardashevAscent.Presentation.Planet
             }
         }
 
+        /// <summary>
+        /// What fills the open site's slots, counted from the slots themselves (a building can cover several): slots in use, and the
+        /// buildings standing there as panels, battery yards and everything else (stations, workshops, lines, relays...).
+        /// </summary>
+        public void CountSite(out int slotsUsed, out int slotsTotal, out int panels, out int batteries, out int others)
+        {
+            slotsUsed = slotsTotal = panels = batteries = others = 0;
+            if (simulation == null || tile < 0)
+                return;
+            slotsTotal = simulation.SlotCount(tile);
+            var anchors = new HashSet<int>();
+            for (int s = 0; s < slotsTotal; s++)
+            {
+                int a = simulation.AnchorOf(tile, s);
+                if (a < 0) continue;
+                slotsUsed++;
+                if (!anchors.Add(a)) continue;
+                BuildingType type = simulation.GetBuilding(tile, a);
+                if (type == BuildingType.SolarPanel || type == BuildingType.FloatingSolar) panels++;
+                else if (type == BuildingType.Battery) batteries++;
+                else others++;
+            }
+        }
+
         /// <summary>Batteries on the open site's tile.</summary>
         public int BatteriesOnTile => simulation != null && tile >= 0 ? simulation.BatteryCount(tile) : 0;
 
