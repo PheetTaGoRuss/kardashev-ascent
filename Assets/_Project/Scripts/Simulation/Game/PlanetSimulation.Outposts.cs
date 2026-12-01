@@ -61,7 +61,16 @@ namespace KardashevAscent.Simulation.Game
             return v;
         }
 
-        int SlotsUsedOn(int tile) { int n = 0; for (int sl = 0; sl < SlotCount(tile); sl++) if (GetBuilding(tile, sl) != BuildingType.None) n++; return n; }
+        int SlotsUsedOn(int tile)
+        {
+            // nothing is built while work is handed out: counted once per tile for the pass (every robot asks for every outpost tile)
+            if (stagingStopsMemoOn && slotsUsedMemo.TryGetValue(tile, out int known)) return known;
+            int n = 0; for (int sl = 0; sl < SlotCount(tile); sl++) if (GetBuilding(tile, sl) != BuildingType.None) n++;
+            if (stagingStopsMemoOn) slotsUsedMemo[tile] = n;
+            return n;
+        }
+
+        readonly Dictionary<int, int> slotsUsedMemo = new Dictionary<int, int>();
 
         OutpostVerdict ComputeOneWayVerdict(Robot r, int tile, bool assumeFullBattery = false)
         {

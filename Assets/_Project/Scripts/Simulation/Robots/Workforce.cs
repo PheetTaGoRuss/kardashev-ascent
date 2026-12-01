@@ -257,11 +257,33 @@ namespace KardashevAscent.Simulation.Robots
             return $"go {go:0.0} h, back {back:0.0} h, drive {Movement.EnergyWh(go + back):0} Wh, heater {heater:0} W, climb {Movement.TripClimbWh(r, r.Tile, tile):0} Wh, have {r.Battery.UsableWh:0} Wh, cap {r.Battery.CapacityWh:0}, cold {r.Battery.ColdFactor:0.00}, speed {speed:0.00}";
         }
 
+        /// <summary>
+        /// Everything about a robot that <see cref="InRange"/> and <see cref="TripChargeFor"/> read apart from its identity: robots with the same signature get the same answer for the same task, so the answer is
+        /// worked out once per pass of <see cref="Assign"/> (a colony has hundreds of idle robots on the same tile with the same battery: the pairs of robots and tasks were the whole cost of a step).
+        /// </summary>
+        static (int, int, int, long, long, long, long) RangeSignature(Robot r) =>
+            ((int)r.Kind, (int)r.Modules, r.Tile, BitConverter.DoubleToInt64Bits(r.BodyTempC), BitConverter.DoubleToInt64Bits(r.Battery.CapacityWh),
+             BitConverter.DoubleToInt64Bits(r.Battery.ColdFactor), BitConverter.DoubleToInt64Bits(r.Battery.UsableWh));
+
+        Dictionary<((int, int, int, long, long, long, long), WorkTask), bool> roundTripMemo;
+        Dictionary<((int, int, int, long, long, long, long), WorkTask), double> tripChargeMemo;
+
         /// <summary>Can it get to a task's tile and back to a charger, keeping 20 %? (Always true without movement.)</summary>
         bool InRange(Robot r, WorkTask t)
         {
             if (Movement == null)
                 return true;
+            if (roundTripMemo == null) return InRangeUncached(r, t);
+            var key = (RangeSignature(r), t);
+            if (!roundTripMemo.TryGetValue(key, out bool roundTrip)) roundTripMemo[key] = roundTrip = InRangeUncached(r, t, true);
+            if (roundTrip) return true;
+            // the only exception to the round-trip rule: a one-way trip to an outpost whose own panels will charge the robot (see PlanetSimulation.Outposts)
+            return t.Kind == TaskKind.Build && OneWayOutpostOk != null && OneWayOutpostOk(r, t.Tile);
+        }
+
+        /// <summary>The round-trip rule alone, or (not <paramref name="roundTripOnly"/>) with the one-way outpost exception.</summary>
+        bool InRangeUncached(Robot r, WorkTask t, bool roundTripOnly = false)
+        {
             // KI-46 at dispatch (decided 2026-11-26): a haul not yet picked up needs the battery for the whole first segment from where the robot is now: the empty leg to the pickup, the loaded leg
             // to the next charger or shelter (or the drop and the way back when there is none), at the robot's current charge and the body temperature on the way
             if (t.Kind == TaskKind.Haul && HaulSegmentNeed != null && Movement.HasCharger)   // with no charger anywhere there is nothing to keep charge for (as for other tasks)
@@ -291,7 +313,7 @@ namespace KardashevAscent.Simulation.Robots
             if (Movement.EnergyWh(go + back) / r.Attribute(RobotAttribute.EnergyEfficiency) + Movement.TripClimbWh(r, r.Tile, t.Tile) + heaterWh <= spare + 1e-9)
                 return true;
             // the only exception to the round-trip rule: a one-way trip to an outpost whose own panels will charge the robot (see PlanetSimulation.Outposts)
-            return t.Kind == TaskKind.Build && OneWayOutpostOk != null && OneWayOutpostOk(r, t.Tile);
+            return !roundTripOnly && t.Kind == TaskKind.Build && OneWayOutpostOk != null && OneWayOutpostOk(r, t.Tile);
         }
 
         // ---- Phase 4 settings ----
@@ -767,6 +789,14 @@ namespace KardashevAscent.Simulation.Robots
 
         /// <summary>Hand out the open tasks, with the colony's needs for the Demand program.</summary>
         public void Assign(IReadOnlyList<WorkTask> tasks, ColonyNeeds needs)
+        {
+            roundTripMemo = new Dictionary<((int, int, int, long, long, long, long), WorkTask), bool>();
+            tripChargeMemo = new Dictionary<((int, int, int, long, long, long, long), WorkTask), double>();
+            try { AssignCore(tasks, needs); }
+            finally { roundTripMemo = null; tripChargeMemo = null; }
+        }
+
+        void AssignCore(IReadOnlyList<WorkTask> tasks, ColonyNeeds needs)
         {
             Needs = needs;
             var open = new Dictionary<WorkTask, WorkTask>();
@@ -1350,6 +1380,14 @@ namespace KardashevAscent.Simulation.Robots
         {
             if (Movement == null || !Movement.HasCharger)
                 return 0.0;
+            if (tripChargeMemo == null) return TripChargeUncached(r, t);
+            var key = (RangeSignature(r), t);
+            if (!tripChargeMemo.TryGetValue(key, out double c)) tripChargeMemo[key] = c = TripChargeUncached(r, t);
+            return c;
+        }
+
+        double TripChargeUncached(Robot r, WorkTask t)
+        {
             if (t.Kind == TaskKind.Haul && HaulSegmentNeed != null)
             {
                 var need = HaulSegmentNeed(r, t);
