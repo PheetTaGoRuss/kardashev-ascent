@@ -402,6 +402,9 @@ namespace KardashevAscent.Presentation.UI
                 var t = Label(l.Text, "body");
                 t.AddToClassList("wrap");
                 t.style.flexGrow = 1;
+                t.style.flexShrink = 1;
+                t.style.minWidth = 0;
+                t.tooltip = l.Text;   // the full reason on hover too
                 row.Add(t);
                 int tile = l.Tile, slot = l.Slot;
                 ByproductPolicy policy = l.Policy;

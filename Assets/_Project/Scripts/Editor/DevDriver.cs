@@ -235,7 +235,14 @@ namespace KardashevAscent.EditorTools
                     SimulationRunner runner = Runner();
                     var sim = runner?.Simulation;
                     if (sim == null) return true;
-                    if (int.TryParse(argument, out int given)) { Log($"land tile={given} -> {runner.LandAt(given, true) ?? "ok"}"); return true; }
+                    if (int.TryParse(argument, out int given))
+                    {
+                        // the same path as the LAND HERE button: LandAt, then GameFlow.Landed (banner off, setup tutorial on)
+                        string givenWhy = runner.LandAt(given, true);
+                        if (givenWhy == null) GameFlow.Landed(given);
+                        Log($"land tile={given} -> {givenWhy ?? "ok"}");
+                        return true;
+                    }
                     // otherwise try buildable land tiles from the equator outward until the lander accepts one
                     var candidates = new List<int>();
                     for (int t = 0; t < sim.TileCount; t++) if (sim.GetTile(t).IsBuildableLand) candidates.Add(t);
@@ -243,7 +250,7 @@ namespace KardashevAscent.EditorTools
                     foreach (int t in candidates)
                     {
                         string why = runner.LandAt(t, true);
-                        if (string.IsNullOrEmpty(why)) { Log($"land tile={t} ok"); return true; }
+                        if (why == null) { GameFlow.Landed(t); Log($"land tile={t} ok"); return true; }   // as the LAND HERE button does
                     }
                     Log("land: no tile accepted");
                     return true;
