@@ -122,6 +122,9 @@ namespace KardashevAscent.Simulation.Game
         /// <summary>Null when a robot can bring at least the minimum load to this tile (or there is no base yet, or this is the base tile); otherwise the reason no load can reach it.</summary>
         string SupplyProblem(int tile);
 
+        /// <summary>Every waiting building site no load can reach, with the reason, sorted by tile (worked out at most once a game hour).</summary>
+        IReadOnlyList<(int Site, string Problem)> SupplyProblems();
+
         /// <summary>Grid power the Workshop's jobs draw now, W.</summary>
         double WorkshopPowerW { get; }
 
@@ -364,6 +367,8 @@ namespace KardashevAscent.Simulation.Game
         IReadOnlyList<(int Tile, double SavedWhPerDay, double CopperKg, int LineTiles, double BuildHours)> DepotSites(int max);
         /// <summary>Why a haul is waiting (a stop lost power, no chain fits), or null.</summary>
         string HaulBlockedReason(int haulId);
+        /// <summary>The tile where one charger puts the target within reach of a standard robot (there and back), or -1 and why (for example "needs 2 chargers: first on tile X"). Changes nothing.</summary>
+        (int Tile, string Why) ReachOpener(int targetTile);
         /// <summary>The structured reason behind a haul (0 ok, 1 no route, 2 no stop to start from, 3 no stop to end at, 4 a leg longer than one charge, 5 a planned stop was lost), the energy of its longest leg, one charge, and the lost stop.</summary>
         (int Kind, double NeedWh, double BudgetWh, int StopTile) HaulWhyOf(int haulId);
         IReadOnlyList<int> HaulStops(int haulId);

@@ -1,0 +1,94 @@
+using System;
+using System.Linq;
+using KardashevAscent.Simulation.Game;
+using KardashevAscent.Simulation.Planet;
+using KardashevAscent.Simulation.Solar;
+using NUnit.Framework;
+
+namespace KardashevAscent.Simulation.Tests.Game
+{
+    /// <summary>ReachOpener and SupplyProblems: read-only advice for out-of-reach sites.</summary>
+    public class ReachOpenerTests
+    {
+        static readonly HexSphere Sphere = HexSphere.Create(40);
+        static readonly PlanetSurface Surface = PlanetSurface.Generate(Sphere, new SurfaceSettings(7));
+        static readonly PlanetSolarParams Earthlike = new PlanetSolarParams(
+            SolarConstants.SolarLuminosity, SolarConstants.AstronomicalUnit, 0.0167, 23.44 * Math.PI / 180.0,
+            282.94 * Math.PI / 180.0, 24.0, 365.256 * 24.0, 0.32, 0.3, 25.0);
+
+        static PlanetSimulation Colony()
+        {
+            var sim = new PlanetSimulation(Sphere, Surface, Earthlike) { LogisticsEnabled = true, WeatherEnabled = false };
+            sim.Debug.FreeBuilding = true;
+            sim.PlaceChargingStation(sim.BaseTileId, 0); sim.PlacePanel(sim.BaseTileId, 1, 0.35, Math.PI); sim.PlaceBattery(sim.BaseTileId, 2); sim.WireAllBuildings();
+            sim.Tick(0.5);
+            return sim;
+        }
+
+        /// <summary>The nearest tile no load can reach from the base (payload under the minimum), or -1 if the whole map is in reach.</summary>
+        static int OutOfReach(PlanetSimulation sim) =>
+            Enumerable.Range(0, sim.TileCount).Where(t => t != sim.BaseTileId && !sim.GetTile(t).IsWater && sim.IsOpenGround(t) && sim.Routes != null
+                                                           && !double.IsInfinity(sim.Routes.HoursBetween(sim.BaseTileId, t))
+                                                           && sim.FeasiblePayloadKg(sim.BaseTileId, t, PlanetSimulation.BasePayloadKg) < PlanetSimulation.MinHaulLoadKg)
+                      .OrderBy(t => sim.Routes.HoursBetween(sim.BaseTileId, t)).DefaultIfEmpty(-1).First();
+
+        [Test]
+        public void ReachOpener_NamesATileWhoseChargerPutsTheTargetInReach_AndChangesNothing()
+        {
+            var sim = Colony();
+            int target = OutOfReach(sim);
+            if (target < 0) Assert.Ignore("the whole map is within one charge of the base");
+            string before = sim.ConstructionQueueCount + "/" + sim.TimeHours + "/" + sim.CaptureState().Buildings.Count;
+            var (tile, why) = sim.ReachOpener(target);
+            Assert.AreEqual(before, sim.ConstructionQueueCount + "/" + sim.TimeHours + "/" + sim.CaptureState().Buildings.Count, "nothing changed");
+            TestContext.WriteLine($"target {target}: opener {tile} {why}");
+            // follow the advice until the haul fits: at most a few chargers
+            for (int step = 0; step < 6 && sim.FeasiblePayloadKg(sim.BaseTileId, target, PlanetSimulation.BasePayloadKg) < PlanetSimulation.MinHaulLoadKg; step++)
+            {
+                int place = tile;
+                if (place < 0)
+                {
+                    StringAssert.Contains("needs 2 chargers: first on tile", why);
+                    place = int.Parse(why.Substring(why.LastIndexOf(' ') + 1));
+                }
+                int slot = Enumerable.Range(0, sim.SlotCount(place)).First(s => sim.CanPlace(BuildingType.ChargingStation, place, s));
+                Assert.IsTrue(sim.PlaceChargingStation(place, slot));
+                sim.WireAllBuildings();
+                sim.Tick(1.5);
+                (tile, why) = sim.ReachOpener(target);
+            }
+            Assert.GreaterOrEqual(sim.FeasiblePayloadKg(sim.BaseTileId, target, PlanetSimulation.BasePayloadKg), PlanetSimulation.MinHaulLoadKg, "the haul is no longer refused");
+        }
+
+        [Test]
+        public void ReachOpener_SaysSoWhenTheTargetIsAlreadyInReach()
+        {
+            var sim = Colony();
+            int near = sim.Sphere.Neighbors[sim.BaseTileId][0];
+            var (tile, why) = sim.ReachOpener(near);
+            Assert.AreEqual(-1, tile);
+            StringAssert.Contains("already", why);
+        }
+
+        [Test]
+        public void SupplyProblems_ListsEveryUnreachableSite_NotJustTheFirstFew()
+        {
+            var sim = Colony();
+            sim.Debug.FreeBuilding = false;
+            int target = OutOfReach(sim);
+            if (target < 0) Assert.Ignore("the whole map is within one charge of the base");
+            foreach (KardashevAscent.Simulation.Resources.Material m in KardashevAscent.Simulation.Resources.Materials.All) sim.Materials.Add(m, 100000.0);
+            int placed = 0;
+            foreach (int t in Enumerable.Range(0, sim.TileCount).Where(q => !sim.GetTile(q).IsWater && sim.IsOpenGround(q) && sim.Routes != null
+                         && sim.FeasiblePayloadKg(sim.BaseTileId, q, PlanetSimulation.BasePayloadKg) < PlanetSimulation.MinHaulLoadKg).Take(8))
+            {
+                if (sim.PlacePanel(t, 0, 0.35, Math.PI)) placed++;
+            }
+            if (placed == 0) Assert.Ignore("no far site could be placed");
+            var problems = sim.SupplyProblems();
+            Assert.GreaterOrEqual(problems.Count, Math.Min(placed, 6), "more than the five the UI used to check");
+            foreach (var p in problems) StringAssert.Contains("No load can reach", p.Problem);
+            Assert.AreSame(problems, sim.SupplyProblems(), "kept for the game hour");
+        }
+    }
+}
