@@ -1,0 +1,76 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace KardashevAscent.Simulation.Game
+{
+    /// <summary>Read-only advice on reach and supply (no state changes; the UI and the bot read them).</summary>
+    public sealed partial class PlanetSimulation
+    {
+        /// <summary>
+        /// The tile where one charger (a charging station or an outpost) puts <paramref name="targetTile"/> within reach: with it standing, a chain of legs between stops fits one charge
+        /// all the way to the target and back (the haul planner itself, so the same leg rule as the refusal). Tiles on the route from the nearest stop are tried; the one with the biggest margin
+        /// (what is left of a charge on the tightest leg) wins. With none: tile -1 and the reason, naming the first of two chargers when two would do.
+        /// </summary>
+        public (int Tile, string Why) ReachOpener(int targetTile)
+        {
+            if (!LogisticsEnabled || Routes == null || BaseTileId < 0 || targetTile < 0 || targetTile >= TileCount || targetTile == BaseTileId) return (-1, "there is nothing to haul here");
+            // the refusal itself: loads come from the base, so ask the haul planner whether the smallest load gets there (it counts the run out and the run home on one charge)
+            if (ComputeHaulPlan(BaseTileId, targetTile, MinHaulLoadKg).Feasible) return (-1, "a load can already reach it from a charger");
+            var stops = new List<int>(StagingStops());
+            stops.Sort();
+            int nearest = stops.OrderBy(st => Routes.HoursBetween(st, targetTile)).ThenBy(st => st).First();
+            List<int> route = Routes.Route(nearest, targetTile);
+            if (route == null || route.Count == 0) return (-1, "there is no route to it");
+            bool CanStand(int t)
+            {
+                if (GetTile(t).IsWater || !IsOpenGround(t) || stops.Contains(t)) return false;
+                for (int sl = 0; sl < SlotCount(t); sl++) if (CanPlace(BuildingType.ChargingStation, t, sl)) return true;
+                return false;
+            }
+            // the loads tried, heaviest first: a tile that lets a heavier load through leaves the biggest margin
+            double[] loads = { BasePayloadKg, BasePayloadKg / 2.0, BasePayloadKg / 4.0, BasePayloadKg / 8.0, BasePayloadKg / 16.0, BasePayloadKg / 32.0, MinHaulLoadKg };
+            int best = -1; double bestLoad = 0.0, bestHours = double.PositiveInfinity;
+            int stepping = -1; double steppingHours = double.PositiveInfinity;   // else the tile nearest the target that a robot can drive to and back from the chargers
+            foreach (int t in route)
+            {
+                if (!CanStand(t)) continue;
+                foreach (double load in loads)
+                {
+                    var plan = ComputeHaulPlan(BaseTileId, targetTile, load, t);
+                    if (!plan.Feasible) continue;
+                    if (load > bestLoad + 1e-9 || (Math.Abs(load - bestLoad) <= 1e-9 && (plan.Hours < bestHours - 1e-9 || (Math.Abs(plan.Hours - bestHours) <= 1e-9 && t < best)))) { best = t; bestLoad = load; bestHours = plan.Hours; }
+                    break;
+                }
+                bool reachable = false;
+                foreach (int st in stops) reachable |= LegFits(st, t, 0.0) && LegFits(t, st, 0.0);
+                double hours = Routes.HoursBetween(t, targetTile);
+                if (reachable && (hours < steppingHours - 1e-12 || (Math.Abs(hours - steppingHours) <= 1e-12 && t < stepping))) { stepping = t; steppingHours = hours; }
+            }
+            if (best >= 0) return (best, null);
+            if (stepping >= 0) return (-1, $"needs 2 chargers: first on tile {stepping}");
+            return (-1, "no tile on the way is within one charge of a charger");
+        }
+
+        double supplyProblemsHour = double.NegativeInfinity; int supplyProblemsQueue = -1;
+        List<(int Site, string Problem)> supplyProblems = new List<(int, string)>();
+
+        /// <summary>Every waiting building site that no load can reach, with the reason. Worked out at most once a game hour (and again when the queue changes).</summary>
+        public IReadOnlyList<(int Site, string Problem)> SupplyProblems()
+        {
+            if (TimeHours >= supplyProblemsHour && TimeHours - supplyProblemsHour < 1.0 && supplyProblemsQueue == Build.QueueCount) return supplyProblems;
+            supplyProblemsHour = TimeHours; supplyProblemsQueue = Build.QueueCount;
+            var list = new List<(int, string)>();
+            var seen = new HashSet<int>();
+            foreach (var site in Build.Sites())
+            {
+                if (site.Tile == BaseTileId || !seen.Add(site.Tile)) continue;
+                string problem = SupplyProblem(site.Tile);
+                if (problem != null) list.Add((site.Tile, problem));
+            }
+            list.Sort((a, b) => a.Item1.CompareTo(b.Item1));
+            supplyProblems = list;
+            return supplyProblems;
+        }
+    }
+}

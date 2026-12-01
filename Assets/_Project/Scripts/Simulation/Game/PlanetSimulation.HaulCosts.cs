@@ -211,7 +211,7 @@ namespace KardashevAscent.Simulation.Game
                 foreach (int s in plannedStops)
                     if (!stops.Contains(s)) return new HaulWhy(HaulWhyKind.StopLost, 0.0, budget, s);
             if (PlanHaul(from, to, cargoKg).Feasible) return new HaulWhy(HaulWhyKind.Ok, 0.0, budget);
-            bool Fits(int a, int b2, double kg) { if (a == b2) return true; var leg = HaulLegCost(a, b2, kg); return leg.Reachable && leg.TotalWh <= LegBudgetFor(leg); }
+            bool Fits(int a, int b2, double kg) => LegFits(a, b2, kg);
             bool startOk = false, endOk = false;
             foreach (int st in stops) { startOk |= Fits(st, from, 0.0); endOk |= Fits(to, st, 0.0); }
             // what one charge must cover with no stop at the pick-up or the drop: the run out empty, the loaded leg, the run home (cheapest stop each way)
@@ -287,13 +287,25 @@ namespace KardashevAscent.Simulation.Game
             return plan;
         }
 
-        HaulPlan ComputeHaulPlan(int from, int to, double cargoKg)
+        /// <summary>The leg rule behind every haul refusal: one charge (with its reserve and the heater) covers the drive from one tile to another carrying this much.</summary>
+        bool LegFits(int a, int b, double kg) { if (a == b) return true; var leg = HaulLegCost(a, b, kg); return leg.Reachable && leg.TotalWh <= LegBudgetFor(leg); }
+
+        /// <summary>How much of one charge is left over on a leg (negative: it does not fit); -infinity when there is no route.</summary>
+        double LegMarginWh(int a, int b, double kg)
+        {
+            if (a == b) return double.PositiveInfinity;
+            var leg = HaulLegCost(a, b, kg);
+            return leg.Reachable ? LegBudgetFor(leg) - leg.TotalWh : double.NegativeInfinity;
+        }
+
+        HaulPlan ComputeHaulPlan(int from, int to, double cargoKg, int extraStop = -1)
         {
             if (Routes == null) return new HaulPlan(false, new List<int>(), double.PositiveInfinity);
             double budget = LegBudgetWh;
             var stops = new List<int>(StagingStops());
+            if (extraStop >= 0 && !stops.Contains(extraStop)) stops.Add(extraStop);   // a charger that is not built yet (advice only)
             stops.Sort();
-            bool Fits(int a, int b2, double kg) { if (a == b2) return true; var leg = HaulLegCost(a, b2, kg); return leg.Reachable && leg.TotalWh <= LegBudgetFor(leg); }
+            bool Fits(int a, int b2, double kg) => LegFits(a, b2, kg);
             // the robot starts at a stop and must be able to reach the pick-up, and to get back to a stop after the drop
             bool startOk = false, endOk = false;
             foreach (int st in stops) { startOk |= Fits(st, from, 0.0); endOk |= Fits(to, st, 0.0); }
