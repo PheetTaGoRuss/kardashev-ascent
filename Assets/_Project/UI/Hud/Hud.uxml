@@ -34,7 +34,7 @@
             </ui:VisualElement>
             <ui:VisualElement class="spacer" picking-mode="Ignore" />
             <ui:VisualElement class="block speed-block">
-                <ui:Label class="heading" text="TIME" />
+                <ui:Label name="time-heading" class="heading" text="TIME" />
                 <ui:VisualElement class="speed-row">
                     <ui:Button name="speed-paused" class="speed-button" text="Pause" />
                     <ui:Button name="speed-real" class="speed-button" text="Real" />
