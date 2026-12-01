@@ -36,5 +36,15 @@ namespace KardashevAscent.Simulation.Tests.Game
             Assert.IsNotEmpty(far, "some land tile is out of reach of any load");
             StringAssert.Contains("No load can reach", sim.SupplyProblem(far[0]));
         }
+
+        [Test]
+        public void WithoutLogistics_NothingIsHauled_SoNoProblem()
+        {
+            var sim = Make();
+            int far = Enumerable.Range(0, Sphere.TileCount).First(t => !sim.GetTile(t).IsWater && sim.SupplyProblem(t) != null);
+            sim.LogisticsEnabled = false;
+            Assert.IsNull(sim.SupplyProblem(far));
+            Assert.IsNull(sim.SupplyProblem(Sphere.TileCount));
+        }
     }
 }
