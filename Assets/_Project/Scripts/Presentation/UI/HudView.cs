@@ -173,6 +173,21 @@ namespace KardashevAscent.Presentation.UI
         /// <summary>A toast line in the shared stack: the HUD toast style, one line each.</summary>
         float nextToastFit;
 
+        // A short warning about the player's own action (e.g. a building that still needs a wire): shown in the toast stack under the tab bar,
+        // fitted between the side panels like the brownout banner, so it never covers the site's slots.
+        static string noticeText;
+        static float noticeUntil = -1f;
+        Label toastNotice;
+
+        /// <summary>Show a warning line under the system tab bar for a few seconds (replaces the old centre-screen IMGUI popups).</summary>
+        public static void Notice(string text, float seconds = 8f)
+        {
+            noticeText = text;
+            noticeUntil = Time.unscaledTime + seconds;
+        }
+
+        static bool NoticeShowing => !string.IsNullOrEmpty(noticeText) && Time.unscaledTime < noticeUntil;
+
         /// <summary>
         /// Keeps the toast stack (so the red brownout banner) between the left column and the tile panel: the stack's edges sit just inside both, and
         /// the banner centres in what is left and wraps. Read from the panels' own bounds, like <see cref="UiLayout"/> does for the windows.
@@ -236,7 +251,10 @@ namespace KardashevAscent.Presentation.UI
                     toastStack.style.position = Position.Absolute;
                     toastStack.style.left = 0; toastStack.style.right = 0;
                     toastStack.style.alignItems = Align.Center;
-                    foreach (Label l in new[] { toastMilestone = NewToast(), toastSave = NewToast(), toastWeather = NewToast() }) toastStack.Add(l);
+                    foreach (Label l in new[] { toastMilestone = NewToast(), toastSave = NewToast(), toastWeather = NewToast(), toastNotice = NewToast() }) toastStack.Add(l);
+                    toastNotice.style.whiteSpace = WhiteSpace.Normal;   // wraps inside the gap between the side panels
+                    toastNotice.style.maxWidth = Length.Percent(100f);
+                    toastNotice.style.unityTextAlign = TextAnchor.MiddleCenter;
                     document.rootVisualElement.Add(toastStack);
                 }
                 toastStack.style.top = UiLayout.WindowTop + 2f;
@@ -382,7 +400,13 @@ namespace KardashevAscent.Presentation.UI
                 brownout.style.unityTextAlign = TextAnchor.MiddleCenter;
                 toastStack.Insert(0, brownout);
             }
-            if (toastStack != null && brownoutNow && Time.unscaledTime >= nextToastFit)
+            if (toastNotice != null)
+            {
+                bool notice = NoticeShowing;
+                toastNotice.EnableInClassList("hidden", !notice);
+                if (notice) toastNotice.text = "⚠ " + noticeText;
+            }
+            if (toastStack != null && (brownoutNow || NoticeShowing) && Time.unscaledTime >= nextToastFit)
             {
                 nextToastFit = Time.unscaledTime + 0.5f;
                 FitToastStack();

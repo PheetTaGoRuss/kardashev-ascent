@@ -21,11 +21,9 @@ namespace KardashevAscent.Presentation.Planet
         readonly HashSet<(int, int)> known = new HashSet<(int, int)>();
         bool knownReady;
         float nextScan;
-        string popup = "";
-        float popupUntil;
         double lastOverload;
         int lastOffGrid;
-        GUIStyle box, outTag, inTag;
+        GUIStyle outTag, inTag;
 
         static GUIStyle Solid(Color fill)
         {
@@ -77,8 +75,8 @@ namespace KardashevAscent.Presentation.Planet
 
         void Say(string text)
         {
-            popup = text;
-            popupUntil = Time.unscaledTime + 8f;
+            // In the toast stack under the tab bar (fitted between the side panels), not a centre box over the site's slots.
+            Presentation.UI.HudView.Notice(text, 8f);
         }
 
         void Update()
@@ -144,14 +142,8 @@ namespace KardashevAscent.Presentation.Planet
             IPlanetSimulation sim = runner != null ? runner.Simulation : null;
             if (sim == null || !sim.WiredGrid || !GameFlow.IsPlaying)
                 return;
-            box ??= new GUIStyle(GUI.skin.box) { fontSize = 14, alignment = TextAnchor.MiddleCenter, wordWrap = true };
             outTag ??= Solid(new Color(0.16f, 0.38f, 0.85f, 0.95f));
             inTag ??= Solid(new Color(0.88f, 0.45f, 0.10f, 0.95f));
-            if (Time.unscaledTime < popupUntil)
-            {
-                float w = Mathf.Min(620f, Screen.width - 40f);
-                GUI.Box(new Rect(Screen.width / 2f - w / 2f, UiLayout.ClearBottomY - 132f, w, 56f), "⚠ " + popup, box);
-            }
             if (!MarkersOn)
                 return;
             Camera cam = Camera.main;
