@@ -24,6 +24,7 @@ namespace KardashevAscent.Presentation.UI
         UIDocument document;
         Label date, time, season, power, demand, battery, kLabel, kPlanetLabel, kDetailLabel, kHeading, brownout, toast, buildStock, buildQueue;
         VisualElement stockChips;
+        Label thinLines;
         string stockShape;
         static readonly KardashevAscent.Simulation.Resources.Material[] StockShown =
         {
@@ -54,6 +55,15 @@ namespace KardashevAscent.Presentation.UI
             season = root.Q<Label>("season");
             power = root.Q<Label>("power");
             demand = root.Q<Label>("demand");
+            if (demand != null && demand.parent != null)
+            {
+                // a warning line under POWER while lines are too thin to carry what the generators make (shown only then)
+                thinLines = new Label { pickingMode = PickingMode.Ignore };
+                thinLines.AddToClassList("caption");
+                thinLines.style.color = UiPalette.Warning;
+                thinLines.style.display = DisplayStyle.None;
+                demand.parent.Add(thinLines);
+            }
             battery = root.Q<Label>("battery");
             kLabel = root.Q<Label>("k");
             kPlanetLabel = root.Q<Label>("k-planet");
@@ -272,6 +282,12 @@ namespace KardashevAscent.Presentation.UI
             demand.text = sim.IsColonyGrowing
                 ? $"needed {Format.Power(sim.DemandW)} ▲"
                 : $"needed {Format.Power(sim.DemandW)}";
+            if (thinLines != null)
+            {
+                string thin = ThinLinesNote.ShortText(sim);
+                thinLines.text = thin ?? "";
+                thinLines.style.display = thin != null ? DisplayStyle.Flex : DisplayStyle.None;
+            }
             string flow = sim.BatteryPowerW > 1.0 ? $"+{Format.Power(sim.BatteryPowerW)}"
                 : sim.BatteryPowerW < -1.0 ? $"−{Format.Power(-sim.BatteryPowerW)}"
                 : sim.CurtailedW > 1.0 ? "full" : "idle";

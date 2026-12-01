@@ -582,6 +582,27 @@ namespace KardashevAscent.EditorTools
                 case "overlay":
                     Presentation.Planet.InstrumentOverlay.Set(argument != "off");
                     return true;
+                case "debugopt":
+                {
+                    // debugopt <FreeBuilding|InfiniteMaterials|UnlockAll|FullBattery|StrongTides|FastForward> <on|off>: the same options as the F10 debug panel.
+                    string[] parts = argument.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                    var debug = (Runner()?.Simulation as KardashevAscent.Simulation.Game.IDebugTools)?.Debug;
+                    if (debug == null) { Log("debugopt: no simulation running"); return true; }
+                    if (parts.Length != 2 || (parts[1] != "on" && parts[1] != "off")) { Log("debugopt: usage debugopt <option> <on|off>"); return true; }
+                    bool on = parts[1] == "on";
+                    switch (parts[0])
+                    {
+                        case "FreeBuilding": debug.FreeBuilding = on; break;
+                        case "InfiniteMaterials": debug.InfiniteMaterials = on; break;
+                        case "UnlockAll": debug.UnlockAll = on; break;
+                        case "FullBattery": debug.FullBattery = on; break;
+                        case "StrongTides": debug.StrongTides = on; break;
+                        case "FastForward": debug.FastForward = on; break;
+                        default: Log("debugopt: unknown option " + parts[0]); return true;
+                    }
+                    Log($"debugopt {parts[0]} = {(on ? "on" : "off")}");
+                    return true;
+                }
                 case "uiscale":
                 {
                     // uiscale <0.8..1.5>: set the UI size (saved like the player's own setting).
