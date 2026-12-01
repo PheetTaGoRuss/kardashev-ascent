@@ -22,13 +22,13 @@ namespace KardashevAscent.Presentation.UI
                 case Material.Water: return new Color(0.45f, 0.72f, 0.95f);
                 case Material.Aluminium: return new Color(0.86f, 0.88f, 0.90f);
                 case Material.Sodium: return new Color(0.95f, 0.85f, 0.40f);
-                case Material.Slag: return new Color(0.40f, 0.38f, 0.36f);
+                case Material.Slag: return new Color(0.55f, 0.30f, 0.30f);     // dull red-brown, apart from grey iron and brown rock
                 case Material.RareEarth: return new Color(0.55f, 0.85f, 0.62f);   // pale green, like bastnäsite and neodymium salts
                 case Material.Anorthosite: return new Color(0.86f, 0.84f, 0.78f);   // the Moon's pale highlands
                 case Material.Salt: return new Color(0.96f, 0.95f, 0.92f);
-                case Material.Alumina: return new Color(0.98f, 0.98f, 1.00f);       // white powder
+                case Material.Alumina: return new Color(1.00f, 0.96f, 0.80f);       // cream powder, apart from salt and aluminium
                 case Material.PureAluminium: return new Color(0.80f, 0.90f, 1.00f);
-                default: return new Color(0.62f, 0.52f, 0.42f);   // rock
+                default: return new Color(0.50f, 0.40f, 0.30f);   // rock
             }
         }
 
@@ -52,6 +52,27 @@ namespace KardashevAscent.Presentation.UI
             }
         }
 
+        /// <summary>What the material is for, in a few words (the HUD tooltip).</summary>
+        public static string UseOf(Material m)
+        {
+            switch (m)
+            {
+                case Material.Iron: return "structure of buildings and robots";
+                case Material.Copper: return "wires, motors and electronics";
+                case Material.Lithium: return "batteries";
+                case Material.Water: return "drinking, cooling and electrolysis";
+                case Material.Aluminium: return "light frames and panels";
+                case Material.Sodium: return "a reactive metal from salt";
+                case Material.Slag: return "what is left of rock after refining";
+                case Material.RareEarth: return "strong magnets (neodymium) for motors";
+                case Material.Anorthosite: return "pale rock that is the ore of aluminium";
+                case Material.Salt: return "the source of sodium";
+                case Material.Alumina: return "aluminium oxide: smelted into aluminium";
+                case Material.PureAluminium: return "refined aluminium";
+                default: return "raw rock: refined into metals";
+            }
+        }
+
         /// <summary>The icon alone: a square with the symbol in dark text.</summary>
         public static VisualElement Icon(Material m, float size = 18f)
         {
@@ -66,7 +87,7 @@ namespace KardashevAscent.Presentation.UI
             icon.style.fontSize = UiType.Px(size * (SymbolOf(m).Length > 2 ? 0.42f : 0.55f));
             icon.style.paddingLeft = icon.style.paddingRight = icon.style.paddingTop = icon.style.paddingBottom = 0;
             icon.style.marginLeft = icon.style.marginRight = icon.style.marginTop = icon.style.marginBottom = 0;
-            icon.tooltip = Materials.Name(m);
+            icon.tooltip = $"{Materials.Name(m)} ({SymbolOf(m)}): {UseOf(m)}";
             return icon;
         }
 
@@ -86,7 +107,7 @@ namespace KardashevAscent.Presentation.UI
             amount.style.color = isShort ? UiPalette.Critical : UiPalette.Text;
             if (isShort) amount.style.unityFontStyleAndWeight = FontStyle.Bold;
             chip.Add(amount);
-            chip.tooltip = $"{Materials.Name(m)}: {Kg(kg)}" + (isShort ? " (not enough in stock)" : "");
+            chip.tooltip = $"{Materials.Name(m)} ({SymbolOf(m)}): {Kg(kg)}" + (isShort ? " (not enough in stock)" : "") + $"\nUsed for: {UseOf(m)}";
             return chip;
         }
 

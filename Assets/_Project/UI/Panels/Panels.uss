@@ -77,3 +77,7 @@
 .build-slide { max-width: 640px; }
 .build-preview { width: 44px; height: 44px; margin-right: 4px; border-radius: 6px; }
 .build-item { padding: 2px 4px; border-radius: 8px; background-color: rgba(255,255,255,0.04); }
+
+/* Setup tutorial: the building it asks for now blinks in the build bar (UI/UX pass 1). */
+.setup-next { border-width: 2px; border-color: rgba(255, 199, 92, 0.45); background-color: rgba(255, 199, 92, 0.06); transition-property: border-color, background-color; transition-duration: 0.35s; }
+.setup-next-on { border-color: var(--accent); background-color: rgba(255, 199, 92, 0.22); }

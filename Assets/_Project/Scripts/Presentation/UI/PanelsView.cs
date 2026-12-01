@@ -364,6 +364,10 @@ namespace KardashevAscent.Presentation.UI
                 {
                     kv.Value.Item.style.display = BuildInfo.CategoryOf(kv.Key) == buildCategory ? DisplayStyle.Flex : DisplayStyle.None;
                     kv.Value.Info.EnableInClassList("selected", infoShown == kv.Key);
+                    // The setup tutorial's current building pulses (slow blink between two borders).
+                    bool asked = KardashevAscent.Presentation.Game.GameFlow.InSetup && KardashevAscent.Presentation.Game.GameFlow.SetupMode == kv.Key;
+                    kv.Value.Item.EnableInClassList("setup-next", asked);
+                    kv.Value.Item.EnableInClassList("setup-next-on", asked && Mathf.Repeat(Time.unscaledTime, 1.2f) < 0.6f);
                 }
                 if (infoShown.HasValue && buildInfoText != null)
                 {

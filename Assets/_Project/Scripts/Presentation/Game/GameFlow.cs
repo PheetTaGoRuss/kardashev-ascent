@@ -43,6 +43,9 @@ namespace KardashevAscent.Presentation.Game
         /// <summary>True while the setup tutorial runs (time stopped).</summary>
         public static bool InSetup => Phase == GamePhase.Setup;
 
+        /// <summary>The building the setup tutorial asks for now (its build button pulses), or null outside setup.</summary>
+        public static BuildMode? SetupMode { get; private set; }
+
         /// <summary>The landing tile while the setup tutorial runs (−1 otherwise): the essentials go there.</summary>
         public static int SetupTile => instance != null && InSetup ? instance.setupTile : -1;
 
@@ -192,6 +195,7 @@ namespace KardashevAscent.Presentation.Game
             if (instance == null || Phase != GamePhase.Landing)
                 return;
             instance.setupTile = tile;
+            instance.lastSetupStep = -1;
             instance.SetPhase(GamePhase.Setup);
             if (instance.picker != null)
             {
@@ -232,7 +236,7 @@ namespace KardashevAscent.Presentation.Game
             {
                 bool done = Has(Essentials[i].Type);
                 if (!done && next < 0) next = i;
-                list += (done ? "✓ " : next == i ? "▶ " : "· ") + Essentials[i].Name + " — " + Essentials[i].Why + "\n";
+                list += (done ? "✓ " : next == i ? "▶ " : "· ") + Essentials[i].Name + (next == i ? " — " + Essentials[i].Why : "") + "\n";   // compact: the reason only for the current step
             }
             // The last step: nothing is wired for you, so wire what you built (director 2026-11-20).
             int unwired = 0;
@@ -244,8 +248,15 @@ namespace KardashevAscent.Presentation.Game
                 setupSteps.text = list + "▶ Wire them — nothing makes or uses power until a wire joins it to the grid";
                 setupNow.text = $"Step {Essentials.Length + 1}/{Essentials.Length + 1}: Grid ► drag a Power line onto each building marked IN or OUT ({unwired} left).";
                 setupNow.style.color = StyleKeyword.Null;
+                SetupMode = BuildMode.PowerLine;
+                if (lastSetupStep != Essentials.Length)
+                {
+                    lastSetupStep = Essentials.Length;
+                    if (placer != null) placer.Mode = BuildMode.PowerLine;
+                }
                 return;
             }
+            SetupMode = null;
             setupSteps.text = list.TrimEnd('\n');
             if (next < 0)
             {
@@ -254,8 +265,12 @@ namespace KardashevAscent.Presentation.Game
             }
             var e = Essentials[next];
             if (next != lastSetupStep)
+            {
                 setupWarning = null;   // a building went down: the warning has done its job
+                if (placer != null) placer.Mode = e.Mode;   // the build bar follows: the asked-for building is already picked
+            }
             lastSetupStep = next;
+            SetupMode = e.Mode;
             // Short: what to do now; the warning (wrong tile) in red underneath.
             setupNow.text = $"Step {next + 1}/{Essentials.Length}: {e.Category} ► drag a {e.Name} onto your site." +
                             (setupWarning != null ? "\n" + setupWarning : "");
@@ -303,11 +318,30 @@ namespace KardashevAscent.Presentation.Game
             runner.SetSpeed(ClockSpeed.Paused);
         }
 
+        VisualElement leftColumn;
+
+        /// <summary>
+        /// The setup panel sits in the left column under the Building-site / planner boxes (UI/UX pass 1), so the
+        /// middle of the site stays visible. Its top follows the bottom of that column as boxes come and go.
+        /// </summary>
+        void DockSetupPanel()
+        {
+            float top = KardashevAscent.Presentation.UI.UiLayout.WindowTop;   // under the tabs, wherever the top bar ends
+            if (leftColumn == null)
+            {
+                UIDocument d = FindAnyObjectByType<PanelsView>()?.GetComponent<UIDocument>();
+                leftColumn = d != null && d.rootVisualElement != null ? d.rootVisualElement.Q("left") : null;
+            }
+            if (leftColumn != null && leftColumn.resolvedStyle.height > 1f && !float.IsNaN(leftColumn.worldBound.yMax))
+                top = Mathf.Max(top, root.WorldToLocal(new Vector2(0f, leftColumn.worldBound.yMax)).y + 4f);
+            setupPanel.style.top = top;
+        }
+
         void Update()
         {
             if (Time.frameCount % 90 == 5) UiScale.Apply();   // the saved UI size, on every panel (documents appear over time)
             AnimateMenu();
-            if (setupPanel != null) setupPanel.style.top = KardashevAscent.Presentation.UI.UiLayout.WindowTop;   // under the tabs, wherever the top bar ends
+            if (setupPanel != null) DockSetupPanel();
             if (Phase == GamePhase.Setup && Time.unscaledTime >= nextSetupRefresh)
             {
                 nextSetupRefresh = Time.unscaledTime + 0.25f;
@@ -439,12 +473,12 @@ namespace KardashevAscent.Presentation.Game
             setupPanel = new VisualElement();
             setupPanel.AddToClassList("panel");
             setupPanel.style.position = Position.Absolute;
-            setupPanel.style.top = 116;   // under the system tab bar
-            setupPanel.style.left = new Length(50, LengthUnit.Percent);
-            setupPanel.style.translate = new Translate(new Length(-50, LengthUnit.Percent), 0);
-            setupPanel.style.width = 560;
-            setupPanel.style.paddingLeft = setupPanel.style.paddingRight = 14;
-            setupPanel.style.paddingTop = setupPanel.style.paddingBottom = 10;
+            setupPanel.style.top = 116;   // DockSetupPanel moves it under the left column
+            setupPanel.style.left = 12;   // same left edge as the Building-site panel
+            setupPanel.style.width = 390;
+            setupPanel.style.maxHeight = new Length(60, LengthUnit.Percent);
+            setupPanel.style.paddingLeft = setupPanel.style.paddingRight = 10;
+            setupPanel.style.paddingTop = setupPanel.style.paddingBottom = 6;
             var st = new Label("Set up your colony");
             st.AddToClassList(UiType.Body); st.style.unityFontStyleAndWeight = FontStyle.Bold;
             setupPanel.Add(st);
@@ -452,10 +486,10 @@ namespace KardashevAscent.Presentation.Game
             setupNow.AddToClassList("body"); setupNow.style.whiteSpace = WhiteSpace.Normal; setupNow.style.marginTop = 4;
             setupPanel.Add(setupNow);
             setupSteps = new Label("");
-            setupSteps.AddToClassList("body"); setupSteps.style.whiteSpace = WhiteSpace.Normal; setupSteps.style.marginTop = 6;
+            setupSteps.AddToClassList("body"); setupSteps.style.whiteSpace = WhiteSpace.Normal; setupSteps.style.marginTop = 4; setupSteps.style.fontSize = 14;
             setupPanel.Add(setupSteps);
             Button skip = MenuButton("Skip: place the rest for me", SkipSetup);
-            skip.style.height = 30; skip.AddToClassList(UiType.Secondary); skip.style.marginTop = 8;
+            skip.style.height = 26; skip.AddToClassList(UiType.Secondary); skip.style.marginTop = 6;
             setupPanel.Add(skip);
             root.Add(setupPanel);
 

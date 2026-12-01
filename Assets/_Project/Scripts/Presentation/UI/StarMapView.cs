@@ -155,6 +155,12 @@ namespace KardashevAscent.Presentation.UI
             // nearest stars to the Sun first (they are the most crowded).
             var placed = new List<Rect>();
             foreach (StarSystem o in systems) placed.Add(new Rect(o.At.x - 7f, o.At.y - 7f, 14f, 14f));
+            // the ring labels ("1 pc · 3 ly" ...) are obstacles too: a star's name tag never lands on one
+            foreach (double pc in new[] { 1.0, 10.0, 100.0, 1000.0 })
+            {
+                float rr = RadiusOf(pc);
+                placed.Add(new Rect(centre.x + rr * 0.71f + 2f, centre.y - rr * 0.71f - 16f, 118f, 20f));
+            }
             var order = new List<StarSystem>(systems);
             order.Sort((a, b) => (a.At - centre).sqrMagnitude.CompareTo((b.At - centre).sqrMagnitude));
             foreach (StarSystem s in order)
@@ -216,7 +222,9 @@ namespace KardashevAscent.Presentation.UI
             Tag(staticTags, "270°", centre + new Vector2(radius + 10f, -8f), "map-axis-tag");
             GalacticCoordinates.FromEquatorial(KeplerRaDeg, KeplerDecDeg, out double kl, out _);
             Vector2 k = centre + Direction(kl) * (radius * 1.02f);
-            Tag(staticTags, "KEPLER TELESCOPE'S FIELD", k + new Vector2(-170f, -18f), "map-axis-tag");
+            Vector2 kt = k + new Vector2(-170f, -18f);
+            kt.x = Mathf.Max(kt.x, LeftInset + 8f);   // never under the system list on the left
+            Tag(staticTags, "KEPLER TELESCOPE'S FIELD", kt, "map-axis-tag");
             Tag(staticTags, "MILKY WAY (SCHEMATIC)\n<size=9>the Sun 8.2 kpc from the centre</size>",
                 insetCentre + new Vector2(-insetRadius, insetRadius + 6f), "map-axis-tag");
         }

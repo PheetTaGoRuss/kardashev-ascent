@@ -151,7 +151,8 @@ namespace KardashevAscent.Presentation.UI
                 if (taskLabels.TryGetValue(r.Id, out Label l))
                 {
                     l.text = ShortTask(sim, r);
-                    l.tooltip = TaskText(sim, r);   // the full wording on hover
+                    string full = TaskText(sim, r);
+                    l.tooltip = full.Contains(l.text) ? full : l.text + "\n" + full;   // the full wording on hover
                 }
                 if (rescueButtons.TryGetValue(r.Id, out Button rb))
                 {
@@ -449,6 +450,7 @@ namespace KardashevAscent.Presentation.UI
                 string prio = rec != null && rec.Priority != TaskPriority.Normal ? $" · {rec.Priority}" : "";
                 Label text = MakeLabel($"{Describe(sim, t)} · {state}{who}{prio}{why}", "task-text");
                 text.EnableInClassList("blocked", rec != null && (rec.State == TaskState.Blocked || rec.State == TaskState.AssistanceNeeded));
+                text.tooltip = text.text;   // the whole reason, whatever the window width
                 row.Add(text);
                 if (reserved != null)
                     row.Add(MakeButton($"Unreserve {reserved.Name}", () => { w.Unreserve(reserved.Id); Changed(sim); }));
@@ -631,8 +633,8 @@ namespace KardashevAscent.Presentation.UI
             Label task = MakeLabel(ShortTask(sim, r), "robot-line");
             task.style.flexGrow = 1;
             task.style.flexShrink = 1;
-            task.style.whiteSpace = WhiteSpace.NoWrap;
-            task.style.overflow = Overflow.Hidden;
+            task.style.whiteSpace = WhiteSpace.Normal;   // long status wraps instead of running under the Rescue button
+            task.style.minWidth = 0;
             task.tooltip = TaskText(sim, r);
             taskLabels[r.Id] = task;
             head.Add(task);
@@ -640,6 +642,7 @@ namespace KardashevAscent.Presentation.UI
             rescueButton.AddToClassList("small-button");
             rescueButton.tooltip = "Ask a robot to help: a jump charge or a tow, whichever costs less energy";
             rescueButton.style.display = DisplayStyle.None;
+            rescueButton.style.flexShrink = 0;
             head.Add(rescueButton);
             rescueButtons[r.Id] = rescueButton;
             row.Add(head);

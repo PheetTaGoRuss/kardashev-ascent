@@ -31,6 +31,10 @@ namespace KardashevAscent.Presentation.UI
 
         VisualElement panelRoot, monthly, monthLabels, groundActions;
         Label ground, landingText, weatherHead, weatherNow, weatherForecast;
+        // "Storage here" and "Measured here": their own headed sections, two lines and a "more" toggle (UI/UX pass 1)
+        Label storageHead, storageText, measuredHead, measuredText;
+        Button storageMore, measuredMore;
+        bool storageOpen, measuredOpen;
         VisualElement landingActions;
         string groundShape, landingShape;
         Label title, place, sunlight, bestLabel, bestCaption, sunPathCaption, monthlyCaption, monthlyHover, legend1, legend2;
@@ -74,10 +78,17 @@ namespace KardashevAscent.Presentation.UI
             {
                 VisualElement parent = ground.parent;
                 int at = Math.Max(0, parent.IndexOf(ground) - 1);   // before the GROUND heading
-                weatherHead = new Label("WEATHER"); weatherHead.AddToClassList("heading"); weatherHead.AddToClassList("section");
+                weatherHead = new Label("WEATHER NOW"); weatherHead.AddToClassList("heading"); weatherHead.AddToClassList("section");
                 weatherNow = new Label(); weatherNow.AddToClassList("caption"); weatherNow.AddToClassList("wrap");
                 weatherForecast = new Label(); weatherForecast.AddToClassList("caption"); weatherForecast.AddToClassList("wrap");
-                parent.Insert(at, weatherForecast); parent.Insert(at, weatherNow); parent.Insert(at, weatherHead);
+                storageHead = new Label("STORAGE HERE"); storageHead.AddToClassList("heading"); storageHead.AddToClassList("section");
+                storageText = new Label(); storageText.AddToClassList("caption"); storageText.AddToClassList("wrap");
+                storageMore = new Button(() => { storageOpen = !storageOpen; shownTile = -1; }) { text = "more" }; storageMore.AddToClassList("small-button");
+                measuredHead = new Label("MEASURED HERE (F7 Knowledge)"); measuredHead.AddToClassList("heading"); measuredHead.AddToClassList("section");
+                measuredText = new Label(); measuredText.AddToClassList("caption"); measuredText.AddToClassList("wrap");
+                measuredMore = new Button(() => { measuredOpen = !measuredOpen; shownTile = -1; }) { text = "more" }; measuredMore.AddToClassList("small-button");
+                foreach (VisualElement e in new VisualElement[] { measuredMore, measuredText, measuredHead, storageMore, storageText, storageHead, weatherForecast, weatherNow, weatherHead })
+                    parent.Insert(at, e);
             }
             landingText = root.Q<Label>("landing-text");
             landingActions = root.Q("landing-actions");
@@ -163,7 +174,7 @@ namespace KardashevAscent.Presentation.UI
                                                  "the clouds (NASA climate records where there are some). A tilted panel gets more or less.");
                 if (heads.Count > 1)
                     bestTip = InfoTip.After(heads[1], "The tilt β (from flat) and facing γ (from north) that catch the most energy over a " +
-                                             "year here. It needs your latitude, measured in the sky view (V). Rule of thumb: tilt about " +
+                                             "year here. It needs the tile's latitude: select a slot, press V for the sky view and measure it there. Rule of thumb: tilt about " +
                                              "your latitude, facing the equator.");
             }
             if (groundHead != null)
@@ -536,11 +547,11 @@ namespace KardashevAscent.Presentation.UI
             bool knowsLatitude = sim.Notebook != null && sim.Notebook.KnowsLatitude(tile);
             place.text = (knowsLatitude
                              ? $"{Math.Abs(latDeg):0.0}° {(latDeg >= 0 ? "N" : "S")}, {Math.Abs(lonDeg):0.0}° {(lonDeg >= 0 ? "E" : "W")}"
-                             : "Latitude ?") +
+                             : "Latitude ? (not measured yet)") +
                          (!info.IsBuildableLand ? (Terrains.AllowsFloating(info.Terrain) ? (info.Terrain == TerrainType.ShallowOcean ? " · floating, tidal, wave" + (sim.BarrageBlocker(tile) == null ? ", barrage bay" : "") + (sim.IsExperimentKnown(KardashevAscent.Simulation.Planet.ExperimentKind.TideGauge) ? $" · tide {sim.TidalRangeAtM(tile):0.0} m" : "") + (sim.IsExperimentKnown(KardashevAscent.Simulation.Planet.ExperimentKind.WaveBuoy) ? $" · waves {sim.MeanWaveHeightAtM(tile):0.0} m" : "") : " · floating only") : " · water") : $" · {sim.SlotCount(tile)} slots" + (sim.WiredGrid ? (sim.IsPowered(tile) ? (sim.HasLineOn(tile, true) ? $" · line {Format.Power(sim.LineFlowW(tile))} of {Format.Power(sim.LineCapacityW(tile))}" + (sim.IsLineOverloaded(tile) ? " (overloaded)" : "") : " · on grid") : " · off grid") : ""));
             if (placeTip != null)
                 placeTip.Text = (knowsLatitude ? "Latitude and longitude of the tile's centre." :
-                                    "Where the tile is stays unknown until you measure a latitude in the sky view (V); then the map gives every tile's.") +
+                                    "Where the tile is stays unknown until you measure its latitude. To do it: select a building slot on this site, press V to open the sky view, and solve the noon-sun puzzle there. Then the map gives every tile's.") +
                                 (!info.IsBuildableLand
                                     ? (Terrains.AllowsFloating(info.Terrain) ? (info.Terrain == TerrainType.ShallowOcean ? $" Shallow sea: floating solar and tidal turbines can go here. {(sim.IsExperimentKnown(KardashevAscent.Simulation.Planet.ExperimentKind.TideGauge) ? $"Tide here: {sim.TidalRangeAtM(tile):0.0} m range, peak stream {sim.PeakStreamAtMs(tile):0.0} m/s (a turbine needs {KardashevAscent.Simulation.Planet.Tides.CutInMs:0.0} m/s)." : "Tide unknown: run the tide gauge experiment (Research, T).")}" : " Wetland: only floating solar can go here.") : " Deep water: nothing can be built here.")
                                     : $" A site has {sim.SlotCount(tile)} building slots; bigger buildings cover several.");
@@ -554,7 +565,7 @@ namespace KardashevAscent.Presentation.UI
             }
             if (!knowsLatitude)
             {
-                sunPathCaption.text = "Needs your latitude (V)";
+                sunPathCaption.text = "Needs latitude: select a slot, press V (sky view)";
                 sunPath.SetPaths(null, null, null, 0.0);
                 return;
             }
@@ -573,7 +584,7 @@ namespace KardashevAscent.Presentation.UI
 
         /// <summary>Today's weather and a forecast, with the marks: ● measured (the lander, a Research Station, a robot on the tile), ◐ climatology or forecast with its range.</summary>
         /// <summary>What the colony knows about this tile from the store (K3): each record with its mark, source, age and stale flag.</summary>
-        static string KnownHere(IPlanetSimulation sim, int tile)
+        static System.Collections.Generic.List<string> KnownHere(IPlanetSimulation sim, int tile)
         {
             var kb = sim.KnowledgeStore;
             var lines = new System.Collections.Generic.List<string>();
@@ -585,7 +596,24 @@ namespace KardashevAscent.Presentation.UI
                 lines.Add(Marks.Glyph(KnowledgeWindow.MarkOf(o.Value)) + " " + KardashevAscent.Simulation.Knowledge.Quantities.Name(key.Quantity) + ": " + KnowledgeWindow.Describe(o.Value, sim.TimeHours));
                 if (lines.Count >= 6) break;
             }
-            return lines.Count == 0 ? "" : "\nKnown here (F7 Knowledge): " + string.Join("; ", lines);
+            return lines;
+        }
+
+        /// <summary>A section of items: the first two lines, then a "more" toggle for the rest.</summary>
+        static void FoldedSection(Label head, Label text, Button more, System.Collections.Generic.IReadOnlyList<string> items, bool open, bool show, string empty)
+        {
+            head.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
+            text.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
+            if (!show) { more.style.display = DisplayStyle.None; return; }
+            if (items.Count == 0) { text.text = empty; text.style.maxHeight = StyleKeyword.None; more.style.display = DisplayStyle.None; return; }
+            const int Collapsed = 2;   // items shown while folded
+            bool folds = items.Count > Collapsed;
+            bool showAll = open || !folds;
+            text.text = string.Join("\n", showAll ? items : System.Linq.Enumerable.ToList(System.Linq.Enumerable.Take(items, Collapsed)));
+            text.style.maxHeight = showAll ? StyleKeyword.None : 40;   // about two lines
+            text.style.overflow = showAll ? Overflow.Visible : Overflow.Hidden;
+            more.style.display = folds ? DisplayStyle.Flex : DisplayStyle.None;
+            more.text = open ? "less" : $"more (+{items.Count - Collapsed})";
         }
 
         void RefreshWeather(IPlanetSimulation sim, int tile)
@@ -593,14 +621,21 @@ namespace KardashevAscent.Presentation.UI
             if (weatherNow == null) return;
             bool show = sim.HasWeather && !sim.GetTile(tile).IsWater;
             foreach (VisualElement e in new VisualElement[] { weatherHead, weatherNow, weatherForecast }) e.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
-            if (!show) return;
+            if (!show)
+            {
+                FoldedSection(storageHead, storageText, storageMore, System.Array.Empty<string>(), false, false, "");
+                FoldedSection(measuredHead, measuredText, measuredMore, System.Array.Empty<string>(), false, false, "");
+                return;
+            }
             WeatherKnowledge k = sim.WeatherKnownAt(tile);
             string Mk(KardashevAscent.Simulation.Planet.KnowledgeEstimate e) => Marks.Glyph(Marks.Of(e));
             string Rng(KardashevAscent.Simulation.Planet.KnowledgeEstimate e, string f) => e.IsExact ? "" : $" ±{e.HalfRange.ToString(f)}";
             weatherNow.text = $"Now {Mk(k.AirC)} {k.AirC.Value:0.#} °C{Rng(k.AirC, "0.#")} · wind {Mk(k.WindMs)} {k.WindMs.Value:0.#} m/s{Rng(k.WindMs, "0.#")} · light {Mk(k.CloudFactor)} {k.CloudFactor.Value * 100.0:0} %{Rng(k.CloudFactor, "0.00")} · humidity {Mk(k.Humidity)} {k.Humidity.Value:0} %{Rng(k.Humidity, "0")}" +
                               (sim.StormAt(tile) && k.Measured ? "\nSTORM: robots shelter" : "") + (k.Measured ? "" : "\n◐ climatology: measure it with a robot or a Research Station on this tile.") +
                               (sim.WindTurbineCount(tile) > 0 ? "\nWind turbine: " + sim.WindTurbineStatus(tile) : "") +
-                              (sim.StorageNotes(tile).Count > 0 ? "\nStored here: " + string.Join("; ", sim.StorageNotes(tile)) : "") + KnownHere(sim, tile);
+                              "";
+            FoldedSection(storageHead, storageText, storageMore, sim.StorageNotes(tile), storageOpen, true, "Nothing stored on this tile.");
+            FoldedSection(measuredHead, measuredText, measuredMore, KnownHere(sim, tile), measuredOpen, true, "Nothing measured here yet: send a robot or build a Research Station.");
             var lines = new System.Collections.Generic.List<string>();
             for (int d = 1; d <= PlanetSimulation.MaxForecastDays; d++)
             {
@@ -627,7 +662,7 @@ namespace KardashevAscent.Presentation.UI
             else if (!info.IsWater && placer != null && placer.Tile == tile && !placer.BestAngleUnlocked)
             {
                 bestLabel.text = "?";
-                bestCaption.text = "needs latitude (V)";
+                bestCaption.text = "measure latitude first: select a slot, press V (sky view)";
             }
             else
             {
