@@ -338,17 +338,39 @@ namespace KardashevAscent.Presentation.UI
             if (kPlanetLabel != null)
                 kPlanetLabel.text = sim.MilestonesReached >= 10
                     ? "Type I reached"
-                    : $"Next: {Format.Power(Kardashev.PowerForMilestone(sim.MilestonesReached + 1, sim.TypeITargetW))} through a whole day";
+                    : MilestoneNextText(sim);
+            if (kPlanetLabel != null)
+                kPlanetLabel.tooltip = sim.MilestonesReached >= 10
+                    ? "This planet's Type I target was reached."
+                    : "A milestone counts the power the colony USES (loads, robot charging, industry and the battery's round-trip loss), " +
+                      "averaged over one whole day and night. A sunny noon does not count. Power made but not used (curtailed: the battery is " +
+                      "full and nothing else takes it) does not count either, and neither does power merely stored in the battery. " +
+                      "To raise it: build more consumers (industry, workshop, charging) and enough storage to carry the sun into the night.";
             kLabel.tooltip = $"K {sim.KardashevK:0.00} · planet K {sim.PlanetK:0.00} ({Format.Percent(Kardashev.PlanetCompletion(sim.KardashevPowerW, sim.TypeITargetW))})";
 
             // The grid updates its brownout state on the next tick; while paused, don't warn once panels cover demand.
-            bool brownoutNow = sim.IsBrownout && sim.GenerationW < sim.DemandW;
+            bool brownoutNow = NextStepAdvisor.BrownoutNow(sim) && sim.GenerationW < sim.DemandW;
             brownout.EnableInClassList("hidden", !brownoutNow);
+            // Moved into the toast stack, which sits under the system tab bar: in the flow it was at the tab bar's own line and the tab bar covered it.
+            if (toastStack != null && brownout.parent != toastStack)
+            {
+                brownout.style.position = Position.Relative;
+                toastStack.Insert(0, brownout);
+            }
             if (brownoutNow)
             {
                 double shortBy = Math.Max(0.0, sim.DemandW - sim.GenerationW);
-                brownout.text = $"Brownout: the base is {Format.Power(shortBy)} short and the battery is empty. Build more panels.";
+                brownout.text = $"{NextStepAdvisor.BrownoutText(sim, out _)} ({Format.Power(shortBy)} short)";
             }
+        }
+
+        /// <summary>"Next: use 10 MW averaged over a whole day (last day: 3.2 MW)": what the milestone counts, in plain words.</summary>
+        internal static string MilestoneNextText(IPlanetSimulation sim)
+        {
+            string target = Format.Power(Kardashev.PowerForMilestone(sim.MilestonesReached + 1, sim.TypeITargetW));
+            return sim.DayAveragePowerW > 0.0
+                ? $"Next: use {target} averaged over a whole day (last day: {Format.Power(sim.DayAveragePowerW)})"
+                : $"Next: use {target} averaged over a whole day";
         }
 
         /// <summary>How long the battery lasts at the present draw, in game hours: " · about 7 h left", " · > 48 h left" past two days; empty while charging or idle.</summary>
