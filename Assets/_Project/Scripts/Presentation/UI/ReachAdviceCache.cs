@@ -33,7 +33,7 @@ namespace KardashevAscent.Presentation.UI
         public static int GoTile(ReachAdvice a) =>
             (a.Kind == ReachKind.OneCharger || a.Kind == ReachKind.ChargerChain) ? a.Tile : -1;
 
-        /// <summary>True when the way forward is a robot upgrade (a "Go to Workshop" button).</summary>
+        /// <summary>True when the way forward is a robot upgrade (an "Upgrade a robot (G)" button that opens the Robots window, where upgrades are ordered).</summary>
         public static bool NeedsUpgrade(ReachAdvice a) => a.Kind == ReachKind.NeedsUpgrade;
 
         /// <summary>The sentence for this advice, or null when there is nothing to say.</summary>

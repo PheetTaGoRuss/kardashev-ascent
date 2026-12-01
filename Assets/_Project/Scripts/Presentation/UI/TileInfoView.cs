@@ -97,7 +97,7 @@ namespace KardashevAscent.Presentation.UI
                 reachRow = new VisualElement(); reachRow.style.flexDirection = FlexDirection.Row; reachRow.style.alignItems = Align.Center; reachRow.style.display = DisplayStyle.None;
                 reachText = new Label(); reachText.AddToClassList("caption"); reachText.AddToClassList("wrap"); reachText.style.flexShrink = 1; reachText.style.flexGrow = 1;
                 reachGo = new Button(() => { if (reachGoTile >= 0 && picker != null) picker.Select(reachGoTile); }) { text = "Go" }; reachGo.AddToClassList("small-button");
-                reachWorkshop = new Button(ReachAdviceCache.OpenUpgrades) { text = "Go to Workshop" }; reachWorkshop.AddToClassList("small-button"); reachWorkshop.style.display = DisplayStyle.None;
+                reachWorkshop = new Button(ReachAdviceCache.OpenUpgrades) { text = "Upgrade a robot (G)" }; reachWorkshop.AddToClassList("small-button"); reachWorkshop.style.display = DisplayStyle.None;
                 reachRow.Add(reachText); reachRow.Add(reachGo); reachRow.Add(reachWorkshop);
                 foreach (VisualElement e in new VisualElement[] { measuredMore, measuredText, measuredHead, storageMore, storageText, storageHead, weatherForecast, weatherNow, weatherHead, reachRow, supplyText })
                     parent.Insert(at, e);
@@ -560,7 +560,7 @@ namespace KardashevAscent.Presentation.UI
             }
             if (workshop)
             {
-                var w = new Button(ReachAdviceCache.OpenUpgrades) { text = "Go to Workshop" };
+                var w = new Button(ReachAdviceCache.OpenUpgrades) { text = "Upgrade a robot (G)" };
                 w.AddToClassList("small-button");
                 line.Add(w);
             }

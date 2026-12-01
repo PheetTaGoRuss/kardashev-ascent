@@ -174,7 +174,7 @@ namespace KardashevAscent.Presentation.UI
                     if (go >= 0 && select != null)
                         return new Advice { Text = text, ButtonLabel = $"Go to tile {go}", ButtonAction = () => select(go) };
                     if (ReachAdviceCache.NeedsUpgrade(reach))
-                        return new Advice { Text = text, ButtonLabel = "Go to Workshop", ButtonAction = ReachAdviceCache.OpenUpgrades };
+                        return new Advice { Text = text, ButtonLabel = "Upgrade a robot (G)", ButtonAction = ReachAdviceCache.OpenUpgrades };
                 }
                 return new Advice { Text = text, ButtonLabel = "Show", ButtonAction = WorkforceView.ShowTasks };
             }
@@ -192,7 +192,7 @@ namespace KardashevAscent.Presentation.UI
                     : $"Site on tile {tile} can't be supplied: {StallReport.Shorten(site.Value.Why, 100)}";
                 if (reach.Kind != ReachKind.OneCharger && line != null) text += $" ({line})";
                 if (ReachAdviceCache.NeedsUpgrade(reach))
-                    return new Advice { Text = text, ButtonLabel = "Go to Workshop", ButtonAction = ReachAdviceCache.OpenUpgrades };
+                    return new Advice { Text = text, ButtonLabel = "Upgrade a robot (G)", ButtonAction = ReachAdviceCache.OpenUpgrades };
                 int target = go >= 0 ? go : tile;
                 return new Advice
                 {
