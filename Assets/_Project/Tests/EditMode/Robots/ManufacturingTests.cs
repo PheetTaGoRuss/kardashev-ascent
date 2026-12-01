@@ -349,7 +349,7 @@ namespace KardashevAscent.Simulation.Tests.Robots
             Assert.IsNull(a.OrderRobot(RobotKind.General));
             a.Tick(5.0);
             SimulationState state = a.CaptureState();
-            Assert.AreEqual(70, state.Version);
+            Assert.AreEqual(SimulationState.CurrentVersion, state.Version);
             var b = new PlanetSimulation(Sphere, Surface, Earthlike) { ConstructionTimeEnabled = false };
             Assert.IsTrue(b.RestoreState(state));
             Assert.AreEqual(a.Jobs.Count, b.Jobs.Count);
@@ -378,6 +378,112 @@ namespace KardashevAscent.Simulation.Tests.Robots
             Assert.IsTrue(b.RestoreState(state));
             Assert.AreEqual(1, b.Jobs.Count);
             RunUntil(b, () => b.Workforce.Robots.Count == 2, 200.0);
+        }
+
+        // ---- upgrades from components (workforce v2 stage F, part 2) ----
+
+        static readonly RobotModule[] AllModules = { RobotModule.BigBattery, RobotModule.FastDrive, RobotModule.Shielding, RobotModule.ThermalInsulation,
+                                                     RobotModule.Processor, RobotModule.AdvancedProcessor, RobotModule.Boat };
+
+        [Test]
+        public void UpgradePart_AndFitting_AddUpToTheWholeUpgrade([ValueSource(nameof(AllModules))] RobotModule module, [Values(false, true)] bool sodium, [Values(false, true)] bool aluminium)
+        {
+            Recipe whole = RobotTech.Upgrade(module, sodium, aluminium);
+            Recipe part = RobotTech.Component(RobotTech.ComponentFor(module).Value, aluminium, sodium);
+            Recipe fit = RobotTech.Fitting();
+            Assert.AreEqual(whole.EnergyWh, part.EnergyWh + fit.EnergyWh, 1e-9);
+            Assert.AreEqual(whole.WorkHours, part.WorkHours + fit.WorkHours, 1e-9);
+            Assert.AreEqual(whole.Inputs.Count, part.Inputs.Count);
+            for (int i = 0; i < whole.Inputs.Count; i++)
+            {
+                Assert.AreEqual(whole.Inputs[i].Material, part.Inputs[i].Material);
+                Assert.AreEqual(whole.Inputs[i].Kg, part.Inputs[i].Kg, 1e-9);
+            }
+            Assert.AreEqual(module, RobotTech.ModuleOf(RobotTech.ComponentFor(module).Value));
+        }
+
+        [Test]
+        public void Tiers_AreThreeForMagnetsAndProcessors_AndTwoForTheRest()
+        {
+            Assert.AreEqual(3, RobotTech.ComponentTier(ComponentKind.MagnetDrive));
+            Assert.AreEqual(3, RobotTech.ComponentTier(ComponentKind.ProcessorCore));
+            Assert.AreEqual(3, RobotTech.ComponentTier(ComponentKind.AdvancedCore));
+            Assert.AreEqual(2, RobotTech.ComponentTier(ComponentKind.Frame));
+            Assert.AreEqual(2, RobotTech.ComponentTier(ComponentKind.HullKit));
+            Assert.AreEqual(RobotTech.UnlockMilestone(RobotModule.FastDrive), RobotTech.ComponentUnlockMilestone(ComponentKind.MagnetDrive));
+        }
+
+        [Test]
+        public void TierThreeUpgrade_IsRefusedBeforeItsMilestone_NamingIt()
+        {
+            var sim = WithWorkshop();
+            Stock(sim, 1000.0);
+            Robot r = sim.Workforce.Robots[0];
+            StringAssert.Contains("milestone 3", sim.OrderUpgrade(r.Id, RobotModule.FastDrive));
+            Assert.AreEqual(0, sim.Jobs.Count);
+        }
+
+        [Test]
+        public void UpgradeOrder_WithEmptyStock_QueuesThePartAndTheFitting_AndCancelRefunds()
+        {
+            var sim = WithWorkshop();
+            Unlock(sim, 3);
+            Stock(sim, 1000.0);
+            Robot r = sim.Workforce.Robots[0];
+            Assert.IsNull(sim.OrderUpgrade(r.Id, RobotModule.Shielding));
+            Assert.AreEqual(2, sim.Jobs.Count);
+            Assert.AreEqual(JobKind.Component, sim.Jobs[0].Kind);
+            Assert.AreEqual(JobKind.Fit, sim.Jobs[1].Kind);
+            Assert.AreEqual(1000.0 - 50.0, sim.Materials[Material.Iron], 1e-9);
+            StringAssert.Contains("Already", sim.OrderUpgrade(r.Id, RobotModule.Shielding));
+            Assert.IsTrue(sim.CancelJob(0));
+            Assert.AreEqual(1000.0, sim.Materials[Material.Iron], 1e-9, "the part's materials are back");
+            Assert.IsTrue(sim.CancelJob(0));
+        }
+
+        [Test]
+        public void UpgradeOrder_WithThePartInStock_QueuesOnlyTheFitting()
+        {
+            var sim = WithWorkshop();
+            Unlock(sim, 3);
+            Stock(sim, 1000.0);
+            Robot r = sim.Workforce.Robots[0];
+            Assert.IsNull(sim.OrderUpgrade(r.Id, RobotModule.Shielding));
+            RunUntil(sim, () => sim.Jobs.Count == 1 && sim.Jobs[0].Kind == JobKind.Fit, 200.0);
+            Assert.IsTrue(sim.CancelJob(0));   // cancel the fitting: the part goes back to stock
+            Assert.AreEqual(1, sim.ComponentCount(ComponentKind.ShieldPlate));
+            double iron = sim.Materials[Material.Iron];
+            Assert.IsNull(sim.OrderUpgrade(r.Id, RobotModule.Shielding));
+            Assert.AreEqual(1, sim.Jobs.Count);
+            Assert.AreEqual(JobKind.Fit, sim.Jobs[0].Kind);
+            Assert.AreEqual(iron, sim.Materials[Material.Iron], 1e-9);
+            RunUntil(sim, () => r.Has(RobotModule.Shielding), 200.0);
+        }
+
+        [Test]
+        public void UpgradeJobs_SurviveASaveAndLoad_AndALegacyUpgradeJobStillFinishes()
+        {
+            var a = WithWorkshop();
+            Unlock(a, 3);
+            Stock(a, 1000.0);
+            Robot r = a.Workforce.Robots[0];
+            Assert.IsNull(a.OrderUpgrade(r.Id, RobotModule.Shielding));
+            a.Tick(2.0);
+            SimulationState state = a.CaptureState();
+            var b = new PlanetSimulation(Sphere, Surface, Earthlike) { ConstructionTimeEnabled = false };
+            Assert.IsTrue(b.RestoreState(state));
+            Assert.AreEqual(2, b.Jobs.Count);
+            Assert.AreEqual(JobKind.Fit, b.Jobs[1].Kind);
+            RunUntil(b, () => b.Workforce.Robots[0].Has(RobotModule.Shielding), 200.0);
+
+            var c = WithWorkshop();
+            Unlock(c, 3);
+            Stock(c, 1000.0);
+            var legacy = c.CaptureState();
+            legacy.Jobs.Add(new JobRecord { Kind = JobKind.Upgrade, RobotId = c.Workforce.Robots[0].Id, Module = RobotModule.Shielding });
+            var d = new PlanetSimulation(Sphere, Surface, Earthlike) { ConstructionTimeEnabled = false };
+            Assert.IsTrue(d.RestoreState(legacy));
+            RunUntil(d, () => d.Workforce.Robots[0].Has(RobotModule.Shielding), 200.0);
         }
 
         [Test]

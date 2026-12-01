@@ -118,13 +118,21 @@ namespace KardashevAscent.Simulation.Game
             if (module == RobotModule.AdvancedProcessor && !r.Has(RobotModule.Processor))
                 return $"{r.Name} needs a processor first.";
             foreach (ManufacturingJob j in jobs)
-                if (j.Kind == JobKind.Upgrade && j.RobotId == robotId && j.Module == module)
+                if ((j.Kind == JobKind.Upgrade || j.Kind == JobKind.Fit || (j.Kind == JobKind.Component && j.OrderId > 0 && RobotTech.ModuleOf(j.Component) != RobotModule.None))
+                    && j.RobotId == robotId && j.Module == module)
                     return "Already ordered.";
             bool al = UseAluminium(10.0), na = UseSodium(1.0, 3.0);
-            Recipe recipe = RobotTech.Upgrade(module, na, al);
+            ComponentKind part = RobotTech.ComponentFor(module).Value;
+            // a part in stock is reserved for this upgrade; otherwise it is made first (its materials are taken now, as before)
+            bool inStock = componentStock[(int)part] > 0;
+            Recipe recipe = inStock ? new Recipe() : RobotTech.Component(part, al, na);
             string why = TakeInputs(recipe);
             if (why != null) return why;
-            jobs.Add(new ManufacturingJob { Kind = JobKind.Upgrade, RobotId = robotId, Module = module, SodiumBattery = na, AluminiumWiring = al, Recipe = recipe });
+            int orderId = ++lastRobotOrderId;
+            var held = new List<ComponentKind>();
+            if (inStock) { componentStock[(int)part]--; held.Add(part); }
+            else jobs.Add(new ManufacturingJob { Kind = JobKind.Component, Component = part, RobotId = robotId, Module = module, OrderId = orderId, SodiumBattery = na, AluminiumWiring = al, Recipe = recipe });
+            jobs.Add(new ManufacturingJob { Kind = JobKind.Fit, RobotId = robotId, Module = module, OrderId = orderId, SodiumBattery = na, AluminiumWiring = al, Recipe = RobotTech.Fitting(), Held = held });
             Settle(null);
             return null;
         }
@@ -150,7 +158,7 @@ namespace KardashevAscent.Simulation.Game
             jobs.RemoveAt(index);
             foreach (var (m, kg) in j.Recipe.Inputs)
                 Materials.Add(m, kg);
-            if (j.Kind == JobKind.Assemble)
+            if (j.Kind == JobKind.Assemble || j.Kind == JobKind.Fit)
                 foreach (ComponentKind part in j.Held) componentStock[(int)part]++;   // the parts held for it go back to stock
             Settle(null);
             return true;
@@ -161,7 +169,8 @@ namespace KardashevAscent.Simulation.Game
             j.Kind == JobKind.Robot ? RobotTech.Robot(j.RobotKind, j.SodiumBattery, j.AluminiumWiring)
             : j.Kind == JobKind.Upgrade ? RobotTech.Upgrade(j.Module, j.SodiumBattery, j.AluminiumWiring)
             : j.Kind == JobKind.Rebuild ? RobotTech.Rebuild(j.RobotKind, false)
-            : j.Kind == JobKind.Component ? RobotTech.Component(j.Component, j.AluminiumWiring)
+            : j.Kind == JobKind.Component ? RobotTech.Component(j.Component, j.AluminiumWiring, j.SodiumBattery)
+            : j.Kind == JobKind.Fit ? RobotTech.Fitting()
             : j.Kind == JobKind.Assemble ? RobotTech.Assembly()
             : RobotTech.Refine(j.Output);
 
@@ -177,7 +186,7 @@ namespace KardashevAscent.Simulation.Game
                 case JobKind.Component:
                 {
                     // the part goes to the robot it was made for, else to stock
-                    ManufacturingJob target = j.OrderId > 0 ? jobs.Find(q => q.Kind == JobKind.Assemble && q.OrderId == j.OrderId) : null;
+                    ManufacturingJob target = j.OrderId > 0 ? jobs.Find(q => (q.Kind == JobKind.Assemble || q.Kind == JobKind.Fit) && q.OrderId == j.OrderId) : null;
                     if (target != null) target.Held.Add(j.Component);
                     else componentStock[(int)j.Component]++;
                     break;
@@ -193,6 +202,7 @@ namespace KardashevAscent.Simulation.Game
                     RemoveWreck(j.WreckId);
                     Log($"Robot {back.Id}", "Robot rebuilt", 0.0, "", $"R{back.Id}", $"The Workshop rebuilt a {j.RobotKind} robot from the wreck of robot {j.RobotId}: it is robot {back.Id} now.", back.Id);
                     break;
+                case JobKind.Fit:
                 case JobKind.Upgrade:
                     Robot r = Workforce.GetRobot(j.RobotId);
                     if (r == null) break;

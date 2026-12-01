@@ -55,7 +55,7 @@ namespace KardashevAscent.Simulation.Game
             AddElectricalTasks(tasks);
             List<(int Tile, int Slot)> shops = FinishedWorkshops();
             for (int k = 0; k < Math.Min(jobs.Count, shops.Count); k++)
-                if (jobs[k].Kind != JobKind.Assemble || RobotTech.HasAllParts(jobs[k]))   // an assembly starts only when its parts are in
+                if ((jobs[k].Kind != JobKind.Assemble && jobs[k].Kind != JobKind.Fit) || RobotTech.HasAllParts(jobs[k]))   // an assembly or a fitting starts only when its part is in
                     tasks.Add(new WorkTask(TaskKind.Manufacture, shops[k].Tile, shops[k].Slot, k));
             return tasks;
         }
