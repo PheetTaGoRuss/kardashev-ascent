@@ -1341,6 +1341,7 @@ namespace KardashevAscent.Simulation.Robots
         (double Wh, double ColdFactor) OutdoorTrip(Robot r, int tile, double hours)
         {
             if (OutdoorTripHeater == null) return (0.0, 1.0);
+            if (double.IsInfinity(hours) || double.IsNaN(hours)) return (double.PositiveInfinity, 1.0);   // no way there or back: the trip is never made (the hourly heater loop would never end)
             var (wh, minC) = OutdoorTripHeater(r, tile, hours);
             return (wh, RobotBattery.ColdCapacityFactor(minC));
         }
