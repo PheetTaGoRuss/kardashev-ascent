@@ -33,6 +33,7 @@ namespace KardashevAscent.Presentation.UI
         Label supplyText;   // "no load can reach this tile", only when true
         VisualElement reachRow; Label reachText; Button reachGo;   // where one charger would open it, with a Go button
         int reachGoTile = -1;
+        Button reachWorkshop;
         Label ground, landingText, weatherHead, weatherNow, weatherForecast;
         // "Storage here" and "Measured here": their own headed sections, two lines and a "more" toggle (UI/UX pass 1)
         Label storageHead, storageText, measuredHead, measuredText;
@@ -96,7 +97,8 @@ namespace KardashevAscent.Presentation.UI
                 reachRow = new VisualElement(); reachRow.style.flexDirection = FlexDirection.Row; reachRow.style.alignItems = Align.Center; reachRow.style.display = DisplayStyle.None;
                 reachText = new Label(); reachText.AddToClassList("caption"); reachText.AddToClassList("wrap"); reachText.style.flexShrink = 1; reachText.style.flexGrow = 1;
                 reachGo = new Button(() => { if (reachGoTile >= 0 && picker != null) picker.Select(reachGoTile); }) { text = "Go" }; reachGo.AddToClassList("small-button");
-                reachRow.Add(reachText); reachRow.Add(reachGo);
+                reachWorkshop = new Button(ReachAdviceCache.OpenUpgrades) { text = "Upgrade a robot (G)" }; reachWorkshop.AddToClassList("small-button"); reachWorkshop.style.display = DisplayStyle.None;
+                reachRow.Add(reachText); reachRow.Add(reachGo); reachRow.Add(reachWorkshop);
                 foreach (VisualElement e in new VisualElement[] { measuredMore, measuredText, measuredHead, storageMore, storageText, storageHead, weatherForecast, weatherNow, weatherHead, reachRow, supplyText })
                     parent.Insert(at, e);
             }
@@ -537,7 +539,7 @@ namespace KardashevAscent.Presentation.UI
         }
 
         /// <summary>A full-width wrapped line under a ground button, with an optional Go button that selects <paramref name="go"/>.</summary>
-        void AddGroundNote(string text, Color color, bool warning, int go)
+        void AddGroundNote(string text, Color color, bool warning, int go, bool workshop = false)
         {
             var line = new VisualElement();
             line.style.flexDirection = FlexDirection.Row;
@@ -552,9 +554,15 @@ namespace KardashevAscent.Presentation.UI
             line.Add(label);
             if (go >= 0)
             {
-                var b = new Button(() => { if (picker != null) picker.Select(go); }) { text = "Go" };
+                var b = new Button(() => { if (picker != null) picker.Select(go); }) { text = $"Go to tile {go}" };
                 b.AddToClassList("small-button");
                 line.Add(b);
+            }
+            if (workshop)
+            {
+                var w = new Button(ReachAdviceCache.OpenUpgrades) { text = "Upgrade a robot (G)" };
+                w.AddToClassList("small-button");
+                line.Add(w);
             }
             groundActions.Add(line);
         }
@@ -563,14 +571,17 @@ namespace KardashevAscent.Presentation.UI
         void AddGroundWarning(IPlanetSimulation sim, string warning, int tile)
         {
             int go = -1;
+            bool upgrade = false;
             try
             {
-                var answer = ReachAdvice.For(sim, tile);
-                go = ReachAdvice.GoTile(answer);
-                warning += answer.Tile >= 0 ? $" A charger on tile {answer.Tile} would open it." : (string.IsNullOrEmpty(answer.Why) ? "" : " " + char.ToUpperInvariant(answer.Why[0]) + answer.Why.Substring(1) + ".");
+                var answer = ReachAdviceCache.For(sim, tile);
+                go = ReachAdviceCache.GoTile(answer);
+                upgrade = ReachAdviceCache.NeedsUpgrade(answer);
+                string line = ReachAdviceCache.Line(answer);
+                if (line != null) warning += " " + line;
             }
             catch (Exception e) { Debug.LogWarning("ReachOpener failed for tile " + tile + ": " + e.Message); }
-            AddGroundNote(warning, UiPalette.Warning, true, go);
+            AddGroundNote(warning, UiPalette.Warning, true, go, upgrade);
         }
 
         /// <summary>What this tile's own depot holds and the stock targets set for it (mission operations MO-02).</summary>
@@ -707,25 +718,29 @@ namespace KardashevAscent.Presentation.UI
             weatherForecast.style.display = show && weatherForecast.text.Length > 0 ? DisplayStyle.Flex : DisplayStyle.None;
         }
 
-        /// <summary>Under the supply warning: the tile where one charger would open this land (ReachAdvice keeps the answer for a game hour; never asked unless the warning shows).</summary>
+        /// <summary>Under the supply warning: the tile where one charger would open this land (ReachAdviceCache keeps the answer for a game hour; never asked unless the warning shows).</summary>
         void RefreshReach(IPlanetSimulation sim, int tile, bool stuck)
         {
             if (reachRow == null) return;
             string text = null;
             reachGoTile = -1;
+            bool upgrade = false;
             if (stuck)
             {
                 try
                 {
-                    var answer = ReachAdvice.For(sim, tile);
-                    reachGoTile = ReachAdvice.GoTile(answer);
-                    text = answer.Tile >= 0 ? $"Out of reach. A charger on tile {answer.Tile} would open it." : answer.Why;
+                    var answer = ReachAdviceCache.For(sim, tile);
+                    reachGoTile = ReachAdviceCache.GoTile(answer);
+                    upgrade = ReachAdviceCache.NeedsUpgrade(answer);
+                    text = answer.Kind == ReachKind.OneCharger ? "Out of reach. " + ReachAdviceCache.Line(answer) : ReachAdviceCache.Line(answer);
                 }
                 catch (Exception e) { Debug.LogWarning("ReachOpener failed for tile " + tile + ": " + e.Message); }
             }
             reachText.text = text ?? "";
             reachRow.style.display = string.IsNullOrEmpty(text) ? DisplayStyle.None : DisplayStyle.Flex;
+            reachGo.text = reachGoTile >= 0 ? $"Go to tile {reachGoTile}" : "Go";
             reachGo.style.display = reachGoTile >= 0 ? DisplayStyle.Flex : DisplayStyle.None;
+            if (reachWorkshop != null) reachWorkshop.style.display = upgrade && !string.IsNullOrEmpty(text) ? DisplayStyle.Flex : DisplayStyle.None;
         }
 
         void Refresh(IPlanetSimulation sim, int tile)
