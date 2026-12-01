@@ -155,6 +155,13 @@ namespace KardashevAscent.Presentation.UI
             root.Query<Label>().ForEach(l => { if (l.text == "GROUND") groundHead = l; });
             foreach (VisualElement e in new[] { statRow, groundHead, ground, groundActions })
                 if (e != null) overviewTab.Add(e);
+            // the supply warning and where a charger would open the land: in the Overview, under the numbers (they were left below both tabs)
+            if (statRow != null)
+            {
+                int under = overviewTab.IndexOf(statRow) + 1;
+                if (reachRow != null) overviewTab.Insert(under, reachRow);
+                if (supplyText != null) overviewTab.Insert(under, supplyText);
+            }
             groundChips = new VisualElement();
             groundChips.style.flexDirection = FlexDirection.Row;
             groundChips.style.flexWrap = Wrap.Wrap;
@@ -487,11 +494,16 @@ namespace KardashevAscent.Presentation.UI
                 var crush = sim.ComminutionEstimate(tile, m);
                 if (crush.Value > 0.0) gradeText += $" · crushing {crush.Value:0} kWh/t";
                 string haulWarn = sim.IsMiningOrdered(tile, m) ? null : sim.MiningWarning(tile, m);
-                if (haulWarn != null) gradeText += " · ⚠ " + haulWarn;
                 string leftText = left < 0.999 ? $" · {(rate.IsExact ? "" : "≈ ")}{left * 100.0:0} % left" : "";
-                string rateText = gradeText + leftText + (rate.IsExact ? $" · {Marks.Glyph(Mark.Measured)} {rate.Value:0.#} kg/h" : $" · {Marks.Glyph(Mark.Estimated)} about {rate.Value:0.#} kg/h ({rate.Low:0.#} to {rate.High:0.#})");
-                AddGroundButton(on ? $"Stop mining {Materials.Name(m).ToLowerInvariant()}" : $"Mine {Materials.Name(m).ToLowerInvariant()}{rateText}", on,
+                string shortRate = rate.IsExact ? $"{Marks.Glyph(Mark.Measured)} {rate.Value:0.#} kg/h" : $"{Marks.Glyph(Mark.Estimated)} about {rate.Value:0.#} kg/h";
+                string detail = (gradeText + leftText).TrimStart(' ', '·');
+                if (!rate.IsExact) detail += (detail.Length > 0 ? " · " : "") + $"range {rate.Low:0.#} to {rate.High:0.#} kg/h";
+                Button mineButton = AddGroundButton(on ? $"Stop mining {Materials.Name(m).ToLowerInvariant()}" : $"Mine {Materials.Name(m).ToLowerInvariant()} · {shortRate}", on,
                                 () => { if (sim.IsMiningOrdered(tile, material)) sim.CancelMining(tile, material); else sim.OrderMining(tile, material); groundShape = null; });
+                if (!on && detail.Length > 0) mineButton.tooltip = detail;
+                // the grade, crushing and what is left, and the haul warning, each on its own wrapped line under the button
+                if (!on && detail.Length > 0) AddGroundNote(detail, UiPalette.Warning, false, -1);
+                if (haulWarn != null) AddGroundWarning(sim, haulWarn, tile);
             }
             // A storage yard can be given a charging bay: robots recharge at the depot and hauls can be staged through it (L2, 2026-11-24).
             if (sim.ChargingBayBlocker(tile) == null)
@@ -515,12 +527,50 @@ namespace KardashevAscent.Presentation.UI
             }
         }
 
-        void AddGroundButton(string text, bool on, Action onClick)
+        Button AddGroundButton(string text, bool on, Action onClick)
         {
             var b = new Button(onClick) { text = text };
             b.AddToClassList("ground-button");
             b.EnableInClassList("on", on);
             groundActions.Add(b);
+            return b;
+        }
+
+        /// <summary>A full-width wrapped line under a ground button, with an optional Go button that selects <paramref name="go"/>.</summary>
+        void AddGroundNote(string text, Color color, bool warning, int go)
+        {
+            var line = new VisualElement();
+            line.style.flexDirection = FlexDirection.Row;
+            line.style.alignItems = Align.Center;
+            line.style.width = Length.Percent(100);
+            line.style.marginBottom = 4;
+            var label = new Label((warning ? "⚠ " : "") + text);
+            label.AddToClassList("caption"); label.AddToClassList("wrap");
+            label.style.whiteSpace = WhiteSpace.Normal;
+            label.style.flexShrink = 1; label.style.flexGrow = 1;
+            label.style.color = warning ? color : new Color(0.7f, 0.74f, 0.8f);
+            line.Add(label);
+            if (go >= 0)
+            {
+                var b = new Button(() => { if (picker != null) picker.Select(go); }) { text = "Go" };
+                b.AddToClassList("small-button");
+                line.Add(b);
+            }
+            groundActions.Add(line);
+        }
+
+        /// <summary>The haul warning of a mine order (ore can't get home), with where one charger would open the way when ReachOpener has an answer.</summary>
+        void AddGroundWarning(IPlanetSimulation sim, string warning, int tile)
+        {
+            int go = -1;
+            try
+            {
+                var answer = ReachAdvice.For(sim, tile);
+                go = ReachAdvice.GoTile(answer);
+                warning += answer.Tile >= 0 ? $" A charger on tile {answer.Tile} would open it." : (string.IsNullOrEmpty(answer.Why) ? "" : " " + char.ToUpperInvariant(answer.Why[0]) + answer.Why.Substring(1) + ".");
+            }
+            catch (Exception e) { Debug.LogWarning("ReachOpener failed for tile " + tile + ": " + e.Message); }
+            AddGroundNote(warning, UiPalette.Warning, true, go);
         }
 
         /// <summary>What this tile's own depot holds and the stock targets set for it (mission operations MO-02).</summary>
@@ -665,9 +715,13 @@ namespace KardashevAscent.Presentation.UI
             reachGoTile = -1;
             if (stuck)
             {
-                var answer = ReachAdvice.For(sim, tile);
-                reachGoTile = ReachAdvice.GoTile(answer);
-                text = answer.Tile >= 0 ? $"Out of reach. A charger on tile {answer.Tile} would open it." : answer.Why;
+                try
+                {
+                    var answer = ReachAdvice.For(sim, tile);
+                    reachGoTile = ReachAdvice.GoTile(answer);
+                    text = answer.Tile >= 0 ? $"Out of reach. A charger on tile {answer.Tile} would open it." : answer.Why;
+                }
+                catch (Exception e) { Debug.LogWarning("ReachOpener failed for tile " + tile + ": " + e.Message); }
             }
             reachText.text = text ?? "";
             reachRow.style.display = string.IsNullOrEmpty(text) ? DisplayStyle.None : DisplayStyle.Flex;
@@ -681,7 +735,7 @@ namespace KardashevAscent.Presentation.UI
             if (supplyText != null)
             {
                 // asked of the one selected tile; SupplyNote keeps the answer for a second (the call searches routes)
-                string unreachable = GameFlow.IsPlaying ? SupplyNote.For(sim, tile) : null;
+                string unreachable = SupplyNote.For(sim, tile);   // null before landing and without logistics
                 supplyText.text = unreachable != null ? "⚠ " + unreachable : "";
                 supplyText.style.display = unreachable != null ? DisplayStyle.Flex : DisplayStyle.None;
                 RefreshReach(sim, tile, unreachable != null && tile != sim.BaseTileId);
