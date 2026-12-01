@@ -24,10 +24,10 @@
 
 /* Fixed slots: the blocks never change width with their text, so the bar wraps the same way every frame at a given
    screen size (TIME and KARDASHEV never jump). Long text ends in an ellipsis; the full text is in the label's tooltip. */
-.time-block { width: 210px; }
+.time-block { width: 235px; }
 .power-block { width: 150px; }
 .meter-block { width: 250px; }
-.k-block { width: 360px; }
+.k-block { width: 440px; }   /* fits "Next: use … over a whole day (last day: … kW)"; the row still fits 1536 px */
 .build-block { width: 300px; }   /* the material chips wrap inside the slot */
 .block > .value, .block > .caption, .block > .heading {
     white-space: nowrap;
