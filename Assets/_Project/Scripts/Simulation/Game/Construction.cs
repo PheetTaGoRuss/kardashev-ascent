@@ -139,6 +139,21 @@ namespace KardashevAscent.Simulation.Game
             return true;
         }
 
+        /// <summary>
+        /// Start a part-paid site over with another bill (a stand-in dropped for its ore, decided 2026-12-02): everything paid is given back to <paramref name="stock"/> as a cancel would, the new bill
+        /// is owed in full (Share 0), the work done stays and the queue position is kept. Returns what was given back, or null if it is no site.
+        /// </summary>
+        public MaterialBill Restart(int tile, int slot, MaterialBill bill, MaterialStock stock)
+        {
+            int i = Find((tile, slot));
+            if (i < 0 || bill == null) return null;
+            MaterialBill refund = queue[i].Bill.Times(queue[i].Share);
+            queue[i].Bill = bill;
+            queue[i].Share = 0.0;
+            AddTo(stock, refund);
+            return refund;
+        }
+
         /// <summary>Remove a site and give back the materials already in it. Returns them (empty if it was no site).</summary>
         public MaterialBill Cancel(int tile, int slot, MaterialStock stock)
         {
