@@ -140,7 +140,9 @@ namespace KardashevAscent.Simulation.Game
                 {
                     Kind = j.Kind, RobotKind = j.RobotKind, SodiumBattery = j.SodiumBattery, AluminiumWiring = j.AluminiumWiring,
                     RobotId = j.RobotId, WreckId = j.WreckId, Module = j.Module, Output = j.Output, OutputKg = j.OutputKg, DoneHours = j.DoneHours,
+                    Component = j.Component, OrderId = j.OrderId, Held = new List<ComponentKind>(j.Held),
                 });
+            state.ComponentStock = new List<int>(componentStock);
             anglePresets.Capture(state.AnglePresets, out int nextPresetId);
             state.NextAnglePresetId = nextPresetId;
             foreach (IndustrialReport report in IndustrialReports)
@@ -384,6 +386,7 @@ namespace KardashevAscent.Simulation.Game
                     {
                         Kind = jr.Kind, RobotKind = jr.RobotKind, SodiumBattery = jr.SodiumBattery, AluminiumWiring = jr.AluminiumWiring,
                         RobotId = jr.RobotId, WreckId = jr.WreckId, Module = jr.Module, Output = jr.Output, OutputKg = jr.OutputKg, DoneHours = Math.Max(0.0, jr.DoneHours),
+                        Component = jr.Component, OrderId = jr.OrderId, Held = jr.Held != null ? new List<ComponentKind>(jr.Held) : new List<ComponentKind>(),
                     };
                     j.Recipe = RecipeOf(j);
                     if (j.Kind == JobKind.Refine)
@@ -394,6 +397,12 @@ namespace KardashevAscent.Simulation.Game
                     }
                     jobs.Add(j);
                 }
+            // Version 70: the parts in stock; an older save has none. Order numbers go on from the highest one saved.
+            componentStock = new int[Enum.GetValues(typeof(ComponentKind)).Length];
+            if (state.ComponentStock != null)
+                for (int c = 0; c < Math.Min(componentStock.Length, state.ComponentStock.Count); c++) componentStock[c] = Math.Max(0, state.ComponentStock[c]);
+            lastRobotOrderId = 0;
+            foreach (ManufacturingJob qj in jobs) lastRobotOrderId = Math.Max(lastRobotOrderId, qj.OrderId);
             industrialReports.Restore(state.IndustrialReports);
             anglePresets.Restore(state.AnglePresets, state.NextAnglePresetId);
             Workforce.GroupCapacity = Math.Max(Workforce.GroupCapacity, RobotTech.GroupCapacity(MilestonesReached));

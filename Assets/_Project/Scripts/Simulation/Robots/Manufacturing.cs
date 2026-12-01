@@ -28,7 +28,14 @@ namespace KardashevAscent.Simulation.Robots
         Boat = 64,
     }
 
-    public enum JobKind { Robot, Upgrade, Refine, Rebuild }
+    /// <summary>
+    /// A part a robot is assembled from (workforce v2 stage F, part 1). Saved as an int: add new kinds after the last, never before. Recipes are TBD placeholders that add up
+    /// exactly to the old whole-robot recipe (<see cref="RobotTech.Robot"/>), except the Mining kind's tool kit.
+    /// </summary>
+    public enum ComponentKind { Frame, Drive, PowerPackLi, PowerPackNa, ControlBoard, SensorHead, ToolKit }
+
+    /// <summary>Saved as an int: new kinds go after the last.</summary>
+    public enum JobKind { Robot, Upgrade, Refine, Rebuild, Component, Assemble }
 
     /// <summary>
     /// What a Workshop job takes: materials (kg), electricity (Wh, drawn from the grid while the job is worked) and
@@ -58,6 +65,12 @@ namespace KardashevAscent.Simulation.Robots
         /// <summary>For a rebuild: the recovered wreck the robot comes back from (A2).</summary>
         public int WreckId;
         public RobotModule Module;
+        /// <summary>For a Component job: the part made.</summary>
+        public ComponentKind Component;
+        /// <summary>The robot order a Component or Assemble job belongs to (0: a part made for stock).</summary>
+        public int OrderId;
+        /// <summary>For an Assemble job: the parts reserved for this robot so far.</summary>
+        public List<ComponentKind> Held = new List<ComponentKind>();
         public Material Output;
         public double OutputKg;
         public Recipe Recipe;
@@ -75,6 +88,11 @@ namespace KardashevAscent.Simulation.Robots
                     return $"{RobotTech.ModuleName(Module)} for R{RobotId}";
                 case JobKind.Rebuild:
                     return $"{RobotKind} robot rebuilt from the wreck of robot {RobotId}";
+                case JobKind.Component:
+                    return $"{RobotTech.ComponentName(Component)}" + (OrderId > 0 ? $" for robot order {OrderId}" : " for stock");
+                case JobKind.Assemble:
+                    return $"Assemble a {RobotKind} robot ({(SodiumBattery ? "Na-ion" : "Li-ion")} battery, {(AluminiumWiring ? "aluminium" : "copper")} wiring), order {OrderId}"
+                           + (RobotTech.HasAllParts(this) ? "" : " (waiting for parts)");
                 default:
                     return $"{OutputKg:0} kg {Materials.Name(Output).ToLowerInvariant()}";
             }
@@ -173,6 +191,50 @@ namespace KardashevAscent.Simulation.Robots
                 .Add(sodium ? Material.Sodium : Material.Lithium, sodium ? 6.0 : 2.0);
             if (kind == RobotKind.Mining) r.Add(Material.Iron, 100.0);   // heavier tools
             return r;
+        }
+
+        // ---- Components and assembly (workforce v2 stage F, part 1; placeholders, TBD) ----
+
+        public static string ComponentName(ComponentKind c) =>
+            c == ComponentKind.Frame ? "Frame" : c == ComponentKind.Drive ? "Drive" : c == ComponentKind.PowerPackLi ? "Li-ion power pack"
+            : c == ComponentKind.PowerPackNa ? "Na-ion power pack" : c == ComponentKind.ControlBoard ? "Control board"
+            : c == ComponentKind.SensorHead ? "Sensor head" : c == ComponentKind.ToolKit ? "Tool kit" : c.ToString();
+
+        /// <summary>One part. With <paramref name="aluminium"/> its wiring copper is aluminium. The parts and the assembly add up to <see cref="Robot"/> (kg, Wh and hours), except the tool kit [rule] TBD.</summary>
+        public static Recipe Component(ComponentKind c, bool aluminium)
+        {
+            Material cu = aluminium ? Material.Aluminium : Material.Copper;
+            switch (c)
+            {
+                case ComponentKind.Frame: return new Recipe { EnergyWh = 10_000.0, WorkHours = 4.0 }.Add(Material.Iron, 300.0).Add(Material.Rock, 150.0);
+                case ComponentKind.Drive: return new Recipe { EnergyWh = 6_000.0, WorkHours = 2.0 }.Add(Material.Iron, 50.0).Add(cu, 10.0);
+                case ComponentKind.PowerPackLi: return new Recipe { EnergyWh = 6_000.0, WorkHours = 2.0 }.Add(Material.Lithium, 2.0);
+                case ComponentKind.PowerPackNa: return new Recipe { EnergyWh = 6_000.0, WorkHours = 2.0 }.Add(Material.Sodium, 6.0);
+                case ComponentKind.ControlBoard:
+                case ComponentKind.SensorHead: return new Recipe { EnergyWh = 6_000.0, WorkHours = 3.0 }.Add(cu, 10.0).Add(Material.Rock, 25.0);
+                default: return new Recipe { EnergyWh = 2_000.0, WorkHours = 1.0 }.Add(Material.Iron, 100.0);   // ToolKit
+            }
+        }
+
+        /// <summary>Putting the parts together: no materials.</summary>
+        public static Recipe Assembly() => new Recipe { EnergyWh = 10_000.0, WorkHours = 8.0 };
+
+        /// <summary>The parts one robot is assembled from: a frame, two drives, a power pack, a control board, a sensor head (and a tool kit for the Mining kind).</summary>
+        public static List<ComponentKind> PartsOf(RobotKind kind, bool sodium)
+        {
+            var parts = new List<ComponentKind> { ComponentKind.Frame, ComponentKind.Drive, ComponentKind.Drive,
+                sodium ? ComponentKind.PowerPackNa : ComponentKind.PowerPackLi, ComponentKind.ControlBoard, ComponentKind.SensorHead };
+            if (kind == RobotKind.Mining) parts.Add(ComponentKind.ToolKit);
+            return parts;
+        }
+
+        /// <summary>True when an Assemble job holds every part its robot needs.</summary>
+        public static bool HasAllParts(ManufacturingJob job)
+        {
+            var held = new List<ComponentKind>(job.Held);
+            foreach (ComponentKind need in PartsOf(job.RobotKind, job.SodiumBattery))
+                if (!held.Remove(need)) return false;
+            return true;
         }
 
         public static Recipe Upgrade(RobotModule module, bool sodium, bool aluminium)

@@ -175,6 +175,8 @@ namespace KardashevAscent.Simulation.Tests.Robots
             Stock(sim, 1000.0);
             sim.OrderRobot(RobotKind.General);
             Assert.IsTrue(sim.CancelJob(0));
+            Assert.AreEqual(1000.0 - 400.0 + 300.0, sim.Materials[Material.Iron], 1e-9, "cancelling the frame gives its iron back");
+            while (sim.Jobs.Count > 0) Assert.IsTrue(sim.CancelJob(sim.Jobs.Count - 1));
             Assert.AreEqual(1000.0, sim.Materials[Material.Iron], 1e-9);
             Assert.IsFalse(sim.CancelJob(0));
         }
@@ -260,11 +262,122 @@ namespace KardashevAscent.Simulation.Tests.Robots
             var b = new PlanetSimulation(Sphere, Surface, Earthlike) { ConstructionTimeEnabled = false };
             Assert.IsTrue(b.RestoreState(state));
             Assert.AreEqual(1, b.WorkshopCount);
-            Assert.AreEqual(1, b.Jobs.Count);
+            Assert.AreEqual(a.Jobs.Count, b.Jobs.Count);
             Assert.AreEqual(a.Jobs[0].DoneHours, b.Jobs[0].DoneHours, 1e-9);
             Assert.IsTrue(b.Workforce.Robots[0].Has(RobotModule.Shielding));
             RunUntil(b, () => b.Workforce.Robots.Count == 2);
             Assert.AreEqual(RobotKind.Mining, b.Workforce.Robots[1].Kind);
+        }
+
+        // ---- components and assembly (workforce v2 stage F, part 1) ----
+
+        [Test]
+        public void ComponentsAndAssembly_AddUpToTheWholeRobotRecipe([Values(RobotKind.General, RobotKind.Mining)] RobotKind kind, [Values(false, true)] bool sodium, [Values(false, true)] bool aluminium)
+        {
+            Recipe whole = RobotTech.Robot(kind, sodium, aluminium);
+            var sum = RobotTech.Assembly();
+            var kg = new System.Collections.Generic.Dictionary<Material, double>();
+            double wh = sum.EnergyWh, hours = sum.WorkHours;
+            foreach (ComponentKind c in RobotTech.PartsOf(kind, sodium))
+            {
+                Recipe part = RobotTech.Component(c, aluminium);
+                wh += part.EnergyWh; hours += part.WorkHours;
+                foreach (var (m, k) in part.Inputs) kg[m] = (kg.TryGetValue(m, out double v) ? v : 0.0) + k;
+            }
+            var expected = new System.Collections.Generic.Dictionary<Material, double>();
+            foreach (var (m, k) in whole.Inputs) expected[m] = (expected.TryGetValue(m, out double v) ? v : 0.0) + k;
+            Assert.AreEqual(expected.Count, kg.Count);
+            foreach (var kv in expected) Assert.AreEqual(kv.Value, kg[kv.Key], 1e-9, kv.Key.ToString());
+            // the Mining kind tool kit is the one exception to the energy and hours (decided 2026-12-01, [rule] TBD)
+            double extraWh = kind == RobotKind.Mining ? 2_000.0 : 0.0, extraH = kind == RobotKind.Mining ? 1.0 : 0.0;
+            Assert.AreEqual(whole.EnergyWh + extraWh, wh, 1e-9);
+            Assert.AreEqual(whole.WorkHours + extraH, hours, 1e-9);
+        }
+
+        [Test]
+        public void OrderWithEmptyStock_QueuesTheParts_ThenOneAssembly()
+        {
+            var sim = WithWorkshop();
+            Stock(sim, 1000.0);
+            Assert.IsNull(sim.OrderRobot(RobotKind.General));
+            Assert.AreEqual(7, sim.Jobs.Count);
+            Assert.AreEqual(6, System.Linq.Enumerable.Count(sim.Jobs, j => j.Kind == JobKind.Component));
+            Assert.AreEqual(JobKind.Assemble, sim.Jobs[6].Kind);
+            Unlock(sim, 1);
+            Assert.IsNull(sim.OrderRobot(RobotKind.Mining));
+            Assert.AreEqual(7 + 8, sim.Jobs.Count, "seven parts with the tool kit, plus the assembly");
+        }
+
+        [Test]
+        public void OrderWithPartsInStock_QueuesOnlyTheAssembly_AndCancelGivesThePartsBack()
+        {
+            var sim = WithWorkshop();
+            Stock(sim, 1000.0);
+            Assert.IsNull(sim.OrderRobot(RobotKind.General));
+            // let the parts be made, then cancel the waiting assembly: its parts go back to stock
+            RunUntil(sim, () => sim.Jobs.Count == 1 && sim.Jobs[0].Kind == JobKind.Assemble, 200.0);
+            Assert.IsTrue(sim.CancelJob(0));
+            Assert.AreEqual(1, sim.ComponentCount(ComponentKind.Frame));
+            Assert.AreEqual(2, sim.ComponentCount(ComponentKind.Drive));
+            double iron = sim.Materials[Material.Iron];
+            Assert.IsNull(sim.OrderRobot(RobotKind.General));
+            Assert.AreEqual(1, sim.Jobs.Count, "the parts are reserved: only the assembly is queued");
+            Assert.AreEqual(JobKind.Assemble, sim.Jobs[0].Kind);
+            Assert.AreEqual(iron, sim.Materials[Material.Iron], 1e-9, "no materials taken");
+            Assert.AreEqual(0, sim.ComponentCount(ComponentKind.Frame));
+        }
+
+        [Test]
+        public void AssembledRobot_HasTheSameBatteryAndKindAsBefore()
+        {
+            var sim = WithWorkshop();
+            Unlock(sim, 1);
+            Stock(sim, 1000.0);
+            Assert.IsNull(sim.OrderRobot(RobotKind.Mining));
+            RunUntil(sim, () => sim.Workforce.Robots.Count == 2, 200.0);
+            Robot made = sim.Workforce.Robots[1];
+            Assert.AreEqual(RobotKind.Mining, made.Kind);
+            Assert.IsFalse(made.SodiumBattery);
+            Assert.AreEqual(RobotSpecs.BatteryCapacityWh, made.Battery.NominalWh, 1e-9);
+        }
+
+        [Test]
+        public void PartsAndAssemblyJobs_SurviveASaveAndLoad()
+        {
+            var a = WithWorkshop();
+            Stock(a, 1000.0);
+            Assert.IsNull(a.OrderRobot(RobotKind.General));
+            a.Tick(5.0);
+            SimulationState state = a.CaptureState();
+            Assert.AreEqual(70, state.Version);
+            var b = new PlanetSimulation(Sphere, Surface, Earthlike) { ConstructionTimeEnabled = false };
+            Assert.IsTrue(b.RestoreState(state));
+            Assert.AreEqual(a.Jobs.Count, b.Jobs.Count);
+            for (int i = 0; i < a.Jobs.Count; i++)
+            {
+                Assert.AreEqual(a.Jobs[i].Kind, b.Jobs[i].Kind);
+                Assert.AreEqual(a.Jobs[i].Component, b.Jobs[i].Component);
+                Assert.AreEqual(a.Jobs[i].OrderId, b.Jobs[i].OrderId);
+                Assert.AreEqual(a.Jobs[i].Held.Count, b.Jobs[i].Held.Count);
+            }
+            RunUntil(b, () => b.Workforce.Robots.Count == 2, 200.0);
+            // an older save has no stock record
+            state.ComponentStock = null;
+            Assert.IsTrue(b.RestoreState(state));
+            Assert.AreEqual(0, b.ComponentCount(ComponentKind.Frame));
+        }
+
+        [Test]
+        public void ALegacyRobotJob_StillFinishes()
+        {
+            var a = WithWorkshop();
+            Stock(a, 1000.0);
+            var state = a.CaptureState();
+            state.Jobs.Add(new JobRecord { Kind = JobKind.Robot, RobotKind = RobotKind.General });
+            var b = new PlanetSimulation(Sphere, Surface, Earthlike) { ConstructionTimeEnabled = false };
+            Assert.IsTrue(b.RestoreState(state));
+            Assert.AreEqual(1, b.Jobs.Count);
+            RunUntil(b, () => b.Workforce.Robots.Count == 2, 200.0);
         }
 
         [Test]
