@@ -168,11 +168,32 @@ namespace KardashevAscent.Simulation.Robots
         public static Capability? Find(RobotKind robot, TaskKind task, int milestones)
         {
             Capability? best = null;
-            foreach (Capability c in Capabilities)
-                if (c.Robot == robot && c.Task == task && milestones >= c.UnlockMilestone && (!best.HasValue || c.Factor > best.Value.Factor))
+            foreach (Capability c in CapabilitiesOf(robot, task))
+                if (milestones >= c.UnlockMilestone && (!best.HasValue || c.Factor > best.Value.Factor))
                     best = c;
             return best;
         }
+
+        /// <summary>The capabilities of one kind at one task, in catalog order (a lookup instead of a scan of the whole catalog: this is asked millions of times a game year).</summary>
+        static Capability[] CapabilitiesOf(RobotKind robot, TaskKind task)
+        {
+            if (capabilityIndex == null)
+            {
+                var index = new Dictionary<(RobotKind, TaskKind), List<Capability>>();
+                foreach (Capability c in Capabilities)
+                {
+                    if (!index.TryGetValue((c.Robot, c.Task), out List<Capability> list)) index[(c.Robot, c.Task)] = list = new List<Capability>();
+                    list.Add(c);
+                }
+                var built = new Dictionary<(RobotKind, TaskKind), Capability[]>();
+                foreach (var kv in index) built[kv.Key] = kv.Value.ToArray();
+                capabilityIndex = built;
+            }
+            return capabilityIndex.TryGetValue((robot, task), out Capability[] found) ? found : NoCapabilities;
+        }
+
+        static Dictionary<(RobotKind, TaskKind), Capability[]> capabilityIndex;
+        static readonly Capability[] NoCapabilities = new Capability[0];
 
         public static bool CanDo(RobotKind robot, TaskKind task, int milestones) => Find(robot, task, milestones).HasValue;
 
