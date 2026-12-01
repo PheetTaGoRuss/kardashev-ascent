@@ -75,10 +75,22 @@ namespace KardashevAscent.Presentation.UI
 
             if (missing != null && !missing.IsEmpty)
             {
-                Material first = missing.Items()[0].Material;
+                var items = missing.Items();
+                Material first = items[0].Material;
+                var parts = new System.Collections.Generic.List<string>();
+                foreach (var (mat, kg) in items)
+                    parts.Add($"{(kg >= 10.0 ? kg.ToString("#,0") : kg.ToString("0.#"))} kg more {Materials.Name(mat).ToLowerInvariant()}");
+                string text = $"Solar panels need {string.Join(", ", parts)}: mine or refine it first.";
+                if (map != null && home >= 0 && CanMineHere(sim, home, first))
+                    return new Advice
+                    {
+                        Text = text,
+                        ButtonLabel = $"Mine {Materials.Name(first).ToLowerInvariant()}",
+                        ButtonAction = () => { if (!sim.IsMiningOrdered(home, first)) sim.OrderMining(home, first); }
+                    };
                 return new Advice
                 {
-                    Text = $"Solar panels need {missing.Describe()}: mine or refine it first.",
+                    Text = text,
                     ButtonLabel = "Guide",
                     ButtonAction = () => GuideWindow.Open(Materials.Name(first))
                 };
@@ -134,6 +146,14 @@ namespace KardashevAscent.Presentation.UI
                 if (!any.HasValue) any = m;
             }
             return any ?? rock;
+        }
+
+        /// <summary>The tile panel would offer to mine this material here and it is not being mined already.</summary>
+        static bool CanMineHere(IPlanetSimulation sim, int tile, Material m)
+        {
+            DepositMap map = sim.Deposits;
+            return System.Array.IndexOf(Materials.Mined, m) >= 0 && map.IsKnown(tile, m) && map.GradeOf(tile, m) > 0.0
+                   && sim.IsOpenGround(tile) && !sim.IsMiningOrdered(tile, m) && sim.MiningBlocker(tile, m) == null;
         }
 
         static bool AnyPanel(IPlanetSimulation sim)
