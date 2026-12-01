@@ -11,7 +11,7 @@ namespace KardashevAscent.Presentation.UI
     /// that runs an action the game already has (the tile panel's Survey and Mine buttons, the Guide, selecting the base tile). It sends
     /// no new commands. Presentation only; it reads the public simulation API. The hint box asks it at most once per game hour or when
     /// the selection changes (see <see cref="HintsView"/>), never every frame.
-    /// Rules, in order: (a) robots idle and the home ground not surveyed, (b) robots idle and an ore there to mine, (c) a solar panel
+    /// Rules, in order: (S1) buildings not wired, (S2) orders that can't start, (S3) a building site no load can reach; then (a) robots idle and the home ground not surveyed, (b) robots idle and an ore there to mine, (c) a solar panel
     /// can't be afforded, (d) panels stand but the latitude is not measured, (e) build more panels toward the next milestone.
     /// </summary>
     public static class NextStepAdvisor
@@ -32,6 +32,9 @@ namespace KardashevAscent.Presentation.UI
                 return null;
             int home = sim.BaseTileId;
             DepositMap map = sim.Deposits;
+            Advice stall = StallAdvice(sim, select);
+            if (stall != null)
+                return stall;
             bool idle = RobotsIdle(sim);
 
             if (idle && map != null && home >= 0 && !map.IsSurveyed(home))
@@ -115,6 +118,82 @@ namespace KardashevAscent.Presentation.UI
             {
                 Text = $"Build more solar panels to reach the next milestone ({Format.Power(sim.DayAveragePowerW)} of {Format.Power(target)})."
             };
+        }
+
+        /// <summary>
+        /// The stall rules, before the idle-robot rules: (S1) buildings that are not wired and so do nothing, (S2) orders that cannot start,
+        /// (S3) a waiting building site no robot can supply. Null when none applies.
+        /// </summary>
+        static Advice StallAdvice(IPlanetSimulation sim, Action<int> select)
+        {
+            // S1
+            var unwired = new System.Collections.Generic.List<(int Tile, int Slot, BuildingType Type)>(sim.UnwiredBuildings());
+            if (unwired.Count > 0)
+            {
+                var first = unwired[0];
+                string eg = $"{BuildingCatalog.NameOf(first.Type).ToLowerInvariant()} on tile {first.Tile}";
+                return new Advice
+                {
+                    Text = unwired.Count == 1
+                        ? $"1 building isn't wired, so it makes or uses no power ({eg})."
+                        : $"{unwired.Count} buildings aren't wired, so they make or use no power (e.g. {eg}).",
+                    ButtonLabel = "Grid",
+                    ButtonAction = GridSchematicWindow.OpenUnwiredOnly
+                };
+            }
+
+            // S2: the same count as the Robots header
+            StallReport stall = StallReport.Of(sim);
+            if (stall.Count > 0)
+            {
+                string why = stall.TopReasonShort;
+                return new Advice
+                {
+                    Text = $"{stall.Count} order{(stall.Count == 1 ? "" : "s")} can't start: {why}{(why.EndsWith("…") ? "" : ".")}",
+                    ButtonLabel = "Show",
+                    ButtonAction = WorkforceView.ShowTasks
+                };
+            }
+
+            // S3
+            (int Tile, string Why)? site = UnsuppliableSite(sim);
+            if (site.HasValue)
+            {
+                int tile = site.Value.Tile;
+                return new Advice
+                {
+                    Text = $"Site on tile {tile} can't be supplied: {StallReport.Shorten(site.Value.Why, 100)}",
+                    ButtonLabel = select != null ? "Go" : null,
+                    ButtonAction = select != null ? (Action)(() => select(tile)) : null
+                };
+            }
+            return null;
+        }
+
+        const int MaxSitesChecked = 5;
+        static IPlanetSimulation siteCacheFor;
+        static double siteCacheHour = double.NegativeInfinity;
+        static (int Tile, string Why)? siteCache;
+
+        /// <summary>The first waiting building site (a few are checked) that SupplyProblem says no load can reach; the route search is run at most once per game hour.</summary>
+        static (int Tile, string Why)? UnsuppliableSite(IPlanetSimulation sim)
+        {
+            double hours = sim.TimeHours;
+            if (ReferenceEquals(sim, siteCacheFor) && hours >= siteCacheHour && hours - siteCacheHour < 1.0)
+                return siteCache;
+            siteCacheFor = sim;
+            siteCacheHour = hours;
+            siteCache = null;
+            var seen = new System.Collections.Generic.HashSet<int>();
+            foreach (BuildingRecord r in sim.CaptureState().Buildings)
+            {
+                if (!r.UnderConstruction || r.Tile == sim.BaseTileId || !seen.Add(r.Tile))
+                    continue;
+                string why = sim.SupplyProblem(r.Tile);
+                if (why != null) { siteCache = (r.Tile, why); break; }
+                if (seen.Count >= MaxSitesChecked) break;
+            }
+            return siteCache;
         }
 
         /// <summary>True when the colony has robots and none of them has work or is busy charging, repairing or shut down.</summary>

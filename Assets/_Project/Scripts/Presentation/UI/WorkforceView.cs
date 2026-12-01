@@ -70,6 +70,8 @@ namespace KardashevAscent.Presentation.UI
             chargerWait = root.Q<Label>("charger-wait");
             notes = root.Q<Label>("notes");
             if (summary != null)
+                summary.RegisterCallback<ClickEvent>(_ => ScrollToTasks());
+            if (summary != null)
                 summaryTip = InfoTip.After(summary, "");   // the full line behind "i" (director 2026-11-15)
             workshopMessage = root.Q<Label>("workshop-message");
             groupActions = root.Q("group-actions");
@@ -115,6 +117,23 @@ namespace KardashevAscent.Presentation.UI
                 ScreenInput.Unregister(document.rootVisualElement.panel);
         }
 
+        static bool pendingTaskFocus;
+
+        /// <summary>Open the Robots window scrolled to the task monitor (the NEXT STEP card's Show button).</summary>
+        public static void ShowTasks()
+        {
+            pendingTaskFocus = true;
+            SystemTabs.Open("robots");
+        }
+
+        void ScrollToTasks()
+        {
+            ScrollView sv = panelRoot?.Q<ScrollView>("scroll");
+            if (sv == null || tasksHolder == null) return;
+            if (inspectedRobotId >= 0) CloseInspect();
+            sv.schedule.Execute(() => sv.ScrollTo(tasksHolder)).ExecuteLater(50);   // after the layout of a window that has just opened
+        }
+
         public void SetVisible(bool visible)
         {
             Visible = visible;
@@ -133,6 +152,7 @@ namespace KardashevAscent.Presentation.UI
             IPlanetSimulation sim = runner != null ? runner.Simulation : null;
             if (sim != null)
                 Refresh(sim);
+            if (pendingTaskFocus) { pendingTaskFocus = false; ScrollToTasks(); }
         }
 
         void Refresh(IPlanetSimulation sim)
@@ -143,9 +163,11 @@ namespace KardashevAscent.Presentation.UI
                 if (r.State == RobotState.Working) working++;
             subtitle.text = $"{toggleKey}: close";
             int blocked = w.Tasks.Count(TaskState.Blocked), help = w.Tasks.Count(TaskState.AssistanceNeeded);
+            StallReport stall = StallReport.Of(sim);
             bool shortOf = !sim.ConstructionShortfall.IsEmpty;
             summary.text = $"{w.Robots.Count} robots · {working} working · {sim.ConstructionQueueCount} sites" +
-                           (shortOf ? " · short" : "") + (blocked + help > 0 ? $" · {blocked + help} stuck" : "");
+                           (shortOf ? " · short" : "") + (stall.Count > 0 ? $" · {stall.Count} order{(stall.Count == 1 ? "" : "s")} stuck" : "");
+            summary.tooltip = stall.Count > 0 ? stall.Describe() + "\nClick to jump to the task list." : "";
             if (chargerWait != null)
             {
                 // robots that need a charge (or are flat) but have no free charger: one header line instead of a line per robot
@@ -159,7 +181,7 @@ namespace KardashevAscent.Presentation.UI
                 chargerWait.style.color = UiPalette.Warning;
             }
             UpdateCounts(w);
-            summary.style.color = shortOf || blocked + help > 0 ? UiPalette.Warning : StyleKeyword.Null;
+            summary.style.color = shortOf || stall.Count > 0 ? UiPalette.Warning : StyleKeyword.Null;
             if (summaryTip != null) summaryTip.Text = $"{w.Robots.Count} robot{(w.Robots.Count == 1 ? "" : "s")} · {working} working · " +
                            $"{sim.ConstructionQueueCount} site{(sim.ConstructionQueueCount == 1 ? "" : "s")} waiting · " +
                            (sim.ConstructionShortfall.IsEmpty ? "materials in stock" : $"sites short of {sim.ConstructionShortfall.Describe()}") +

@@ -43,6 +43,15 @@ namespace KardashevAscent.Presentation.UI
             public bool IsLander;
         }
 
+        static bool pendingUnwiredOnly;
+
+        /// <summary>Open the Grid window with "Unwired only" switched on (the NEXT STEP card's Grid button).</summary>
+        public static void OpenUnwiredOnly()
+        {
+            pendingUnwiredOnly = true;
+            SystemTabs.Open("gridschematic");
+        }
+
         IPlanetSimulation sim;
         BoardElement board;
         Label hint, thinWarning;
@@ -94,6 +103,11 @@ namespace KardashevAscent.Presentation.UI
         protected override void RefreshBody(IPlanetSimulation s)
         {
             sim = s;
+            if (pendingUnwiredOnly)
+            {
+                pendingUnwiredOnly = false;
+                fUnwired.value = true;
+            }
             if (!s.WiredGrid)
             {
                 hint.text = "This colony does not use the wired grid, so there is nothing to wire.";
