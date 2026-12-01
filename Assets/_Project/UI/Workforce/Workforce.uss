@@ -94,3 +94,20 @@
 /* Long help text sits in a folded section so the window starts with what matters. */
 .how-it-works { margin-top: 10px; }
 .how-it-works .unity-foldout__text { font-size: 14px; color: var(--text-muted); }
+
+/* Stage G: overview counts, robot inspection, task monitor */
+.overview-row { margin-top: 4px; }
+.count-chip { margin-bottom: 2px; }
+.count-chip.selected { color: var(--accent); background-color: rgba(255, 199, 92, 0.16); border-color: var(--accent); -unity-font-style: bold; }
+.back-button { align-self: flex-start; margin: 2px 0 4px 0; }
+.robot-head { flex-direction: row; align-items: center; }
+.robot-head:hover { background-color: rgba(255, 255, 255, 0.05); }
+.open-hint { color: var(--text-muted); margin-left: 4px; }
+.inspect-title { -unity-font-style: bold; margin: 0 0 2px 0; padding: 0; }
+.inspect-row { flex-direction: row; margin-top: 2px; }
+.inspect-label { width: 150px; flex-shrink: 0; color: var(--text-muted); padding: 0; margin: 0; white-space: normal; }
+.inspect-value { flex-grow: 1; flex-shrink: 1; flex-basis: 0; min-width: 0; padding: 0; margin: 0; white-space: normal; }
+.task-reason { color: var(--warning); margin: 0 0 2px 10px; padding: 0; white-space: normal; max-width: 100%; }
+.task-group-head { color: var(--warning); margin-top: 6px; padding: 0; white-space: normal; -unity-font-style: bold; }
+.task-sub { margin-left: 10px; }
+.template-row { flex-direction: row; flex-wrap: wrap; align-items: center; margin-top: 4px; }
