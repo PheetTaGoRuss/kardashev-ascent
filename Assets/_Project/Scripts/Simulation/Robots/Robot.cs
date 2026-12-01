@@ -40,6 +40,18 @@ namespace KardashevAscent.Simulation.Robots
 
         public bool Has(RobotModule m) => (Modules & m) != 0;
 
+        /// <summary>The parts behind each fitted module (stage F), derived from <see cref="Modules"/>: a robot built or upgraded before stage F reports the same parts. Tier by <see cref="RobotTech.ComponentTier"/>.</summary>
+        public System.Collections.Generic.IReadOnlyList<ComponentKind> FittedParts
+        {
+            get
+            {
+                var parts = new System.Collections.Generic.List<ComponentKind>();
+                foreach (RobotModule m in (RobotModule[])System.Enum.GetValues(typeof(RobotModule)))
+                    if (m != RobotModule.None && Has(m) && RobotTech.ComponentFor(m).HasValue) parts.Add(RobotTech.ComponentFor(m).Value);
+                return parts;
+            }
+        }
+
         /// <summary>Onboard AI level from its processors: 1 basic, 2 with a processor, 3 with an advanced one (stage E).</summary>
         public int AILevel => 1 + (Has(RobotModule.Processor) ? 1 : 0) + (Has(RobotModule.AdvancedProcessor) ? 1 : 0);
 

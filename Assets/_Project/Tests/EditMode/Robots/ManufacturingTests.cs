@@ -414,6 +414,17 @@ namespace KardashevAscent.Simulation.Tests.Robots
         }
 
         [Test]
+        public void FittedParts_FollowTheModules_EvenForRobotsUpgradedBeforeStageF()
+        {
+            var sim = WithWorkshop();
+            Robot r = sim.Workforce.Robots[0];
+            Assert.AreEqual(0, r.FittedParts.Count);
+            r.Modules = RobotModule.Shielding | RobotModule.Processor;   // as a legacy save would leave it
+            CollectionAssert.AreEquivalent(new[] { ComponentKind.ShieldPlate, ComponentKind.ProcessorCore }, r.FittedParts);
+            Assert.AreEqual(3, RobotTech.ComponentTier(ComponentKind.ProcessorCore));
+        }
+
+        [Test]
         public void Tiers_AreThreeForMagnetsAndProcessors_AndTwoForTheRest()
         {
             Assert.AreEqual(3, RobotTech.ComponentTier(ComponentKind.MagnetDrive));
