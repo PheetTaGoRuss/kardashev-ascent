@@ -121,6 +121,25 @@ namespace KardashevAscent.Simulation.Tests.Game
         }
 
         [Test]
+        public void ReachAdvice_HasAKindTheUiCanActOn_AndOnBitterColdSaysWhatAnUpgradeGives()
+        {
+            var near = Colony();
+            Assert.AreEqual(ReachKind.InReach, near.ReachAdviceFor(near.Sphere.Neighbors[near.BaseTileId][0]).Kind);
+            // robots with a tiny battery: even the tile next to the charger is more than one charge away and back
+            var sim = Colony();
+            foreach (Robot r in sim.Workforce.Robots) r.Battery = new RobotBattery(300.0);
+            sim.Tick(1.5);
+            int target = Enumerable.Range(0, sim.TileCount).Where(t => t != sim.BaseTileId && !sim.GetTile(t).IsWater && sim.IsOpenGround(t) && sim.Routes != null
+                && !double.IsInfinity(sim.Routes.HoursBetween(sim.BaseTileId, t))).OrderByDescending(t => sim.Routes.HoursBetween(sim.BaseTileId, t)).First();
+            var found = sim.ReachAdviceFor(target);
+            TestContext.WriteLine($"{found.Kind}: {found.Text}");
+            Assert.AreEqual(ReachKind.NeedsUpgrade, found.Kind);
+            Assert.Greater(found.NeedWh, found.OneChargeWh);
+            StringAssert.Contains("Battery module and an Insulation wrap gives", found.Text);
+            Assert.Greater(found.UpgradedWh, found.OneChargeWh);
+        }
+
+        [Test]
         public void ReachOpener_SaysSoWhenTheTargetIsAlreadyInReach()
         {
             var sim = Colony();
