@@ -459,6 +459,26 @@ namespace KardashevAscent.EditorTools
                     sim?.ForceBrownoutForTests();
                     return true;
                 }
+                case "addrobots":
+                {
+                    // addrobots <n> [kind]: add n robots (default General) at the base tile, for load timing (Editor only; `robots` lists them).
+                    var sim = Runner()?.Simulation;
+                    if (sim == null) { Log("addrobots: no sim"); return true; }
+                    string[] w = argument.Split(' ');
+                    int n = w.Length > 0 && int.TryParse(w[0], out int parsed) ? parsed : 1;
+                    var kind = KardashevAscent.Simulation.Robots.RobotKind.General;
+                    if (w.Length > 1 && !Enum.TryParse(w[1], true, out kind)) { Log("addrobots: unknown kind " + w[1]); return true; }
+                    for (int i = 0; i < n; i++) sim.Workforce.AddRobot(kind, sim.BaseTileId);
+                    Log($"addrobots: added {n} {kind}, now {sim.Workforce.Robots.Count} robots");
+                    return true;
+                }
+                case "minerock":
+                {
+                    // minerock: order rock mining on the base tile (pairs with `survey`).
+                    var sim = Runner()?.Simulation;
+                    if (sim != null) Log($"minerock base tile {sim.BaseTileId}: ordered={sim.OrderMining(sim.BaseTileId, KardashevAscent.Simulation.Resources.Material.Rock)}");
+                    return true;
+                }
                 case "wireall":
                 {
                     // wireall: wire every building built so far (what Skip setup does), so DevDriver-built colonies make power; logs what is still unwired.
