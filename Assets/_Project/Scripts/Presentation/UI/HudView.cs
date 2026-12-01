@@ -349,12 +349,18 @@ namespace KardashevAscent.Presentation.UI
             kLabel.tooltip = $"K {sim.KardashevK:0.00} · planet K {sim.PlanetK:0.00} ({Format.Percent(Kardashev.PlanetCompletion(sim.KardashevPowerW, sim.TypeITargetW))})";
 
             // The grid updates its brownout state on the next tick; while paused, don't warn once panels cover demand.
-            bool brownoutNow = sim.IsBrownout && sim.GenerationW < sim.DemandW;
+            bool brownoutNow = NextStepAdvisor.BrownoutNow(sim) && sim.GenerationW < sim.DemandW;
             brownout.EnableInClassList("hidden", !brownoutNow);
+            // Moved into the toast stack, which sits under the system tab bar: in the flow it was at the tab bar's own line and the tab bar covered it.
+            if (toastStack != null && brownout.parent != toastStack)
+            {
+                brownout.style.position = Position.Relative;
+                toastStack.Insert(0, brownout);
+            }
             if (brownoutNow)
             {
                 double shortBy = Math.Max(0.0, sim.DemandW - sim.GenerationW);
-                brownout.text = $"Brownout: the base is {Format.Power(shortBy)} short and the battery is empty. Build more panels.";
+                brownout.text = $"{NextStepAdvisor.BrownoutText(sim, out _)} ({Format.Power(shortBy)} short)";
             }
         }
 

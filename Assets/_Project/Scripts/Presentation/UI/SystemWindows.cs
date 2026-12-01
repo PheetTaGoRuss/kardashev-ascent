@@ -195,9 +195,10 @@ namespace KardashevAscent.Presentation.UI
             // what the rows do not account for is shown, not hidden
             if (gap > 0.02 * System.Math.Max(1.0, madeTotal)) used.Add(new FlowBar.Segment("Not accounted", gap, FlowBar.UnaccountedColour));
             flowBar.Set(made, used);
-            bool wasteful = sim.GenerationW > 1.0 && sim.CurtailedW > NextStepAdvisor.WasteShare * sim.GenerationW;
+            // the last whole day, so it reads the same by night: made average minus used average (the milestone's measure)
+            bool wasteful = NextStepAdvisor.DayCurtailShare(sim) > NextStepAdvisor.WasteShare;
             curtailNote.style.display = wasteful ? DisplayStyle.Flex : DisplayStyle.None;
-            if (wasteful) curtailNote.text = $"{Format.Power(sim.CurtailedW)} wasted: {NextStepAdvisor.WasteAdvice}";
+            if (wasteful) curtailNote.text = $"Over the last day about {Format.Power(NextStepAdvisor.DayWastedW(sim))} was wasted: the batteries were full and nothing else used it. {NextStepAdvisor.WasteAdvice}";
             string shortBy = gap < -0.02 * System.Math.Max(1.0, usedTotal) ? $" · short by {Format.Power(-gap)}" + (sim.IsBrownout ? " (brownout)" : "") : "";
             var h = sim.History;
             string week = "";

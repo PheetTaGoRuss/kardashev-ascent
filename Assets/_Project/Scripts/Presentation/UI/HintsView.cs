@@ -133,7 +133,8 @@ namespace KardashevAscent.Presentation.UI
                 nextAdviceHours = hours;
                 adviceTile = selected;
                 advice = NextStepAdvisor.Evaluate(sim, selected, picker != null ? picker.Select : (System.Action<int>)null,
-                                                   placer != null ? () => placer.Mode = BuildMode.Battery : (System.Action)null);
+                                                   placer != null ? () => placer.Mode = BuildMode.Battery : (System.Action)null,
+                                                   placer != null ? () => placer.Mode = BuildMode.SolarPanel : (System.Action)null);
                 if (advice != null)
                 {
                     advisorText.text = advice.Text + (advisorNote != null ? "\n" + advisorNote : "");

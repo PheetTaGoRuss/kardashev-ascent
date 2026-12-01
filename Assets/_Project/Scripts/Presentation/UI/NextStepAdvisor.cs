@@ -11,7 +11,7 @@ namespace KardashevAscent.Presentation.UI
     /// that runs an action the game already has (the tile panel's Survey and Mine buttons, the Guide, selecting the base tile). It sends
     /// no new commands. Presentation only; it reads the public simulation API. The hint box asks it at most once per game hour or when
     /// the selection changes (see <see cref="HintsView"/>), never every frame.
-    /// Rules, in order: (S1) buildings not wired, (S2) orders that can't start, (S3) a building site no load can reach, (S4) a day of mostly wasted solar before the milestone is met; then (a) robots idle and the home ground not surveyed, (b) robots idle and an ore there to mine, (c) a solar panel
+    /// Rules, in order: (S0) a brownout now (storage or panels), (S1) buildings not wired, (S2) orders that can't start, (S3) a building site no load can reach, (S4) a day of mostly wasted solar before the milestone is met; then (a) robots idle and the home ground not surveyed, (b) robots idle and an ore there to mine, (c) a solar panel
     /// can't be afforded, (d) panels stand but the latitude is not measured, (e) build more panels toward the next milestone.
     /// </summary>
     public static class NextStepAdvisor
@@ -29,10 +29,14 @@ namespace KardashevAscent.Presentation.UI
         /// <summary>The advice for this colony, or null when there is nothing to say (all ten milestones reached, no simulation).</summary>
         /// <param name="select">Selects a tile in the world (null when there is no picker).</param>
         /// <param name="showStorage">Switches the build bar to the Storage category (null when there is no placer).</param>
-        public static Advice Evaluate(IPlanetSimulation sim, int selectedTile, Action<int> select, Action showStorage = null)
+        /// <param name="showSolar">Switches the build bar to the Solar category (null when there is no placer).</param>
+        public static Advice Evaluate(IPlanetSimulation sim, int selectedTile, Action<int> select, Action showStorage = null, Action showSolar = null)
         {
             if (sim == null)
                 return null;
+            Advice dark = BrownoutAdvice(sim, showStorage, showSolar);
+            if (dark != null)
+                return dark;
             int home = sim.BaseTileId;
             DepositMap map = sim.Deposits;
             Advice stall = StallAdvice(sim, select, showStorage);
@@ -180,7 +184,7 @@ namespace KardashevAscent.Presentation.UI
 
             // S4: most of what the panels make goes unused over a whole day, and the milestone is not met
             if (showStorage != null && sim.MilestonesReached >= 1 && sim.MilestonesReached < 10 && DayCurtailShare(sim) > WasteShare)
-                return new Advice { Text = $"Over a whole day much of your solar is wasted: {WasteAdvice}", ButtonLabel = "Storage", ButtonAction = showStorage };
+                return new Advice { Text = $"Over a whole day much of your solar is wasted: the batteries are full and nothing else uses it. {WasteAdvice}", ButtonLabel = "Storage", ButtonAction = showStorage };
             return null;
         }
 
@@ -188,25 +192,61 @@ namespace KardashevAscent.Presentation.UI
         const int OneClickWireMax = 3;
         /// <summary>Curtailed above this share of what is made counts as a lot (game rule).</summary>
         public const double WasteShare = 0.2;
-        public const string WasteAdvice = "the batteries are full and nothing else uses it. Build battery yards to carry it into the night, or industry that uses it.";
+        public const string WasteAdvice = "Build battery yards to carry it into the night, or industry that uses it.";
+
+        /// <summary>The colony is in a brownout, or the battery is empty and demand exceeds generation (S0; not gated by milestone).</summary>
+        public static bool BrownoutNow(IPlanetSimulation sim) =>
+            sim.IsBrownout || (sim.BatteryStoredWh <= 1.0 && sim.DemandW > sim.GenerationW);
 
         /// <summary>
-        /// The share of the last day's generation that was not used: (made - used) / made, with made the History average over one day and
-        /// used <see cref="IPlanetSimulation.DayAveragePowerW"/> (what the milestone counts). Over a whole day the battery nets out, so what
-        /// is left is curtailed power (and line loss). 0 before a full day has been recorded.
+        /// The brownout line in one wording for the hint card and the red banner: storage when the last day's average made is above the average needed
+        /// (the colony makes enough by day but can't store it), otherwise more panels.
         /// </summary>
-        static double DayCurtailShare(IPlanetSimulation sim)
+        public static string BrownoutText(IPlanetSimulation sim, out bool storage)
         {
+            DayFlow(sim, out double made, out double need);
+            storage = made > need && made > 0.0;
+            return storage
+                ? $"Brownout: the battery ran empty overnight. You make enough by day ({Format.Power(made)} avg) but can't store it. Build battery yards."
+                : "Brownout: the colony needs more power than it makes. Build solar panels.";
+        }
+
+        static Advice BrownoutAdvice(IPlanetSimulation sim, Action showStorage, Action showSolar)
+        {
+            if (!BrownoutNow(sim))
+                return null;
+            string text = BrownoutText(sim, out bool storage);
+            Action act = storage ? showStorage : showSolar;
+            return new Advice { Text = text, ButtonLabel = act != null ? (storage ? "Storage" : "Solar") : null, ButtonAction = act };
+        }
+
+        /// <summary>The History average of power made and needed over the last day, W (0 when nothing is recorded).</summary>
+        static void DayFlow(IPlanetSimulation sim, out double made, out double need)
+        {
+            made = need = 0.0;
             PowerHistory h = sim.History;
-            double used = sim.DayAveragePowerW, day = sim.DayLengthHours > 0.0 ? sim.DayLengthHours : 24.0;
-            if (h == null || h.Count == 0 || used <= 0.0)
-                return 0.0;
-            double sum = 0.0; int n = 0;
-            for (int i = h.Count - 1; i >= 0 && h[i].TimeHours > sim.TimeHours - day; i--) { sum += h[i].GenerationW; n++; }
-            if (n == 0 || sum <= 0.0)
-                return 0.0;
-            double made = sum / n;
-            return Math.Max(0.0, (made - used) / made);
+            if (h == null || h.Count == 0)
+                return;
+            double day = sim.DayLengthHours > 0.0 ? sim.DayLengthHours : 24.0;
+            double g = 0.0, d = 0.0; int n = 0;
+            for (int i = h.Count - 1; i >= 0 && h[i].TimeHours > sim.TimeHours - day; i--) { g += h[i].GenerationW; d += h[i].DemandW; n++; }
+            if (n == 0)
+                return;
+            made = g / n; need = d / n;
+        }
+
+        /// <summary>Power wasted over the last whole day, W: the day's average made minus the average used (what the milestone counts). 0 before a day is over.</summary>
+        public static double DayWastedW(IPlanetSimulation sim)
+        {
+            DayFlow(sim, out double made, out _);
+            return sim.DayAveragePowerW > 0.0 && made > 0.0 ? Math.Max(0.0, made - sim.DayAveragePowerW) : 0.0;
+        }
+
+        /// <summary>The share of the last day's generation that was wasted, 0 to 1.</summary>
+        public static double DayCurtailShare(IPlanetSimulation sim)
+        {
+            DayFlow(sim, out double made, out _);
+            return made > 0.0 ? DayWastedW(sim) / made : 0.0;
         }
 
         const int MaxSitesChecked = 5;
