@@ -161,24 +161,38 @@ namespace KardashevAscent.Presentation.UI
             if (stall.Count > 0)
             {
                 string why = stall.TopReasonShort;
-                return new Advice
+                string text = $"{stall.Count} order{(stall.Count == 1 ? "" : "s")} can't start: {why}{(why.EndsWith("…") ? "" : ".")}";
+                // a haul refused for "no chain of legs": say where one charger would open the land (asked once per game hour, see ReachAdvice)
+                int dest = StuckHaulDestination(sim, stall);
+                if (dest >= 0)
                 {
-                    Text = $"{stall.Count} order{(stall.Count == 1 ? "" : "s")} can't start: {why}{(why.EndsWith("…") ? "" : ".")}",
-                    ButtonLabel = "Show",
-                    ButtonAction = WorkforceView.ShowTasks
-                };
+                    var reach = ReachAdvice.For(sim, dest);
+                    int go = ReachAdvice.GoTile(reach);
+                    if (reach.Tile >= 0) text += $" A charger on tile {reach.Tile} would open it.";
+                    else if (go >= 0) text += $" To reach tile {dest}: {reach.Why}.";
+                    if (go >= 0 && select != null)
+                        return new Advice { Text = text, ButtonLabel = "Go", ButtonAction = () => select(go) };
+                }
+                return new Advice { Text = text, ButtonLabel = "Show", ButtonAction = WorkforceView.ShowTasks };
             }
 
-            // S3
+            // S3: every waiting site no load can reach (no cap), cached per game hour by the simulation
             (int Tile, string Why)? site = UnsuppliableSite(sim);
             if (site.HasValue)
             {
                 int tile = site.Value.Tile;
+                var reach = ReachAdvice.For(sim, tile);
+                int go = ReachAdvice.GoTile(reach);
+                string text = reach.Tile >= 0
+                    ? $"Site on tile {tile} can't be supplied. Build a charger on tile {reach.Tile} to reach it."
+                    : $"Site on tile {tile} can't be supplied: {StallReport.Shorten(site.Value.Why, 100)}";
+                if (reach.Tile < 0 && go >= 0) text += $" ({reach.Why})";
+                int target = go >= 0 ? go : tile;
                 return new Advice
                 {
-                    Text = $"Site on tile {tile} can't be supplied: {StallReport.Shorten(site.Value.Why, 100)}",
+                    Text = text,
                     ButtonLabel = select != null ? "Go" : null,
-                    ButtonAction = select != null ? (Action)(() => select(tile)) : null
+                    ButtonAction = select != null ? (Action)(() => select(target)) : null
                 };
             }
 
@@ -249,30 +263,30 @@ namespace KardashevAscent.Presentation.UI
             return made > 0.0 ? DayWastedW(sim) / made : 0.0;
         }
 
-        const int MaxSitesChecked = 5;
-        static IPlanetSimulation siteCacheFor;
-        static double siteCacheHour = double.NegativeInfinity;
-        static (int Tile, string Why)? siteCache;
+        /// <summary>The destination (To tile) of the first haul refused with "no chain of legs" when that is the top stuck reason, else -1.</summary>
+        static int StuckHaulDestination(IPlanetSimulation sim, StallReport stall)
+        {
+            const string NoChain = "no chain of legs";
+            if (stall.Reasons.Count == 0 || stall.Reasons[0].Reason == null || !stall.Reasons[0].Reason.Contains(NoChain))
+                return -1;
+            foreach (var h in sim.HaulOrders())
+            {
+                string refused = sim.HaulBlockedReason(h.Id);
+                if (refused != null && refused.Contains(NoChain))
+                    return h.To;
+            }
+            return -1;
+        }
 
-        /// <summary>The first waiting building site (a few are checked) that SupplyProblem says no load can reach; the route search is run at most once per game hour.</summary>
+        /// <summary>The first waiting building site SupplyProblems lists (the simulation works the list out at most once a game hour), or null.</summary>
         static (int Tile, string Why)? UnsuppliableSite(IPlanetSimulation sim)
         {
-            double hours = sim.TimeHours;
-            if (ReferenceEquals(sim, siteCacheFor) && hours >= siteCacheHour && hours - siteCacheHour < 1.0)
-                return siteCache;
-            siteCacheFor = sim;
-            siteCacheHour = hours;
-            siteCache = null;
-            var seen = new System.Collections.Generic.HashSet<int>();
-            foreach (BuildingRecord r in sim.CaptureState().Buildings)
-            {
-                if (!r.UnderConstruction || r.Tile == sim.BaseTileId || !seen.Add(r.Tile))
-                    continue;
-                string why = sim.SupplyProblem(r.Tile);
-                if (why != null) { siteCache = (r.Tile, why); break; }
-                if (seen.Count >= MaxSitesChecked) break;
-            }
-            return siteCache;
+            var problems = sim.SupplyProblems();
+            if (problems == null) return null;
+            foreach (var p in problems)
+                if (p.Site != sim.BaseTileId)
+                    return (p.Site, p.Problem);
+            return null;
         }
 
         /// <summary>True when the colony has robots and none of them has work or is busy charging, repairing or shut down.</summary>

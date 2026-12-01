@@ -31,6 +31,8 @@ namespace KardashevAscent.Presentation.UI
 
         VisualElement panelRoot, monthly, monthLabels, groundActions;
         Label supplyText;   // "no load can reach this tile", only when true
+        VisualElement reachRow; Label reachText; Button reachGo;   // where one charger would open it, with a Go button
+        int reachGoTile = -1;
         Label ground, landingText, weatherHead, weatherNow, weatherForecast;
         // "Storage here" and "Measured here": their own headed sections, two lines and a "more" toggle (UI/UX pass 1)
         Label storageHead, storageText, measuredHead, measuredText;
@@ -91,7 +93,11 @@ namespace KardashevAscent.Presentation.UI
                 measuredMore = new Button(() => { measuredOpen = !measuredOpen; shownTile = -1; }) { text = "more" }; measuredMore.AddToClassList("small-button");
                 supplyText = new Label(); supplyText.AddToClassList("caption"); supplyText.AddToClassList("wrap");
                 supplyText.style.color = UiPalette.Warning; supplyText.style.display = DisplayStyle.None;
-                foreach (VisualElement e in new VisualElement[] { measuredMore, measuredText, measuredHead, storageMore, storageText, storageHead, weatherForecast, weatherNow, weatherHead, supplyText })
+                reachRow = new VisualElement(); reachRow.style.flexDirection = FlexDirection.Row; reachRow.style.alignItems = Align.Center; reachRow.style.display = DisplayStyle.None;
+                reachText = new Label(); reachText.AddToClassList("caption"); reachText.AddToClassList("wrap"); reachText.style.flexShrink = 1; reachText.style.flexGrow = 1;
+                reachGo = new Button(() => { if (reachGoTile >= 0 && picker != null) picker.Select(reachGoTile); }) { text = "Go" }; reachGo.AddToClassList("small-button");
+                reachRow.Add(reachText); reachRow.Add(reachGo);
+                foreach (VisualElement e in new VisualElement[] { measuredMore, measuredText, measuredHead, storageMore, storageText, storageHead, weatherForecast, weatherNow, weatherHead, reachRow, supplyText })
                     parent.Insert(at, e);
             }
             landingText = root.Q<Label>("landing-text");
@@ -651,6 +657,23 @@ namespace KardashevAscent.Presentation.UI
             weatherForecast.style.display = show && weatherForecast.text.Length > 0 ? DisplayStyle.Flex : DisplayStyle.None;
         }
 
+        /// <summary>Under the supply warning: the tile where one charger would open this land (ReachAdvice keeps the answer for a game hour; never asked unless the warning shows).</summary>
+        void RefreshReach(IPlanetSimulation sim, int tile, bool stuck)
+        {
+            if (reachRow == null) return;
+            string text = null;
+            reachGoTile = -1;
+            if (stuck)
+            {
+                var answer = ReachAdvice.For(sim, tile);
+                reachGoTile = ReachAdvice.GoTile(answer);
+                text = answer.Tile >= 0 ? $"Out of reach. A charger on tile {answer.Tile} would open it." : answer.Why;
+            }
+            reachText.text = text ?? "";
+            reachRow.style.display = string.IsNullOrEmpty(text) ? DisplayStyle.None : DisplayStyle.Flex;
+            reachGo.style.display = reachGoTile >= 0 ? DisplayStyle.Flex : DisplayStyle.None;
+        }
+
         void Refresh(IPlanetSimulation sim, int tile)
         {
             TileInfo info = sim.GetTile(tile);
@@ -661,6 +684,7 @@ namespace KardashevAscent.Presentation.UI
                 string unreachable = GameFlow.IsPlaying ? SupplyNote.For(sim, tile) : null;
                 supplyText.text = unreachable != null ? "⚠ " + unreachable : "";
                 supplyText.style.display = unreachable != null ? DisplayStyle.Flex : DisplayStyle.None;
+                RefreshReach(sim, tile, unreachable != null && tile != sim.BaseTileId);
             }
 
             double kwh = lightMap != null ? lightMap.ValueAt(tile) : double.NaN;
