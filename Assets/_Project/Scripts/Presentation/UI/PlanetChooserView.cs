@@ -520,6 +520,16 @@ namespace KardashevAscent.Presentation.UI
             var listScroll = new ScrollView(ScrollViewMode.Vertical) { horizontalScrollerVisibility = ScrollerVisibility.Hidden };
             listScroll.AddToClassList("sys-list");
             systemList = listScroll.contentContainer;
+            // no scroll bar while the whole list fits (it is still wheel-scrollable when it does not)
+            void FitScroller()
+            {
+                float viewport = listScroll.contentViewport.layout.height, content = systemList.layout.height;
+                if (float.IsNaN(viewport) || float.IsNaN(content) || viewport <= 0f) return;
+                ScrollerVisibility want = content <= viewport + 1f ? ScrollerVisibility.Hidden : ScrollerVisibility.Auto;
+                if (listScroll.verticalScrollerVisibility != want) listScroll.verticalScrollerVisibility = want;
+            }
+            listScroll.contentViewport.RegisterCallback<GeometryChangedEvent>(_ => FitScroller());
+            systemList.RegisterCallback<GeometryChangedEvent>(_ => FitScroller());
             root.Add(listScroll);
 
             var footnote = new Label("Up is towards the centre of the Milky Way. Each star's direction comes from its sky position; its distance from the Sun is on a log scale.");

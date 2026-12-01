@@ -1,10 +1,9 @@
 .hints {
     position: absolute;
-    bottom: 96px;   /* above the build bar */
-    left: 50%;
-    translate: -50% 0;
-    width: 440px;
-    max-width: 60%;
+    bottom: 96px;   /* bottom-left, above the "M: light-potential map" / "H: all controls" labels; never over the centre windows */
+    left: 12px;
+    width: 380px;
+    max-width: 380px;
     padding: 8px 12px;
     border-color: var(--accent);
 }

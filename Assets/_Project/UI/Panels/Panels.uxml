@@ -13,6 +13,7 @@
             <ui:VisualElement name="site-box" class="panel box hidden">
                 <ui:Label name="site-title" class="value" text="Building site" />
                 <ui:Label name="site-text" class="body" text="" />
+                <ui:Label name="totals" class="body hidden" text="" />
                 <ui:Label class="caption" text="Drag from the bar below · click a slot · box: many · Ctrl+A: all" />
             </ui:VisualElement>
 
@@ -61,7 +62,6 @@
                 </ui:VisualElement>
             </ui:VisualElement>
 
-            <ui:Label name="totals" class="caption totals hidden" text="" />
         </ui:VisualElement>
 
         <ui:VisualElement name="bottom-left" class="bottom-left" picking-mode="Ignore">

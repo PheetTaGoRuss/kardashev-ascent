@@ -46,6 +46,7 @@ namespace KardashevAscent.Presentation.UI
         float selectedAt;
         Vector2 insetCentre;
         float insetRadius;
+        Rect keplerBox;
 
         public event Action<StarSystem> Picked;
         public StarSystem Selected => selected;
@@ -161,6 +162,35 @@ namespace KardashevAscent.Presentation.UI
                 float rr = RadiusOf(pc);
                 placed.Add(new Rect(centre.x + rr * 0.71f + 2f, centre.y - rr * 0.71f - 16f, 118f, 20f));
             }
+            // "KEPLER TELESCOPE'S FIELD" is an obstacle too: put it first where it hits no star marker or ring label,
+            // then every star name keeps clear of it.
+            GalacticCoordinates.FromEquatorial(KeplerRaDeg, KeplerDecDeg, out double keplerL, out _);
+            Vector2 kp = centre + Direction(keplerL) * (radius * 1.02f);
+            const float kw = 220f, kh = 20f;
+            var kCandidates = new List<Rect>();
+            foreach (float gap in new[] { 0f, 24f, 48f })
+            {
+                kCandidates.Add(new Rect(kp.x - 170f, kp.y - 18f - gap, kw, kh));
+                kCandidates.Add(new Rect(kp.x - kw - 12f, kp.y - kh * 0.5f - gap, kw, kh));
+                kCandidates.Add(new Rect(kp.x - kw * 0.5f, kp.y - 18f - kh - gap, kw, kh));
+                kCandidates.Add(new Rect(kp.x + 12f, kp.y - kh * 0.5f - gap, kw, kh));
+                kCandidates.Add(new Rect(kp.x - kw * 0.5f, kp.y + 12f + gap, kw, kh));
+            }
+            keplerBox = kCandidates[0];
+            float kBest = float.MaxValue;
+            foreach (Rect c0 in kCandidates)
+            {
+                Rect c = c0;
+                c.x = Mathf.Max(c.x, LeftInset + 8f);   // never under the system list on the left
+                float overlap = 0f;
+                foreach (Rect o in placed)
+                    if (o.Overlaps(c))
+                        overlap += (Mathf.Min(o.xMax, c.xMax) - Mathf.Max(o.x, c.x)) * (Mathf.Min(o.yMax, c.yMax) - Mathf.Max(o.y, c.y));
+                if (overlap < kBest) { kBest = overlap; keplerBox = c; }
+                if (overlap <= 0f) break;
+            }
+            placed.Add(keplerBox);
+
             var order = new List<StarSystem>(systems);
             order.Sort((a, b) => (a.At - centre).sqrMagnitude.CompareTo((b.At - centre).sqrMagnitude));
             foreach (StarSystem s in order)
@@ -171,32 +201,35 @@ namespace KardashevAscent.Presentation.UI
                 string worlds = s.Planets.Count > 1 ? $" · {s.Planets.Count} worlds" : "";
                 s.Tag.text = $"{s.Name.ToUpperInvariant()}\n<size=10>{detail}{worlds}</size>";
                 float w = Mathf.Max(s.Name.Length * 8.5f, (detail.Length + worlds.Length) * 5.6f) + 4f, h = 30f;
-                var candidates = new[]
+                // Candidate boxes around the star: right, left, below, above, then the four corners, then the same ring
+                // again farther out. The first that touches nothing wins; if none is clear, the least-overlapping one.
+                var candidates = new List<Rect>();
+                foreach (float gap in new[] { 0f, 16f, 34f })
                 {
-                    new Rect(s.At.x + 13f, s.At.y - h * 0.5f, w, h),
-                    new Rect(s.At.x - 13f - w, s.At.y - h * 0.5f, w, h),
-                    new Rect(s.At.x - w * 0.5f, s.At.y + 11f, w, h),
-                    new Rect(s.At.x - w * 0.5f, s.At.y - 11f - h, w, h),
-                    new Rect(s.At.x + 13f, s.At.y + 4f, w, h),
-                    new Rect(s.At.x - 13f - w, s.At.y - h - 4f, w, h),
-                };
+                    candidates.Add(new Rect(s.At.x + 13f + gap, s.At.y - h * 0.5f, w, h));
+                    candidates.Add(new Rect(s.At.x - 13f - gap - w, s.At.y - h * 0.5f, w, h));
+                    candidates.Add(new Rect(s.At.x - w * 0.5f, s.At.y + 11f + gap, w, h));
+                    candidates.Add(new Rect(s.At.x - w * 0.5f, s.At.y - 11f - gap - h, w, h));
+                    candidates.Add(new Rect(s.At.x + 11f + gap, s.At.y + 4f + gap, w, h));
+                    candidates.Add(new Rect(s.At.x - 11f - gap - w, s.At.y - h - 4f - gap, w, h));
+                    candidates.Add(new Rect(s.At.x + 11f + gap, s.At.y - h - 4f - gap, w, h));
+                    candidates.Add(new Rect(s.At.x - 11f - gap - w, s.At.y + 4f + gap, w, h));
+                }
                 Rect box = candidates[0];
-                bool found = false;
+                float bestOverlap = float.MaxValue;
                 foreach (Rect c in candidates)
                 {
-                    bool clear = true;
+                    float overlap = 0f;
                     foreach (Rect o in placed)
-                        if (o.Overlaps(c) && !(o.width < 15f && o.Contains(s.At))) { clear = false; break; }
-                    if (clear) { box = c; found = true; break; }
-                }
-                if (!found)
-                    for (int guard = 0; guard < 12; guard++)
                     {
-                        bool moved = false;
-                        foreach (Rect o in placed)
-                            if (o.width > 15f && o.Overlaps(box)) { box.y = o.yMax + 1f; moved = true; }
-                        if (!moved) break;
+                        if (o.width < 15f && o.Contains(s.At)) continue;   // the star's own marker
+                        if (!o.Overlaps(c)) continue;
+                        overlap += (Mathf.Min(o.xMax, c.xMax) - Mathf.Max(o.x, c.x)) * (Mathf.Min(o.yMax, c.yMax) - Mathf.Max(o.y, c.y));
                     }
+                    if (c.x < LeftInset - 40f) overlap += 1000f;   // keep clear of the system list strip
+                    if (overlap < bestOverlap) { bestOverlap = overlap; box = c; }
+                    if (overlap <= 0f) break;
+                }
                 placed.Add(box);
                 s.Tag.style.left = box.x;
                 s.Tag.style.top = box.y;
@@ -220,11 +253,7 @@ namespace KardashevAscent.Presentation.UI
             Tag(staticTags, "90°", centre + new Vector2(-radius - 34f, -8f), "map-axis-tag");
             Tag(staticTags, "180°", centre + new Vector2(-14f, radius + 10f), "map-axis-tag");
             Tag(staticTags, "270°", centre + new Vector2(radius + 10f, -8f), "map-axis-tag");
-            GalacticCoordinates.FromEquatorial(KeplerRaDeg, KeplerDecDeg, out double kl, out _);
-            Vector2 k = centre + Direction(kl) * (radius * 1.02f);
-            Vector2 kt = k + new Vector2(-170f, -18f);
-            kt.x = Mathf.Max(kt.x, LeftInset + 8f);   // never under the system list on the left
-            Tag(staticTags, "KEPLER TELESCOPE'S FIELD", kt, "map-axis-tag");
+            Tag(staticTags, "KEPLER TELESCOPE'S FIELD", keplerBox.position, "map-axis-tag");   // placed in Layout, clear of the star names
             Tag(staticTags, "MILKY WAY (SCHEMATIC)\n<size=9>the Sun 8.2 kpc from the centre</size>",
                 insetCentre + new Vector2(-insetRadius, insetRadius + 6f), "map-axis-tag");
         }

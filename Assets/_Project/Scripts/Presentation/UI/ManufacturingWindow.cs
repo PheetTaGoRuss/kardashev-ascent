@@ -31,7 +31,7 @@ namespace KardashevAscent.Presentation.UI
         /// <summary>Auto refining keeps this many batches' worth in stock, cycling with each press (0 = off).</summary>
         static readonly int[] AutoSteps = { 0, 1, 3, 10 };
 
-        Tab tab = Tab.Refining;
+        Tab tab = Tab.Robots;
         Label status, message;
         VisualElement stock, content;
         readonly Dictionary<Tab, Button> tabButtons = new Dictionary<Tab, Button>();

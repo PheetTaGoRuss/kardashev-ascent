@@ -331,7 +331,6 @@ namespace KardashevAscent.Presentation.UI
                 dragRect.style.width = max.x - min.x;
                 dragRect.style.height = max.y - min.y;
             }
-            Show(totals, siteOpen);
             Show(help, orbitCamera != null);
             bool mapOn = lightMap != null && lightMap.Visible;
             Show(legend, mapOn);
