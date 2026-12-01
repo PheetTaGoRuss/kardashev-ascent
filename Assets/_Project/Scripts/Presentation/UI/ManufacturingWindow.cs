@@ -93,10 +93,7 @@ namespace KardashevAscent.Presentation.UI
                 return;
             shownShape = shape;
             nextRebuild = Time.unscaledTime + 0.4f;
-            var held = new List<Material>();
-            foreach (Material m in Materials.All)
-                if (sim.Materials[m] > 0.0) held.Add(m);
-            MaterialChips.FillStock(stock, sim.Materials, held.ToArray(), 18f);
+            FillStockRow(sim);
             content.Clear();
             switch (tab)
             {
@@ -105,6 +102,63 @@ namespace KardashevAscent.Presentation.UI
                 case Tab.Queue: BuildQueue(sim); break;
                 default: BuildReports(sim); break;
             }
+        }
+
+        /// <summary>Most chips the header row shows before folding the rest into "+N".</summary>
+        const int MaxStockChips = 8;
+
+        /// <summary>The materials this tab works with: robot inputs, refinery inputs and outputs, or the queued jobs' inputs and outputs.</summary>
+        List<Material> TabMaterials(IPlanetSimulation sim)
+        {
+            var list = new List<Material>();
+            void Add(Material m) { if (!list.Contains(m)) list.Add(m); }
+            switch (tab)
+            {
+                case Tab.Robots:
+                    foreach (RobotKind kind in Buildable)
+                        foreach (var (m, _) in RobotTech.Robot(kind, false, false).Inputs) Add(m);
+                    break;
+                case Tab.Refining:
+                    foreach (RefineRecipe r in Refining.All) { Add(r.Input); Add(r.Output); }
+                    break;
+                case Tab.Queue:
+                    foreach (ManufacturingJob j in sim.Jobs)
+                    {
+                        if (j.Recipe != null) foreach (var (m, _) in j.Recipe.Inputs) Add(m);
+                        if (j.OutputKg > 0.0) Add(j.Output);
+                    }
+                    foreach (RefineProcess p in sim.RefineQueue) { Add(Refining.Of(p).Input); Add(Refining.Of(p).Output); }
+                    break;
+            }
+            return list;
+        }
+
+        /// <summary>One row of stock chips: the tab's materials first, then "+N" with a tooltip listing the rest (held ones only).</summary>
+        void FillStockRow(IPlanetSimulation sim)
+        {
+            var held = new List<Material>();
+            foreach (Material m in Materials.All)
+                if (sim.Materials[m] > 0.0) held.Add(m);
+            var shown = new List<Material>();
+            foreach (Material m in TabMaterials(sim))
+                if (shown.Count < MaxStockChips && (sim.Materials[m] > 0.0 || tab != Tab.Reports)) shown.Add(m);
+            // fill the row with the biggest stocks when the tab names fewer than fit
+            var byAmount = new List<Material>(held);
+            byAmount.Sort((a, b) => sim.Materials[b].CompareTo(sim.Materials[a]));
+            foreach (Material m in byAmount)
+                if (shown.Count < MaxStockChips && !shown.Contains(m)) shown.Add(m);
+            MaterialChips.FillStock(stock, sim.Materials, shown.ToArray(), 18f);
+            stock.style.flexWrap = Wrap.NoWrap;
+            var rest = new List<string>();
+            foreach (Material m in held)
+                if (!shown.Contains(m)) rest.Add($"{Materials.Name(m)} {MaterialChips.Kg(sim.Materials[m])}");
+            if (rest.Count == 0) return;
+            var more = new Label($"+{rest.Count}");
+            more.AddToClassList(UiType.Secondary);
+            more.style.color = UiPalette.Muted;
+            more.style.marginTop = 2;
+            more.tooltip = "Also in stock:\n" + string.Join("\n", rest);
+            stock.Add(more);
         }
 
         /// <summary>Recovered wrecks that can be rebuilt (A2): each with a Rebuild button, or the reason it cannot be, as a why? line.</summary>

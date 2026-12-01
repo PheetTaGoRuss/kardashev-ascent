@@ -87,6 +87,12 @@ namespace KardashevAscent.EditorTools
             else File.WriteAllLines(RequestPath, lines);
         }
 
+        static void LogStock(KardashevAscent.Simulation.Game.IPlanetSimulation sim)
+        {
+            var m = sim.Materials;
+            Log($"STOCK iron={m[KardashevAscent.Simulation.Resources.Material.Iron]:0}kg rock={m[KardashevAscent.Simulation.Resources.Material.Rock]:0}kg copper={m[KardashevAscent.Simulation.Resources.Material.Copper]:0}kg lithium={m[KardashevAscent.Simulation.Resources.Material.Lithium]:0}kg");
+        }
+
         static void Log(string text) => File.AppendAllText(LogPath, $"{DateTime.Now:HH:mm:ss} {text}\n");
 
         static void Wait(double seconds) =>
@@ -712,6 +718,34 @@ namespace KardashevAscent.EditorTools
                     var sim = Runner()?.Simulation;
                     if (sim != null)
                         Log($"STATUS t={sim.TimeHours:0}h gen={sim.GenerationW:0}W demand={sim.DemandW:0}W battery={sim.BatteryStoredWh / 1e6:0.0}MWh brownout={sim.IsBrownout} K={sim.PlanetK:0.000} milestones={sim.MilestonesReached} iron={sim.Materials[KardashevAscent.Simulation.Resources.Material.Iron]:0}kg queue={sim.ConstructionQueueCount} robots={sim.Workforce.Robots.Count} tidal={sim.TidalPowerW():0}W waves={sim.WavePowerW():0}W wired={sim.WiredGrid} poweredTiles={sim.PoweredTileCount} offGrid={sim.GeneratorsOffGrid} barrage={sim.BarragePowerW():0}W period={sim.TidePeriodHours:0.0}h moonM={sim.Moon.MassRatio:0.0000} moonD={sim.Moon.DistanceRadii:0}");
+                    return true;
+                }
+                case "addmats":
+                {
+                    var sim = Runner()?.Simulation;
+                    if (sim == null || !double.TryParse(argument, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double kg)) { Log("addmats: no simulation or kg (usage: addmats <kg>)"); return true; }
+                    sim.DebugAddMaterials(kg);
+                    LogStock(sim);
+                    return true;
+                }
+                case "stock":
+                {
+                    var sim = Runner()?.Simulation;
+                    if (sim == null) { Log("stock: no simulation running"); return true; }
+                    LogStock(sim);
+                    return true;
+                }
+                case "jobs":
+                {
+                    var sim = Runner()?.Simulation;
+                    if (sim == null) { Log("jobs: no simulation running"); return true; }
+                    Log($"JOB count={sim.Jobs.Count} workshops={sim.WorkshopCount}");
+                    for (int i = 0; i < sim.Jobs.Count; i++)
+                    {
+                        var j = sim.Jobs[i];
+                        Log($"JOB {i}: {j.Describe()} | progress {j.Progress * 100.0:0.#} % of {j.Recipe.WorkHours:0.#} h | {(i < sim.WorkshopCount ? "worked" : "waiting")}");
+                    }
+                    Log("JOB parts in stock: " + string.Join(", ", System.Linq.Enumerable.Select((KardashevAscent.Simulation.Robots.ComponentKind[])Enum.GetValues(typeof(KardashevAscent.Simulation.Robots.ComponentKind)), c => $"{c} {sim.ComponentCount(c)}")));
                     return true;
                 }
                 case "select":
