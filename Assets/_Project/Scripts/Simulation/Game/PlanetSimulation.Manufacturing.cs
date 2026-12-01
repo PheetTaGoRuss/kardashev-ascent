@@ -55,6 +55,8 @@ namespace KardashevAscent.Simulation.Game
         /// <summary>Take a recipe's inputs, or say what is missing (and take nothing).</summary>
         string TakeInputs(Recipe recipe)
         {
+            // unlimited materials (debug) holds at once, not only from the next step: an order made while time is paused went through as refused (Play check 2026-12-01)
+            if (Debug.InfiniteMaterials) ApplyDebugOptions();
             if (WorkshopCount == 0 && workshops.Count == 0)
                 return "Build a Robot Workshop first.";
             var need = new Dictionary<Material, double>();
