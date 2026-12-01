@@ -140,6 +140,25 @@ namespace KardashevAscent.Simulation.Tests.Game
         }
 
         [Test]
+        public void NeedsUpgrade_IsOnlySaidWhenTheLegReallyIsLongerThanOneCharge()
+        {
+            // found 2026-12-01 on Mars: "needs 384 Wh, one charge gives 1368 Wh" with the upgrade advice; the open tile it measured pointed away from the target
+            foreach (double capacityWh in new[] { 300.0, 600.0, 1200.0 })
+            {
+                var sim = Colony();
+                foreach (Robot r in sim.Workforce.Robots) r.Battery = new RobotBattery(capacityWh);
+                sim.Tick(1.5);
+                var targets = Enumerable.Range(0, sim.TileCount).Where(t => t != sim.BaseTileId && !sim.GetTile(t).IsWater && sim.Routes != null
+                    && !double.IsInfinity(sim.Routes.HoursBetween(sim.BaseTileId, t))).OrderBy(t => sim.Routes.HoursBetween(sim.BaseTileId, t)).ThenBy(t => t).Take(120);
+                foreach (int t in targets)
+                {
+                    var a = sim.ReachAdviceFor(t);
+                    if (a.Kind == ReachKind.NeedsUpgrade) Assert.Greater(a.NeedWh, a.OneChargeWh, $"tile {t} at {capacityWh} Wh: {a.Text}");
+                }
+            }
+        }
+
+        [Test]
         public void ReachOpener_SaysSoWhenTheTargetIsAlreadyInReach()
         {
             var sim = Colony();
