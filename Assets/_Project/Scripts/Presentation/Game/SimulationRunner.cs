@@ -243,10 +243,43 @@ namespace KardashevAscent.Presentation.Game
                     return;
                 }
             }
-            double hours = Clock.Advance(Time.unscaledDeltaTime);
+            double dtReal = Time.unscaledDeltaTime;
+            double hours = Clock.Advance(dtReal);
+            double stepped = 0.0;
             if (hours > 0.0)
-                Simulation.Tick(hours);
+            {
+                // Step in chunks while the frame budget lasts; drop what does not fit (not banked, so a heavy colony cannot spiral).
+                // Chunks equal the sim's own step (PlanetSimulation.MaxStepHours, 0.25 h), so a light load steps exactly as before.
+                stepWatch.Restart();
+                while (stepped < hours)
+                {
+                    double chunk = Math.Min(ChunkHours, hours - stepped);
+                    Simulation.Tick(chunk);
+                    stepped += chunk;
+                    if (stepWatch.Elapsed.TotalMilliseconds >= StepBudgetMs) break;
+                }
+            }
+            // The speed actually reached, smoothed over about a second, for the HUD's "running at … (max)" note.
+            if (dtReal > 0.0)
+            {
+                double rate = stepped / dtReal;
+                double k = Math.Min(1.0, dtReal / 1.0);
+                ReachedHoursPerSecond += (rate - ReachedHoursPerSecond) * k;
+            }
         }
+
+        /// <summary>Game rule: the most real time the game steps the simulation per frame, ms; the rest of a frame's game time is dropped.</summary>
+        const double StepBudgetMs = 25.0;
+        /// <summary>The sim's own step length (PlanetSimulation.MaxStepHours), so chunking keeps the same step sizes.</summary>
+        const double ChunkHours = 0.25;
+        readonly System.Diagnostics.Stopwatch stepWatch = new System.Diagnostics.Stopwatch();
+
+        /// <summary>Game hours actually stepped per real second, smoothed over about a second.</summary>
+        public double ReachedHoursPerSecond { get; private set; }
+
+        /// <summary>The clock is running but the simulation cannot keep up: reached below 90 % of the chosen speed.</summary>
+        public bool FallingBehind => Clock != null && Clock.Speed != ClockSpeed.Paused && Clock.HoursPerSecond > 0.0
+                                     && ReachedHoursPerSecond < 0.9 * Clock.HoursPerSecond;
 
         void ReadKeys()
         {

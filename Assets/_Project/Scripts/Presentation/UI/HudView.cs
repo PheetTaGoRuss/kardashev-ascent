@@ -303,6 +303,9 @@ namespace KardashevAscent.Presentation.UI
 
             double t = sim.TimeHours;
             date.text = $"Year {runner.Clock.YearIndex(t) + 1} · Day {runner.Clock.DayOfYear(t)}";
+            // A colony too heavy for the chosen speed: say how fast it really runs instead of stalling frames.
+            if (runner.FallingBehind)
+                date.text += $"  <color=#{ColorUtility.ToHtmlStringRGB(UiPalette.Muted)}>running at {runner.ReachedHoursPerSecond:0} h/s (max)</color>";
             double local = runner.LocalTimeAt(sim.BaseTileId);
             time.text = double.IsNaN(local)
                 ? "Star fixed in the sky"
