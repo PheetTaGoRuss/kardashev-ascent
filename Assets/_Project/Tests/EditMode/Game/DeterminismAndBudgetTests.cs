@@ -99,11 +99,18 @@ namespace KardashevAscent.Simulation.Tests.Game
             var sim = new PlanetSimulation(Sphere, Surface, Earthlike) { ConstructionTimeEnabled = false };
             sim.Debug.UnlockAll = true;
             sim.Debug.InfiniteMaterials = true;
+            // a colony that is working, not stuck: chargers for the crew, a hundred waiting construction sites and mining orders, so robots take work, charge and queue
+            for (int c = 0; c < 6; c++) KardashevAscent.Simulation.Tests.TestColony.AddCharger(sim);
             for (int i = 0; i < 500; i++) sim.DebugAddRobot(i % 5 == 0 ? RobotKind.Mining : RobotKind.General);
             int built = 0;
+            for (int t = 0; t < sim.TileCount && built < 200; t++)
+                for (int s = 0; s < 3 && built < 200; s++)
+                    if (sim.PlacePanel(t, s, 0.5, 0.0)) built++;
+            sim.ConstructionTimeEnabled = true;
             for (int t = 0; t < sim.TileCount && built < 300; t++)
                 for (int s = 0; s < 3 && built < 300; s++)
-                    if (sim.PlacePanel(t, s, 0.5, 0.0)) built++;
+                    if (sim.PlacePanel(t, s, 0.5, 0.0)) built++;   // these wait for robots
+            for (int k = 0; k < 20; k++) sim.OrderMining(sim.BaseTileId, KardashevAscent.Simulation.Resources.Material.Rock);
             Assert.GreaterOrEqual(built, 300, "300 buildings placed");
             sim.Tick(1.0);   // let the first assignments settle
             SimProfile.Reset();
