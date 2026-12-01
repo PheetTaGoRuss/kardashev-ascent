@@ -486,7 +486,7 @@ namespace KardashevAscent.Presentation.Game
             setupNow.AddToClassList("body"); setupNow.style.whiteSpace = WhiteSpace.Normal; setupNow.style.marginTop = 4;
             setupPanel.Add(setupNow);
             setupSteps = new Label("");
-            setupSteps.AddToClassList("body"); setupSteps.style.whiteSpace = WhiteSpace.Normal; setupSteps.style.marginTop = 4; setupSteps.style.fontSize = 14;
+            setupSteps.AddToClassList(UiType.Secondary); setupSteps.style.whiteSpace = WhiteSpace.Normal; setupSteps.style.marginTop = 4;
             setupPanel.Add(setupSteps);
             Button skip = MenuButton("Skip: place the rest for me", SkipSetup);
             skip.style.height = 26; skip.AddToClassList(UiType.Secondary); skip.style.marginTop = 6;
