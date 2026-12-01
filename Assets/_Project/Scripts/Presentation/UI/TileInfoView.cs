@@ -81,6 +81,7 @@ namespace KardashevAscent.Presentation.UI
                 int at = Math.Max(0, parent.IndexOf(ground) - 1);   // before the GROUND heading
                 weatherHead = new Label("WEATHER NOW"); weatherHead.AddToClassList("heading"); weatherHead.AddToClassList("section");
                 weatherNow = new Label(); weatherNow.AddToClassList("caption"); weatherNow.AddToClassList("wrap");
+                weatherNow.tooltip = "Sunlight: the light reaching the ground compared with this tile's usual cloud cover. Over 100 % means a clearer sky than usual.";
                 weatherForecast = new Label(); weatherForecast.AddToClassList("caption"); weatherForecast.AddToClassList("wrap");
                 storageHead = new Label("STORAGE HERE"); storageHead.AddToClassList("heading"); storageHead.AddToClassList("section");
                 storageText = new Label(); storageText.AddToClassList("caption"); storageText.AddToClassList("wrap");
@@ -633,7 +634,7 @@ namespace KardashevAscent.Presentation.UI
             WeatherKnowledge k = sim.WeatherKnownAt(tile);
             string Mk(KardashevAscent.Simulation.Planet.KnowledgeEstimate e) => Marks.Glyph(Marks.Of(e));
             string Rng(KardashevAscent.Simulation.Planet.KnowledgeEstimate e, string f) => e.IsExact ? "" : $" ±{e.HalfRange.ToString(f)}";
-            weatherNow.text = $"Now {Mk(k.AirC)} {k.AirC.Value:0.#} °C{Rng(k.AirC, "0.#")} · wind {Mk(k.WindMs)} {k.WindMs.Value:0.#} m/s{Rng(k.WindMs, "0.#")} · light {Mk(k.CloudFactor)} {k.CloudFactor.Value * 100.0:0} %{Rng(k.CloudFactor, "0.00")} · humidity {Mk(k.Humidity)} {k.Humidity.Value:0} %{Rng(k.Humidity, "0")}" +
+            weatherNow.text = $"Now {Mk(k.AirC)} {k.AirC.Value:0.#} °C{Rng(k.AirC, "0.#")} · wind {Mk(k.WindMs)} {k.WindMs.Value:0.#} m/s{Rng(k.WindMs, "0.#")} · sunlight {Mk(k.CloudFactor)} {k.CloudFactor.Value * 100.0:0} % of usual{Rng(k.CloudFactor, "0.00")} · humidity {Mk(k.Humidity)} {k.Humidity.Value:0} %{Rng(k.Humidity, "0")}" +
                               (sim.StormAt(tile) && k.Measured ? "\nSTORM: robots shelter" : "") + (k.Measured ? "" : "\n◐ climatology: measure it with a robot or a Research Station on this tile.") +
                               (sim.WindTurbineCount(tile) > 0 ? "\nWind turbine: " + sim.WindTurbineStatus(tile) : "") +
                               "";

@@ -422,7 +422,13 @@ namespace KardashevAscent.Presentation.UI
         void BuildQueue(IPlanetSimulation sim)
         {
             Section("Workshop jobs");
-            content.Add(Label("Parts in stock: " + string.Join(", ", System.Linq.Enumerable.Select((ComponentKind[])System.Enum.GetValues(typeof(ComponentKind)), c => $"{RobotTech.ComponentName(c)} {sim.ComponentCount(c)}")), "caption"));
+            // Only the parts actually in stock, so the line stays short and wraps instead of running off the window.
+            var heldParts = System.Linq.Enumerable.ToList(System.Linq.Enumerable.Select(
+                System.Linq.Enumerable.Where((ComponentKind[])System.Enum.GetValues(typeof(ComponentKind)), c => sim.ComponentCount(c) > 0),
+                c => $"{RobotTech.ComponentName(c)} {sim.ComponentCount(c)}"));
+            var partsLine = Label("Parts in stock: " + (heldParts.Count == 0 ? "none" : string.Join(", ", heldParts)), "caption");
+            partsLine.AddToClassList("wrap");
+            content.Add(partsLine);
             if (sim.Jobs.Count == 0) content.Add(Label("No jobs queued.", "caption"));
             for (int i = 0; i < sim.Jobs.Count; i++)
             {
