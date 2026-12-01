@@ -70,8 +70,17 @@ namespace KardashevAscent.Simulation.Robots
         /// <summary>The heat capacity of a robot, J/K: the mass-weighted specific heat of its bill.</summary>
         public static double BodyHeatCapacityJPerK
         {
-            get { double c = 0.0; foreach (var (m, kg) in WreckModel.BillOf(RobotKind.General, false)) c += kg * SpecificHeatKJ(m) * 1000.0; return c; }
+            get
+            {
+                if (double.IsNaN(bodyHeatCapacity))   // the bill is a constant recipe: worked out once (this was asked for every hop of every planned leg)
+                {
+                    double c = 0.0; foreach (var (m, kg) in WreckModel.BillOf(RobotKind.General, false)) c += kg * SpecificHeatKJ(m) * 1000.0;
+                    bodyHeatCapacity = c;
+                }
+                return bodyHeatCapacity;
+            }
         }
+        static double bodyHeatCapacity = double.NaN;
 
         /// <summary>The time constant of a hibernating robot, hours: tau = m cp / G with G the loss conductance the heater rule implies (<see cref="HeaterWPerK"/>, times the wind factor).</summary>
         public static double BodyTauHours(double windFactor = 1.0) => BodyHeatCapacityJPerK / (HeaterWPerK * Math.Max(0.1, windFactor)) / 3600.0;

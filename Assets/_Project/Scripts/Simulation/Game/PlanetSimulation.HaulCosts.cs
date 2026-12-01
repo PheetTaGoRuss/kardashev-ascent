@@ -52,8 +52,7 @@ namespace KardashevAscent.Simulation.Game
             double power = cargoKg > 0.0 ? Routes.DrivePowerW * HaulPhysics.LoadFactor(HaulPhysics.DefaultRobotMassKg, cargoKg) : Routes.DrivePowerW;
             double[] heights = ClimbEnabled ? TileHeightsM() : null;
             // the climb is planned at the high end of the relief range until the terrain is surveyed (decided 2026-11-24)
-            var high = HighestPointEstimate;
-            double scale = high.Value > 0.0 ? Math.Max(1.0, high.High / high.Value) : 1.0;
+            double scale = ClimbScale();
             int at = from;
             double bodyC = RobotThermal.ShelterBatteryC, minBodyC = bodyC;
             foreach (int t in route)
@@ -226,11 +225,26 @@ namespace KardashevAscent.Simulation.Game
         {
             get
             {
+                if (stagingStopsMemoOn && planEfficiencyMemo.HasValue) return planEfficiencyMemo.Value;   // robots do not change while work is handed out
                 double e = 1.0; bool any = false;
                 foreach (Robot r in Workforce.Robots) { double x = r.Attribute(RobotAttribute.EnergyEfficiency); if (x > 0.0) { e = any ? Math.Min(e, x) : x; any = true; } }
-                return Math.Max(0.05, e);
+                double result = Math.Max(0.05, e);
+                if (stagingStopsMemoOn) planEfficiencyMemo = result;
+                return result;
             }
         }
+
+        /// <summary>The climb is planned at the high end of the relief range until the terrain is surveyed; the factor is the same for every leg of one assignment pass.</summary>
+        double ClimbScale()
+        {
+            if (stagingStopsMemoOn && climbScaleMemo.HasValue) return climbScaleMemo.Value;
+            var high = HighestPointEstimate;
+            double scale = high.Value > 0.0 ? Math.Max(1.0, high.High / high.Value) : 1.0;
+            if (stagingStopsMemoOn) climbScaleMemo = scale;
+            return scale;
+        }
+
+        double? planEfficiencyMemo, climbScaleMemo;
 
         long coldShareHour = long.MinValue; double coldShare = 1.0;
 
