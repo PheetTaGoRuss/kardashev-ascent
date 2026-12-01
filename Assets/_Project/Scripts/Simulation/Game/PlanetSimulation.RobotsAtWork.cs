@@ -63,7 +63,7 @@ namespace KardashevAscent.Simulation.Game
         /// <summary>True when the stock holds some of every material a site still needs (what is left of its bill, not the whole bill).</summary>
         bool CanAdvance(MaterialBill bill, double share, MaterialStock stock)
         {
-            if (share >= 1.0 - 1e-9) return true;
+            if (Construction.OnlyDustLeft(bill, share)) return true;   // dust is not waited for: Pay counts it as paid
             double left = 1.0 - share;
             foreach (var (m, kg) in bill.Items())
                 if (kg * left > 1e-9 && stock[m] <= 1e-9) return false;

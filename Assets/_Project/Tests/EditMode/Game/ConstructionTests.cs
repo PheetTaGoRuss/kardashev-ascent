@@ -83,6 +83,22 @@ namespace KardashevAscent.Simulation.Tests.Game
         }
 
         [Test]
+        public void Pay_OnlyDustLeft_CountsAsPaidInFull_EvenWithNothingInStock()
+        {
+            // A share of 1 - 1e-7 owes 0.1 g of the 1000 kg of iron: more than the billionth tolerance, less than a gram.
+            // It must not wait for that dust (the bot found batteries held in the queue for years, 2026-12-02).
+            var c = new Construction();
+            c.Start(1, 0, Bill(1000.0, 10.0), 5.0);
+            c.Pay(Stock(1000.0 * (1.0 - 1e-7), 10.0), null);
+            Assert.Less(c.MaterialShare(1, 0), 1.0 - 1e-9, "the setup leaves dust owing");
+            c.Pay(Stock(0.0, 0.0), null);
+            Assert.AreEqual(1.0, c.MaterialShare(1, 0), 0.0);
+            Assert.AreEqual(0.0, c.RemainingAt(1, 0).TotalKg, 0.0);
+            Assert.IsTrue(Construction.OnlyDustLeft(Bill(1000.0, 10.0), 1.0 - 1e-7));
+            Assert.IsFalse(Construction.OnlyDustLeft(Bill(1000.0, 10.0), 1.0 - 1e-5), "a hundredth of a kilogram is not dust");
+        }
+
+        [Test]
         public void Pay_TakesTheSameShareOfEveryMaterial_AsTheScarcestAllows()
         {
             var c = new Construction { TimeEnabled = false };

@@ -167,6 +167,20 @@ namespace KardashevAscent.Simulation.Game
         public List<(int Tile, int Slot)> Pay(MaterialStock stock, Func<(int Tile, int Slot), bool> canTake) =>
             Pay(_ => stock, canTake);
 
+        /// <summary>Less than this of a material still owed is dust, kg (one gram, [rule]): no haul or pile can deliver it.</summary>
+        public const double DustKg = 1e-3;
+
+        /// <summary>Whether what a site still owes is only dust: every material under <see cref="DustKg"/> (or the share within a billionth of 1).</summary>
+        public static bool OnlyDustLeft(MaterialBill bill, double share)
+        {
+            if (share >= 1.0 - 1e-9) return true;
+            if (bill == null) return true;
+            double left = 1.0 - share;
+            foreach (var (m, kg) in bill.Items())
+                if (kg * left >= DustKg) return false;
+            return true;
+        }
+
         /// <summary>The same, each site drawing from its own stock (its tile's depot when the colony keeps stock per place).</summary>
         public List<(int Tile, int Slot)> Pay(Func<(int Tile, int Slot), MaterialStock> stockFor, Func<(int Tile, int Slot), bool> canTake)
         {
@@ -176,6 +190,9 @@ namespace KardashevAscent.Simulation.Game
             for (int i = 0; i < queue.Count;)
             {
                 Site s = queue[i];
+                // Only dust left (under a gram of each material): paid in full, worked or not. Before, a battery paid to 1 - 1e-7 owed a
+                // fraction of a gram that was never at the site, so it was never open work and held a queue place for years (bot, 2026-12-02).
+                if (s.Share < 1.0 && OnlyDustLeft(s.Bill, s.Share)) s.Share = 1.0;
                 MaterialStock stock = stockFor(s.Key);
                 if (stock == null || (canTake != null && !canTake(s.Key)))
                 {
