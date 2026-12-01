@@ -1,0 +1,103 @@
+using System;
+using System.Linq;
+using KardashevAscent.Simulation.Game;
+using KardashevAscent.Simulation.Planet;
+using KardashevAscent.Simulation.Resources;
+using KardashevAscent.Simulation.Solar;
+using NUnit.Framework;
+
+namespace KardashevAscent.Simulation.Tests.Game
+{
+    /// <summary>A part-paid site made with a stand-in is started over with the ore when the stand-in is gone and the ore is back (2026-12-02).</summary>
+    public class StandInRestartTests
+    {
+        static readonly PlanetSolarParams Earthlike = new PlanetSolarParams(
+            SolarConstants.SolarLuminosity, SolarConstants.AstronomicalUnit, 0.0167, 23.44 * Math.PI / 180.0,
+            282.94 * Math.PI / 180.0, 24.0, 365.256 * 24.0, 0.32, 0.3, 25.0);
+        static readonly HexSphere Sphere = HexSphere.Create(12);
+        static readonly PlanetSurface Surface = PlanetSurface.Generate(Sphere, new SurfaceSettings(7));
+
+        /// <summary>A panel site on an aluminium bill, part paid, then the aluminium is gone and copper is in stock.</summary>
+        static (PlanetSimulation Sim, int Slot) PartPaidAluminiumSite(double copperKg)
+        {
+            var sim = new PlanetSimulation(Sphere, Surface, Earthlike) { ConstructionTimeEnabled = false };
+            sim.Materials.Clear();
+            foreach (Material m in Materials.All) sim.Materials.Add(m, 5000.0);
+            sim.Materials.Take(Material.Copper, sim.Materials[Material.Copper]);   // no copper: the panel is wired with aluminium
+            int slot = Enumerable.Range(0, sim.SlotCount(sim.BaseTileId)).First(s => sim.CanPlace(BuildingType.SolarPanel, sim.BaseTileId, s));
+            foreach (var r in sim.Workforce.Robots) sim.Workforce.Pause(r.GroupId);   // no robot pays the site by itself: the test pays it
+            Assert.IsTrue(sim.PlacePanel(sim.BaseTileId, slot, 0.35, Math.PI));
+            Assert.AreEqual(StandIn.AluminiumForCopper, sim.StandInsAt(sim.BaseTileId, slot) & StandIn.AluminiumForCopper);
+            double needAl = sim.Build.RemainingAt(sim.BaseTileId, slot)[Material.Aluminium];
+            Assert.Greater(needAl, 0.0, "the panel is wired with aluminium");
+            sim.Materials.Take(Material.Aluminium, sim.Materials[Material.Aluminium] - 0.6 * needAl);   // the aluminium runs short at about 60 %
+            sim.Build.Pay(sim.Materials, null);
+            Assert.Greater(sim.Build.MaterialShare(sim.BaseTileId, slot), 0.3);
+            Assert.Less(sim.Build.MaterialShare(sim.BaseTileId, slot), 1.0);
+            sim.Materials.Take(Material.Aluminium, sim.Materials[Material.Aluminium]);   // none left
+            sim.Materials.Add(Material.Copper, copperKg);
+            return (sim, slot);
+        }
+
+        static double Total(PlanetSimulation sim, int slot, Material m)
+        {
+            // what is in stock plus what the site has paid in
+            double paid = 0.0;
+            foreach (var site in sim.Build.Sites().Where(q => q.Tile == sim.BaseTileId && q.Slot == slot)) paid += site.Bill[m] * site.Share;
+            return sim.Materials[m] + paid;
+        }
+
+        [Test]
+        public void APartPaidAluminiumSite_IsRebilledToCopper_KeepsItsPlace_AndEveryMaterialIsConserved()
+        {
+            var (sim, slot) = PartPaidAluminiumSite(1000.0);
+            int indexBefore = sim.Build.Sites().ToList().FindIndex(q => q.Tile == sim.BaseTileId && q.Slot == slot);
+            var before = Materials.All.ToDictionary(m => m, m => Total(sim, slot, m));
+            sim.Tick(0.1);
+            var site = sim.Build.Sites().First(q => q.Tile == sim.BaseTileId && q.Slot == slot);
+            Assert.Greater(site.Bill[Material.Copper], 0.0, "rebilled to copper");
+            Assert.AreEqual(0.0, site.Bill[Material.Aluminium], 1e-9);
+            Assert.AreEqual(0.0, site.Share, 1e-9, "owed in full");
+            Assert.AreEqual(StandIn.None, sim.StandInsAt(sim.BaseTileId, slot) & StandIn.AluminiumForCopper);
+            Assert.AreEqual(indexBefore, sim.Build.Sites().ToList().FindIndex(q => q.Tile == sim.BaseTileId && q.Slot == slot), "queue position kept");
+            Assert.GreaterOrEqual(sim.StandInRestarts, 1);
+            foreach (Material m in Materials.All) Assert.AreEqual(before[m], Total(sim, slot, m), 1e-6, m + " conserved (stock + paid in)");
+        }
+
+        [Test]
+        public void NoRestart_WhenTheCopperCannotCoverTheBill()
+        {
+            var (sim, slot) = PartPaidAluminiumSite(0.5);   // far less copper than the whole bill
+            sim.Tick(0.1);
+            var site = sim.Build.Sites().First(q => q.Tile == sim.BaseTileId && q.Slot == slot);
+            Assert.Greater(site.Bill[Material.Aluminium], 0.0, "still on aluminium");
+            Assert.Greater(site.Share, 0.0);
+            Assert.AreEqual(0, sim.StandInRestarts);
+        }
+
+        [Test]
+        public void NoRestart_WhenTheSubstituteStillCoversWhatIsOwed()
+        {
+            var (sim, slot) = PartPaidAluminiumSite(1000.0);
+            sim.Materials.Add(Material.Aluminium, 1000.0);   // plenty of aluminium again
+            sim.Tick(0.1);
+            var site = sim.Build.Sites().FirstOrDefault(q => q.Tile == sim.BaseTileId && q.Slot == slot);
+            Assert.AreEqual(0, sim.StandInRestarts);
+        }
+
+        [Test]
+        public void ARestartedSite_SurvivesASaveAndLoad_WithTheNewBillAndNoFlag()
+        {
+            var (sim, slot) = PartPaidAluminiumSite(1000.0);
+            sim.Tick(0.1);
+            Assert.GreaterOrEqual(sim.StandInRestarts, 1);
+            SimulationState state = sim.CaptureState();
+            var other = new PlanetSimulation(Sphere, Surface, Earthlike) { ConstructionTimeEnabled = false };
+            Assert.IsTrue(other.RestoreState(state));
+            Assert.AreEqual(StandIn.None, other.StandInsAt(other.BaseTileId, slot) & StandIn.AluminiumForCopper);
+            var site = other.Build.Sites().First(q => q.Tile == other.BaseTileId && q.Slot == slot);
+            Assert.Greater(site.Bill[Material.Copper], 0.0);
+            Assert.AreEqual(0.0, site.Bill[Material.Aluminium], 1e-9);
+        }
+    }
+}

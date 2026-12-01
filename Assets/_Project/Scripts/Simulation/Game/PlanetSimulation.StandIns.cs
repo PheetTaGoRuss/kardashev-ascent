@@ -22,6 +22,9 @@ namespace KardashevAscent.Simulation.Game
             (Material.Rock, Material.Slag, StandIn.SlagForRock, StandIns.SlagPerRockKg),
         };
 
+        /// <summary>Part-paid sites started over with the ore instead of a stand-in (balance runs; not saved).</summary>
+        public int StandInRestarts { get; private set; }
+
         static bool Unlocked(Material sub, int milestones) => milestones >= RobotTech.UnlockMilestone(sub);
 
         /// <summary>
@@ -53,10 +56,33 @@ namespace KardashevAscent.Simulation.Game
             if (Build.QueueCount == 0) return;
             var reserved = new MaterialBill();
             var changes = new List<(int Tile, int Slot, MaterialBill Bill, StandIn Use)>();
+            var restarts = new List<(int Tile, int Slot, MaterialBill Bill, StandIn Use)>();
             foreach (var site in Build.Sites())
             {
                 MaterialBill bill = site.Bill;
-                if (site.Share <= 0.0 && site.WorkDone <= 0.0)
+                double share = site.Share;
+                if (site.Share > 0.0 && site.Share < 1.0 - 1e-9)
+                {
+                    // A part-paid site that was made with a stand-in the colony has no more of while the ore has come back is started over with the ore (2026-12-02): before, it kept
+                    // the stand-in for ever (a panel on Viridia waited four years for 2.3 kg of aluminium with 1,900 kg of copper in stock).
+                    StandIn was = StandInsAt(site.Tile, site.Slot);
+                    MaterialBill plain = Undo(bill, was);
+                    StandIn use = was;
+                    foreach (var (ore, sub, flag, ratio) in Swaps)
+                    {
+                        if ((was & flag) == 0 || bill[sub] <= 0.0) continue;
+                        bool oreCovers = Materials[ore] - reserved[ore] >= plain[ore] - 1e-9;
+                        bool subShort = Materials[sub] - reserved[sub] < bill[sub] * (1.0 - site.Share) - 1e-9;
+                        if (oreCovers && subShort && haulBook.InFlightTo(site.Tile, sub) <= 1e-9) use &= ~flag;
+                    }
+                    if (use != was)
+                    {
+                        bill = StandIns.Apply(plain, use);
+                        share = 0.0;
+                        restarts.Add((site.Tile, site.Slot, bill, use));
+                    }
+                }
+                else if (site.Share <= 0.0 && site.WorkDone <= 0.0)
                 {
                     StandIn was = StandInsAt(site.Tile, site.Slot);
                     MaterialBill plain = Undo(bill, was);
@@ -67,7 +93,14 @@ namespace KardashevAscent.Simulation.Game
                         changes.Add((site.Tile, site.Slot, bill, use));
                     }
                 }
-                reserved = reserved.Plus(bill.Times(1.0 - site.Share));
+                reserved = reserved.Plus(bill.Times(1.0 - share));
+            }
+            foreach (var r in restarts)
+            {
+                Build.Restart(r.Tile, r.Slot, r.Bill, StockAt(r.Tile));
+                if (r.Use != StandIn.None) standIns[(r.Tile, r.Slot)] = r.Use;
+                else standIns.Remove((r.Tile, r.Slot));
+                StandInRestarts++;
             }
             foreach (var c in changes)
             {
