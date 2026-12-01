@@ -461,6 +461,17 @@ namespace KardashevAscent.Presentation.UI
         /// <summary>The planned building can't go where it is planned (the last finished preview said so).</summary>
         bool plannerBlocked;
 
+        /// <summary>"7/61 slots used · 3 panels, 1 battery yard, 3 other" from the slots themselves (it used to count panels and batteries only).</summary>
+        string SiteFill()
+        {
+            placer.CountSite(out int used, out int total, out int panels, out int batteries, out int others);
+            var parts = new System.Collections.Generic.List<string>();
+            if (panels > 0) parts.Add($"{panels} panel{(panels == 1 ? "" : "s")}");
+            if (batteries > 0) parts.Add($"{batteries} battery yard{(batteries == 1 ? "" : "s")}");
+            if (others > 0) parts.Add($"{others} other building{(others == 1 ? "" : "s")}");
+            return $"{used}/{total} slots used" + (parts.Count > 0 ? " · " + string.Join(", ", parts) : "");
+        }
+
         void UpdateSite(int slot, bool hasPanel, bool multi)
         {
             Show(adjustBox, hasPanel && (placer.SelectedBuilding == BuildingType.SolarPanel || placer.SelectedBuilding == BuildingType.FloatingSolar));
@@ -468,7 +479,7 @@ namespace KardashevAscent.Presentation.UI
             siteTitle.text = $"Building site · tile #{tile}";
             // Can a robot bring a load here at all? Cached per tile for a second (the call searches routes).
             string unreachable = SupplyNote.For(tile);
-            siteText.text = $"{placer.PanelsOnTile + placer.BatteriesOnTile}/{siteView.Site.SlotCount} slots used" + (unreachable != null ? "\n⚠ " + unreachable : "");
+            siteText.text = SiteFill() + (unreachable != null ? "\n⚠ " + unreachable : "");
             totals.text = placer.PanelCount == 0
                 ? ""
                 : placer.BestAngleUnlocked

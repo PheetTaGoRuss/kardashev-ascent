@@ -23,3 +23,9 @@
     border-width: 0;
 }
 .skip-button:hover { color: var(--text); }
+.advisor { margin: 0 0 6px 0; }
+.advisor-button {
+    align-self: flex-start;
+    margin: 6px 0 0 0;
+    padding: 2px 12px;
+}
