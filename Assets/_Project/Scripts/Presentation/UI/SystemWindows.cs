@@ -53,6 +53,9 @@ namespace KardashevAscent.Presentation.UI
             Heading("ENERGY FLOW");
             flowBar = new FlowBar();
             Body.Add(flowBar);
+            curtailNote = Text("caption");
+            curtailNote.style.display = DisplayStyle.None;
+            curtailNote.style.color = UiPalette.Warning;
             flowHistory = Text("caption");
             Heading("MADE");
             sources = Text();
@@ -165,7 +168,7 @@ namespace KardashevAscent.Presentation.UI
         FlowBar flowBar;
         Button corona;
         WhyChain brownoutWhy, stormWhy, windWhy;
-        Label flowHistory;
+        Label flowHistory, curtailNote;
 
         /// <summary>Sources above, where it goes below, on one scale; the 7-day history under it (UI information design, stage 4). Only values the simulation reports.</summary>
         void RefreshFlow(IPlanetSimulation sim, double solar, double tidal, double waves, double barrage, double wind)
@@ -192,6 +195,9 @@ namespace KardashevAscent.Presentation.UI
             // what the rows do not account for is shown, not hidden
             if (gap > 0.02 * System.Math.Max(1.0, madeTotal)) used.Add(new FlowBar.Segment("Not accounted", gap, FlowBar.UnaccountedColour));
             flowBar.Set(made, used);
+            bool wasteful = sim.GenerationW > 1.0 && sim.CurtailedW > NextStepAdvisor.WasteShare * sim.GenerationW;
+            curtailNote.style.display = wasteful ? DisplayStyle.Flex : DisplayStyle.None;
+            if (wasteful) curtailNote.text = $"{Format.Power(sim.CurtailedW)} wasted: {NextStepAdvisor.WasteAdvice}";
             string shortBy = gap < -0.02 * System.Math.Max(1.0, usedTotal) ? $" · short by {Format.Power(-gap)}" + (sim.IsBrownout ? " (brownout)" : "") : "";
             var h = sim.History;
             string week = "";

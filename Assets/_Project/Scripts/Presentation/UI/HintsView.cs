@@ -34,6 +34,7 @@ namespace KardashevAscent.Presentation.UI
         int lastStep = -1, adviceTile = int.MinValue;
         NextStepAdvisor.Advice advice;
         System.Action advisorAction;
+        string advisorNote;   // what the last button press said (a refused wire), shown once under the card's line
 
         const int Steps = 6;
 
@@ -55,7 +56,9 @@ namespace KardashevAscent.Presentation.UI
             if (advisorButton != null)
                 advisorButton.clicked += () =>
                 {
+                    if (advice != null) advice.Result = null;
                     advisorAction?.Invoke();
+                    advisorNote = advice?.Result;
                     nextAdviceHours = double.NegativeInfinity;   // look again at once
                 };
             stepLabel = root.Q<Label>("step");
@@ -129,10 +132,12 @@ namespace KardashevAscent.Presentation.UI
             {
                 nextAdviceHours = hours;
                 adviceTile = selected;
-                advice = NextStepAdvisor.Evaluate(sim, selected, picker != null ? picker.Select : (System.Action<int>)null);
+                advice = NextStepAdvisor.Evaluate(sim, selected, picker != null ? picker.Select : (System.Action<int>)null,
+                                                   placer != null ? () => placer.Mode = BuildMode.Battery : (System.Action)null);
                 if (advice != null)
                 {
-                    advisorText.text = advice.Text;
+                    advisorText.text = advice.Text + (advisorNote != null ? "\n" + advisorNote : "");
+                    advisorNote = null;
                     advisorAction = advice.ButtonAction;
                     advisorButton.text = advice.ButtonLabel ?? "";
                     advisorButton.style.display = advice.ButtonAction != null ? DisplayStyle.Flex : DisplayStyle.None;
