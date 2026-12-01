@@ -490,10 +490,16 @@ namespace KardashevAscent.Simulation.Robots
 
         public RobotGroup GetGroup(int id)
         {
-            foreach (RobotGroup g in groups)
-                if (g.Id == id) return g;
-            return null;
+            if (groupIndex == null)
+            {
+                groupIndex = new Dictionary<int, RobotGroup>(groups.Count);
+                foreach (RobotGroup g in groups) if (!groupIndex.ContainsKey(g.Id)) groupIndex[g.Id] = g;   // the first of an id, as the search found it
+            }
+            return groupIndex.TryGetValue(id, out RobotGroup found) ? found : null;
         }
+
+        /// <summary>Group by id, rebuilt after any change to the list of groups (it is asked for by every robot of every task each step).</summary>
+        Dictionary<int, RobotGroup> groupIndex;
 
         /// <summary>The robot working on a task, or null.</summary>
         public Robot WorkerOf(WorkTask task)
@@ -540,7 +546,7 @@ namespace KardashevAscent.Simulation.Robots
         public RobotGroup CreateGroup(string name)
         {
             var g = new RobotGroup(nextGroupId++, string.IsNullOrWhiteSpace(name) ? "Group" : name.Trim(), false, RobotKind.General);
-            groups.Add(g);
+            groups.Add(g); groupIndex = null;
             return g;
         }
 
@@ -559,7 +565,7 @@ namespace KardashevAscent.Simulation.Robots
             RobotGroup g = GetGroup(groupId);
             if (g == null || g.Automatic)
                 return false;
-            groups.Remove(g);
+            groups.Remove(g); groupIndex = null;
             foreach (int id in g.MemberIds)
             {
                 Robot r = GetRobot(id);
@@ -609,7 +615,7 @@ namespace KardashevAscent.Simulation.Robots
                 }
             string name = kind + " robots" + (count > 0 ? " " + (count + 1) : "");
             var made = new RobotGroup(nextGroupId++, name, true, kind);
-            groups.Add(made);
+            groups.Add(made); groupIndex = null;
             return made;
         }
 
@@ -1533,7 +1539,7 @@ namespace KardashevAscent.Simulation.Robots
                 newGroups.Add(g);
             }
             groups.Clear();
-            groups.AddRange(newGroups);
+            groups.AddRange(newGroups); groupIndex = null;
             Tasks.Clear();
             changes.Clear();
             robots.Clear();
@@ -1610,7 +1616,7 @@ namespace KardashevAscent.Simulation.Robots
         public void Reset(int tile, int starters = StarterRobots)
         {
             robots.Clear();
-            groups.Clear();
+            groups.Clear(); groupIndex = null;
             nextRobotId = nextGroupId = 1;
             groupCapacity = DefaultGroupCapacity;
             for (int i = 0; i < Math.Max(1, starters); i++)

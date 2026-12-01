@@ -172,8 +172,10 @@ namespace KardashevAscent.Simulation.Game
             // Chargers on an island are served from the island's own sources, before the lander grid is stepped.
             long pti = SimProfile.Start(); var islandOffers = ServeIslands(dt, out double islandGenW, out double islandServedW, out double islandCurtailedW); SimProfile.Stop("ServeIslands", pti);
             Upkeep.SplitDockOverflow(Workforce, Grid.RtgPowerW(TimeHours / Rtg.HoursPerYear));   // what the RTGs cannot give the landing-tile dock is asked of the grid (D6 split)
+            long ptg = SimProfile.Start();
             GridStep grid = Grid.Step(ComputeGeneration(), dt, TimeHours / Rtg.HoursPerYear,
                                       Upkeep.CriticalRequestW + Network.PowerW + ComputingLoadW() + WorkshopPowerW + CircuitLoadW, Upkeep.DockRequestW, Upkeep.TopUpRequestW);
+            SimProfile.Stop("GridStep (generation + grid)", ptg);
             GenerationW = grid.GenerationW + islandGenW;
             RtgW = grid.RtgW;
             DemandW = grid.DemandW;
@@ -185,9 +187,11 @@ namespace KardashevAscent.Simulation.Game
             // The network's hub and relays are served first from the priority power; robots' critical charging gets the rest.
             double networkServedW = Math.Min(Network.PowerW, grid.PriorityServedW);
             double meanAnomaly = CurrentMeanAnomaly();
+            long ptu = SimProfile.Start();
             var shelter = ShelterTiles();
             Upkeep.Apply(Workforce, dt, grid.DockServedW, grid.PriorityServedW - networkServedW, topUpW, IsFlaringStar, moving,
                          Materials, LiveAirTemperatureAt(BaseTileId), LiveAirTemperatureAt, shelter.Contains, islandOffers);
+            SimProfile.Stop("UpkeepApply", ptu);
             { long pt = SimProfile.Start(); HandleRobotWeather(); SimProfile.Stop("HandleRobotWeather", pt); }
             { long pt = SimProfile.Start(); ExposeWrecks(); SimProfile.Stop("ExposeWrecks", pt); }
             { long pt = SimProfile.Start(); StepRescue(dt); SimProfile.Stop("StepRescue", pt); }
@@ -203,7 +207,7 @@ namespace KardashevAscent.Simulation.Game
             { long pt = SimProfile.Start(); AdvanceFieldWork(dt); SimProfile.Stop("AdvanceFieldWork", pt); }
             { long pt = SimProfile.Start(); EvaluateRules(); SimProfile.Stop("EvaluateRules", pt); }   // step 7a: rules evaluate (mission operations 5.3)
             { long pt = SimProfile.Start(); if (!Debug.FastForward || TimeHours - lastPlanHours >= DebugOptions.PlanEveryHours - 1e-9) { lastPlanHours = TimeHours; PlanHauls(); } SimProfile.Stop("PlanHauls", pt); }
-            Settle(null);
+            { long pt = SimProfile.Start(); Settle(null); SimProfile.Stop("Settle", pt); }
             // Used power: what reached the loads (the Workshop's included) or went into the battery; curtailed power is not used.
             // What the priority loads took beyond the network and the robots' critical charging is the Workshop's, the refineries'
             // and the colony computing's: power used all the same (found by the 60-day energy-closure runs, mission operations P5).
@@ -231,7 +235,7 @@ namespace KardashevAscent.Simulation.Game
                 dayHours = 0.0;
                 CheckMilestones();
             }
-            Colony.Step(dt, grid.GenerationW, grid.ServedW, grid.IsBrownout);
+            { long pt = SimProfile.Start(); Colony.Step(dt, grid.GenerationW, grid.ServedW, grid.IsBrownout); SimProfile.Stop("ColonyStep", pt); }
             Grid.DemandW = Colony.DemandW;
             double soc = Grid.Battery.CapacityWh > 0.0 ? Grid.Battery.StoredWh / Grid.Battery.CapacityWh : 0.0;
             History.Add(dt, TimeHours, grid.GenerationW, grid.DemandW, grid.ServedW, WorkshopPowerW, soc, grid.IsBrownout);
