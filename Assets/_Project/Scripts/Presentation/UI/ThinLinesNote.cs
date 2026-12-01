@@ -7,7 +7,7 @@ namespace KardashevAscent.Presentation.UI
     /// <summary>
     /// The "lines too thin" prompt shared by the Power window and the HUD: how much power the lines could not carry over the last whole
     /// day, the worst tile, and a click that selects that tile. Reads <see cref="IWiredGrid.ThinLinesShare"/> and <see cref="IWiredGrid.ThinLinesMeanW"/>;
-    /// the worst tile is only on <see cref="PlanetSimulation"/> (not in the interface), so it is read from there when the simulation is one.
+    /// the worst tile is <see cref="IWiredGrid.ThinLinesTile"/>.
     /// </summary>
     public static class ThinLinesNote
     {
@@ -16,7 +16,7 @@ namespace KardashevAscent.Presentation.UI
             sim != null && sim.WiredGrid && sim.ThinLinesShare > PlanetSimulation.ThinLinesWarnShare;
 
         /// <summary>The worst tile, or -1 when unknown.</summary>
-        public static int WorstTile(IPlanetSimulation sim) => (sim as PlanetSimulation)?.ThinLinesTile ?? -1;
+        public static int WorstTile(IPlanetSimulation sim) => sim?.ThinLinesTile ?? -1;
 
         /// <summary>"3.2 MW carried on lines too thin: upgrade to HV (worst at tile 41)", or null when there is nothing to say.</summary>
         public static string Text(IPlanetSimulation sim)

@@ -93,6 +93,8 @@ namespace KardashevAscent.Presentation.Game
                     Show("That save is from a different planet");
                     return;
                 }
+                // A loaded game always starts paused; the runner keeps the speed it had, so unpausing resumes at that speed.
+                runner.SetSpeed(KardashevAscent.Simulation.Game.ClockSpeed.Paused);
                 Loaded?.Invoke();
                 Show($"Loaded (day {(int)(state.TimeHours / 24) + 1})");
             }

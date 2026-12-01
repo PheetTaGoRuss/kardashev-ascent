@@ -307,7 +307,9 @@ namespace KardashevAscent.Presentation.Game
         void OnLoaded()
         {
             SetPhase(GamePhase.Playing);
-            runner?.SetSpeed(speedBeforePause != ClockSpeed.Paused ? speedBeforePause : ClockSpeed.HourPerSecond);
+            // A loaded game starts paused at the speed it had; the player presses play (rule, 2026-12-01).
+            if (runner?.Clock != null && runner.Clock.Speed != ClockSpeed.Paused) speedBeforePause = runner.Clock.Speed;
+            runner?.SetSpeed(ClockSpeed.Paused);
         }
 
         void Pause()
