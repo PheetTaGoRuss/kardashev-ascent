@@ -79,19 +79,39 @@ namespace KardashevAscent.Presentation.UI
             attributes.Add("Work rate now", does.Length > 0 ? does.ToString() : "no task kind", "Productivity per task kind: its attributes, upgrades and condition together.");
             sections.Add(attributes);
 
-            // --- modules, upgrades, component tiers ---
-            var modules = new Section("Upgrades and parts");
+            // --- fitted parts (the real list the robot carries), grouped by kind ---
+            var modules = new Section("Fitted parts");
             modules.Add("Battery chemistry", r.SodiumBattery ? "sodium-ion" : "lithium-ion");
-            foreach (RobotModule m in new[] { RobotModule.BigBattery, RobotModule.FastDrive, RobotModule.Shielding, RobotModule.ThermalInsulation,
-                                              RobotModule.Processor, RobotModule.AdvancedProcessor, RobotModule.Boat })
+            IReadOnlyList<ComponentKind> fitted = r.FittedParts;
+            if (fitted.Count == 0)
+                modules.Add("Parts", "none fitted", "No upgrade parts are fitted to this robot.", UiPalette.Muted);
+            else
             {
-                ComponentKind? part = RobotTech.ComponentFor(m);
-                string tier = part.HasValue ? $" · {RobotTech.ComponentName(part.Value)}, tier {RobotTech.ComponentTier(part.Value)}" : "";
-                modules.Add(RobotTech.ModuleName(m), r.Has(m) ? "installed" + tier : "not fitted",
-                    r.Has(m) ? "The tier is the rule's tier for this part; the simulation does not record which tier a fitted part was." : null,
-                    r.Has(m) ? UiPalette.Good : UiPalette.Muted);
+                var counts = new Dictionary<ComponentKind, int>();
+                var order = new List<ComponentKind>();
+                foreach (ComponentKind c in fitted)
+                {
+                    if (!counts.ContainsKey(c)) { counts[c] = 0; order.Add(c); }
+                    counts[c]++;
+                }
+                foreach (ComponentKind c in order)
+                    modules.Add(RobotTech.ComponentName(c), (counts[c] > 1 ? $"x{counts[c]} · " : "fitted · ") + $"tier {RobotTech.ComponentTier(c)}",
+                        "A part this robot actually carries. The tier is the rule's tier for this part kind.", UiPalette.Good);
             }
             sections.Add(modules);
+
+            // --- resistance, in plain words ---
+            RobotResistance res = r.Resistance;
+            var resist = new Section("Resistance");
+            resist.Add("Radiation shielding", res.Shielded ? "yes" : "no",
+                res.Shielded ? $"Flare wear is cut to {Pct(res.FlareWearFactor)} of normal." : "Without shielding, flares wear this robot at the full rate.",
+                res.Shielded ? UiPalette.Good : UiPalette.Muted);
+            resist.Add("Thermal insulation", res.Insulated ? "yes" : "no",
+                res.Insulated && res.InsulatedFloorC.HasValue
+                    ? $"The battery is kept at {res.InsulatedFloorC.Value:0} C or warmer."
+                    : $"Without insulation, it works in air from {res.ColdLimitC:0} to {res.HeatLimitC:0} C before heating.",
+                res.Insulated ? UiPalette.Good : UiPalette.Muted);
+            sections.Add(resist);
 
             // --- battery ---
             RobotBattery b = r.Battery;
@@ -201,7 +221,7 @@ namespace KardashevAscent.Presentation.UI
                     value.AddToClassList("inspect-value");
                     value.AddToClassList(UiType.Secondary);
                     if (row.Colour.HasValue) value.style.color = row.Colour.Value;
-                    line.tooltip = row.Tip != null ? row.Value + "\n" + row.Tip : row.Value;
+                    line.tooltip = row.Tip != null ? row.Label + ": " + row.Value + "\n" + row.Tip : row.Label + ": " + row.Value;
                     line.Add(label);
                     line.Add(value);
                     root.Add(line);

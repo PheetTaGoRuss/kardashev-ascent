@@ -26,15 +26,14 @@ namespace KardashevAscent.Presentation.UI
     sealed class TemplateFile { public List<GroupTemplate> Templates = new List<GroupTemplate>(); }
 
     /// <summary>
-    /// Built-in presets and the player's own templates. The player's templates live in PlayerPrefs (this machine, shared
-    /// by every save): a template stored inside the save needs a Simulation change (see the stage G PR). Applying one
-    /// uses only the existing Workforce setters.
+    /// Built-in presets and the player's own templates. The player's templates live in the save (Workforce.GroupTemplates).
+    /// Templates saved on this computer by the older version (PlayerPrefs) can be imported once. Applying one uses only
+    /// the existing Workforce setters.
     /// </summary>
     public static class WorkforceTemplates
     {
         const string PrefsKey = "workforce.groupTemplates.v1";
         static readonly TaskKind[] Kinds = (TaskKind[])Enum.GetValues(typeof(TaskKind));
-        static TemplateFile user;
 
         public static GroupTemplate Capture(RobotGroup g, string name)
         {
@@ -49,12 +48,12 @@ namespace KardashevAscent.Presentation.UI
             return t;
         }
 
-        /// <summary>Built-in presets first, then the player's. Game-rule placeholders (TBD): they change only which task a group prefers, never the simulation's numbers.</summary>
-        public static List<GroupTemplate> All()
+        /// <summary>Built-in presets first, then the ones kept in this save. Game-rule placeholders (TBD): they change only which task a group prefers, never the simulation's numbers.</summary>
+        public static List<GroupTemplate> All(Workforce w)
         {
             List<GroupTemplate> list = BuiltIns();
-            Load();
-            list.AddRange(user.Templates);
+            foreach (GroupTemplateRecord r in w.GroupTemplates)
+                list.Add(new GroupTemplate { Name = r.Name, Priorities = (int[])r.Priorities.Clone(), Program = r.Program, MaintenanceBelow = r.MaintenanceBelow, Ranking = r.Ranking != null ? (int[])r.Ranking.Clone() : new int[0] });
             return list;
         }
 
@@ -82,26 +81,59 @@ namespace KardashevAscent.Presentation.UI
             return t;
         }
 
-        /// <summary>Save (or replace, by name) one of the player's templates. Returns false for an empty name or a built-in's name.</summary>
-        public static bool Save(GroupTemplate t)
+        /// <summary>Keep one of the player's templates in the save (replacing one of the same name). False for an empty name or a built-in's name.</summary>
+        public static bool Save(Workforce w, GroupTemplate t)
         {
             if (t == null || string.IsNullOrWhiteSpace(t.Name)) return false;
-            t.Name = t.Name.Trim();
+            string name = t.Name.Trim();
             foreach (GroupTemplate b in BuiltIns())
-                if (string.Equals(b.Name, t.Name, StringComparison.OrdinalIgnoreCase)) return false;
-            Load();
-            user.Templates.RemoveAll(x => string.Equals(x.Name, t.Name, StringComparison.OrdinalIgnoreCase));
-            user.Templates.Add(t);
-            Store();
-            return true;
+                if (string.Equals(b.Name, name, StringComparison.OrdinalIgnoreCase)) return false;
+            t.Name = name;
+            return w.SaveTemplate(ToRecord(t));
         }
 
-        public static bool Delete(string name)
+        public static bool Delete(Workforce w, string name) => w.DeleteTemplate(name);
+
+        static GroupTemplateRecord ToRecord(GroupTemplate t) => new GroupTemplateRecord
         {
-            Load();
-            bool removed = user.Templates.RemoveAll(x => x.Name == name) > 0;
-            if (removed) Store();
-            return removed;
+            Name = t.Name, Priorities = (int[])t.Priorities.Clone(), Program = t.Program, MaintenanceBelow = t.MaintenanceBelow,
+            Ranking = t.Ranking != null ? (int[])t.Ranking.Clone() : new int[0],
+        };
+
+        // ---- One-time import of templates the older version kept in PlayerPrefs ----
+
+        /// <summary>The templates still stored on this computer by pass 3B (empty when none, or already dealt with).</summary>
+        public static List<GroupTemplate> LegacyTemplates()
+        {
+            var found = new List<GroupTemplate>();
+            try
+            {
+                string json = PlayerPrefs.GetString(PrefsKey, "");
+                if (json.Length == 0) return found;
+                TemplateFile f = JsonUtility.FromJson<TemplateFile>(json);
+                if (f != null && f.Templates != null)
+                    foreach (GroupTemplate t in f.Templates)
+                        if (t != null && t.Priorities != null && !string.IsNullOrWhiteSpace(t.Name)) found.Add(t);
+            }
+            catch (Exception) { /* a broken stored value just means nothing to import */ }
+            return found;
+        }
+
+        /// <summary>Copy the stored templates into this save through SaveTemplate, then clear the key. Returns how many were kept.</summary>
+        public static int ImportLegacy(Workforce w)
+        {
+            int kept = 0;
+            foreach (GroupTemplate t in LegacyTemplates())
+                if (Save(w, t)) kept++;
+            ClearLegacy();
+            return kept;
+        }
+
+        /// <summary>Remove the stored templates so the import offer shows only once.</summary>
+        public static void ClearLegacy()
+        {
+            try { PlayerPrefs.DeleteKey(PrefsKey); PlayerPrefs.Save(); }
+            catch (Exception) { /* storage unavailable: nothing to clear */ }
         }
 
         /// <summary>Apply to a group through the existing setters. Returns the number of settings that changed.</summary>
@@ -135,30 +167,6 @@ namespace KardashevAscent.Presentation.UI
                 }
             }
             return changed;
-        }
-
-        static void Load()
-        {
-            if (user != null) return;
-            user = new TemplateFile();
-            try
-            {
-                string json = PlayerPrefs.GetString(PrefsKey, "");
-                if (json.Length > 0)
-                {
-                    TemplateFile f = JsonUtility.FromJson<TemplateFile>(json);
-                    if (f != null && f.Templates != null)
-                        foreach (GroupTemplate t in f.Templates)
-                            if (t != null && t.Priorities != null && !string.IsNullOrWhiteSpace(t.Name)) user.Templates.Add(t);
-                }
-            }
-            catch (Exception) { /* a broken stored value just means no templates */ }
-        }
-
-        static void Store()
-        {
-            try { PlayerPrefs.SetString(PrefsKey, JsonUtility.ToJson(user)); PlayerPrefs.Save(); }
-            catch (Exception) { /* storage unavailable: the templates last for this session */ }
         }
     }
 }

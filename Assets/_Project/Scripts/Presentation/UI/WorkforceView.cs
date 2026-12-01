@@ -49,7 +49,7 @@ namespace KardashevAscent.Presentation.UI
         readonly Dictionary<RobotFilter, Button> countChips = new Dictionary<RobotFilter, Button>();
         int inspectedRobotId = -1;
         string inspectKey;
-        /// <summary>Per group: the template its Apply button uses (an index into WorkforceTemplates.All()), and the text for Save.</summary>
+        /// <summary>Per group: the template its Apply button uses (an index into WorkforceTemplates.All(w)), and the text for Save.</summary>
         readonly Dictionary<int, int> templateChoice = new Dictionary<int, int>();
         readonly Dictionary<int, string> templateName = new Dictionary<int, string>();
 
@@ -347,18 +347,39 @@ namespace KardashevAscent.Presentation.UI
         VisualElement MakeTemplateRow(IPlanetSimulation sim, Workforce w, RobotGroup g)
         {
             int id = g.Id;
-            List<GroupTemplate> all = WorkforceTemplates.All();
+            List<GroupTemplate> all = WorkforceTemplates.All(w);
             if (!templateChoice.TryGetValue(id, out int choice) || choice < 0 || choice >= all.Count) choice = 0;
             templateChoice[id] = choice;
             GroupTemplate chosen = all[choice];
 
             var box = new VisualElement();
+            List<GroupTemplate> legacy = WorkforceTemplates.LegacyTemplates();
+            if (legacy.Count > 0)
+            {
+                var offer = new VisualElement();
+                offer.AddToClassList("template-row");
+                offer.Add(MakeLabel($"Import {legacy.Count} template{(legacy.Count == 1 ? "" : "s")} saved on this computer into this save?", "priority-label"));
+                offer.Add(MakeButton("Import", () =>
+                {
+                    int kept = WorkforceTemplates.ImportLegacy(w);
+                    workshopMessage.text = $"Imported {kept} template{(kept == 1 ? "" : "s")} into this save.";
+                    shownShape = null;
+                    nextRefresh = 0f;
+                }));
+                offer.Add(MakeButton("Dismiss", () =>
+                {
+                    WorkforceTemplates.ClearLegacy();
+                    shownShape = null;
+                    nextRefresh = 0f;
+                }));
+                box.Add(offer);
+            }
             var row = new VisualElement();
             row.AddToClassList("template-row");
             row.Add(MakeLabel("Template:", "priority-label"));
             Button pick = MakeButton(chosen.Name + (chosen.BuiltIn ? "" : " (yours)"), () =>
             {
-                templateChoice[id] = (templateChoice[id] + 1) % WorkforceTemplates.All().Count;
+                templateChoice[id] = (templateChoice[id] + 1) % WorkforceTemplates.All(w).Count;
                 shownShape = null;
                 nextRefresh = 0f;
             });
@@ -366,7 +387,7 @@ namespace KardashevAscent.Presentation.UI
             row.Add(pick);
             row.Add(MakeButton("Apply to this group", () =>
             {
-                List<GroupTemplate> now = WorkforceTemplates.All();
+                List<GroupTemplate> now = WorkforceTemplates.All(w);
                 GroupTemplate t = now[Math.Min(templateChoice[id], now.Count - 1)];
                 int changed = WorkforceTemplates.Apply(w, id, t);
                 workshopMessage.text = changed == 0 ? $"{w.GetGroup(id).Name} already follows \"{t.Name}\"." : $"{w.GetGroup(id).Name} now follows \"{t.Name}\" ({changed} setting{(changed == 1 ? "" : "s")} changed).";
@@ -375,7 +396,7 @@ namespace KardashevAscent.Presentation.UI
             if (!chosen.BuiltIn)
                 row.Add(MakeButton("Delete", () =>
                 {
-                    WorkforceTemplates.Delete(chosen.Name);
+                    WorkforceTemplates.Delete(w, chosen.Name);
                     templateChoice[id] = 0;
                     shownShape = null;
                     nextRefresh = 0f;
@@ -394,11 +415,11 @@ namespace KardashevAscent.Presentation.UI
                 RobotGroup now = w.GetGroup(id);
                 if (now == null) return;
                 GroupTemplate t = WorkforceTemplates.Capture(now, templateName.TryGetValue(id, out string n) ? n : name.value);
-                if (WorkforceTemplates.Save(t))
+                if (WorkforceTemplates.Save(w, t))
                 {
-                    List<GroupTemplate> list = WorkforceTemplates.All();
+                    List<GroupTemplate> list = WorkforceTemplates.All(w);
                     templateChoice[id] = Math.Max(0, list.FindIndex(x => !x.BuiltIn && x.Name == t.Name));
-                    workshopMessage.text = $"Saved template \"{t.Name}\": priorities, program and repair rule of {now.Name}. Kept on this computer, for every save.";
+                    workshopMessage.text = $"Saved template \"{t.Name}\": priorities, program and repair rule of {now.Name}. Kept in this save.";
                 }
                 else
                     workshopMessage.text = "Give the template a name that is not one of the presets.";
