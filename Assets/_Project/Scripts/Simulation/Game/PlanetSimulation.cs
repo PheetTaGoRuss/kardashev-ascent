@@ -91,7 +91,8 @@ namespace KardashevAscent.Simulation.Game
         /// <summary>Where robots charge and are repaired: the lander, and every finished battery yard (design D10, D12).</summary>
         public List<RobotFacility> RobotFacilities()
         {
-            var list = new List<RobotFacility> { new RobotFacility(BaseTileId, -1, ChargingCapability.Lander) };
+            // sized up front (2026-12-01): with 500+ battery yards the list grew by doubling on every call, a tenth of the step time
+            var list = new List<RobotFacility>(1 + batteries.Count + stations.Count) { new RobotFacility(BaseTileId, -1, ChargingCapability.Lander) };
             foreach (var b in batteries)
                 if (!Build.IsQueued(b.Tile, b.Slot) && WiredOrOff(b))
                     list.Add(new RobotFacility(b.Tile, b.Slot, ChargingCapability.BatteryYard));
