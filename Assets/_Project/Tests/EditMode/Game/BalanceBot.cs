@@ -165,6 +165,8 @@ namespace KardashevAscent.Simulation.Tests.Game
         static double aluMadeKg;
         static bool DawnRule = Environment.GetEnvironmentVariable("KA_DAWN") != "0";
         const double DawnLowShare = 0.20;
+        /// <summary>Hauler upgrades (KA_UPGRADE=0 turns it off): when ReachAdviceFor says a target needs an upgrade, up to four haul-capable robots get a Battery module and an Insulation wrap at the Workshop (the real Fit jobs).</summary>
+        static bool UpgradeRule = Environment.GetEnvironmentVariable("KA_UPGRADE") != "0";
         static bool YearlyTable = Environment.GetEnvironmentVariable("KA_YEARLY") == "1";
 
         /// <summary>One year of bot-run numbers for the yearly table.</summary>
@@ -196,7 +198,7 @@ namespace KardashevAscent.Simulation.Tests.Game
                 }
                 for (int qt = 0; qt < sim.TileCount; qt++) if (sim.HasChargingBay(qt)) bays++;
                 string robots = string.Join(" ", robotSteps.OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Key} {100.0 * kv.Value / Math.Max(1, robotN):0}%"));
-                string grid = $" | GRID: generation {sim.GenerationW / 1e6:0} MW, thin {sim.ThinLinesMeanW / 1e6:0} MW (share {sim.ThinLinesShare:0.00}), HV built {hv} in flight {sim.WireLinks().Count(q => q.HighVoltage && !q.Built)}, panels salvaged for posts {hvSalvaged}";
+                string grid = $" | UPGRADED {sim.Workforce.Robots.Count(r => r.Has(RobotModule.BigBattery) && r.Has(RobotModule.ThermalInsulation))} | GRID: generation {sim.GenerationW / 1e6:0} MW, thin {sim.ThinLinesMeanW / 1e6:0} MW (share {sim.ThinLinesShare:0.00}), HV built {hv} in flight {sim.WireLinks().Count(q => q.HighVoltage && !q.Built)}, panels salvaged for posts {hvSalvaged}";
                 return $"day {day}: panels built {built}, ordered not built {ordered}, HV lines {hv}, charging stations {stations}, tiles with bays {bays}; gen {gen / n / 1e6:0.0} MW, used {used / n / 1e6:0.0} MW, curtailed {curt / n / 1e6:0.0} MW, battery at dawn {(dawn.Count > 0 ? dawn.Average() * 100.0 : double.NaN):0} % of {sim.BatteryCapacityWh / 1e6:0} MWh; stock Cu {sim.Materials[Material.Copper]:0} Al {sim.Materials[Material.Aluminium]:0} Rock {sim.Materials[Material.Rock]:0} Fe {sim.Materials[Material.Iron]:0} kg; robots ({sim.Workforce.Robots.Count}): {robots}; refinery {refW / n / 1e3:0.0} kW mean, running {100.0 * refOn / n:0} % of the time, aluminium made so far {aluMadeKg:0} kg, plants {sim.RefineryCount(RefineryKind.AluminaPlant)}+{sim.RefineryCount(RefineryKind.Electrolyser)}; copper mining task (steps): {string.Join(" / ", copperTask.OrderByDescending(kv => kv.Value).Take(3).Select(kv => kv.Value + "x " + kv.Key))}" + grid;
             }
         }
@@ -207,6 +209,16 @@ namespace KardashevAscent.Simulation.Tests.Game
             double au = SolarConstants.AstronomicalUnit, lum = SolarConstants.SolarLuminosity;
             YearlyTable = true; yearlyOut.Clear();
             string r = Run("Mars-like 5y", new PlanetSolarParams(lum, 1.524 * au, 0.0934, 25.19 * Math.PI / 180.0, 336.0 * Math.PI / 180.0, 24.66, 686.98 * 24.0, 0.25, 0.3, -60.0), StallProbeDays > 0 ? StallProbeDays + 1 : 1826, false);
+            YearlyTable = false;
+            Assert.Fail(Environment.NewLine + r + Environment.NewLine + "YEARLY" + Environment.NewLine + string.Join(Environment.NewLine, yearlyOut) + Environment.NewLine + "PROBE" + Environment.NewLine + string.Join(Environment.NewLine, haulTrace));
+        }
+
+        [Test, Explicit("Balance tool: Mars-like for two game years with a yearly table")]
+        public void MarsTwoYears()
+        {
+            double au = SolarConstants.AstronomicalUnit, lum = SolarConstants.SolarLuminosity;
+            YearlyTable = true; yearlyOut.Clear();
+            string r = Run("Mars-like 2y", new PlanetSolarParams(lum, 1.524 * au, 0.0934, 25.19 * Math.PI / 180.0, 336.0 * Math.PI / 180.0, 24.66, 686.98 * 24.0, 0.25, 0.3, -60.0), StallProbeDays > 0 ? StallProbeDays + 1 : 730, false);
             YearlyTable = false;
             Assert.Fail(Environment.NewLine + r + Environment.NewLine + "YEARLY" + Environment.NewLine + string.Join(Environment.NewLine, yearlyOut) + Environment.NewLine + "PROBE" + Environment.NewLine + string.Join(Environment.NewLine, haulTrace));
         }
@@ -246,6 +258,7 @@ namespace KardashevAscent.Simulation.Tests.Game
             var log = new System.Text.StringBuilder();
 
             // a sensible player orders robots before spending the cargo on anything else
+            var upgradeIds = new HashSet<int>();
             int robotsOrdered = 3;   // the lander brings three
             // (no extra robots yet: the starting copper pays for the forward chargers that make copper mining possible)
             // landing: the tutorial's essentials, then enough panels for the base demand (what Skip does)
@@ -432,6 +445,21 @@ namespace KardashevAscent.Simulation.Tests.Game
                     if (!Enumerable.Range(0, sim.SlotCount(ot)).Any(sl => sim.GetBuilding(ot, sl) == BuildingType.ChargingStation) && sim.IslandHasSource(ot, true))
                         for (int sl = 12; sl < 20; sl++) if (sim.PlaceChargingStation(ot, sl)) break;
                 // (no base chargers on cabled tiles: a power line costs 112 kg of copper a tile; chargers stand on outposts instead)
+
+                // haulers that can carry through the cold: a Battery module and an Insulation wrap on up to four robots, once the advice says a target needs it
+                if (UpgradeRule && hour % 24 == 0 && sim.MilestonesReached >= 2)
+                {
+                    if (upgradeIds.Count < 4 && target.Values.Any(t => t > 0 && sim.ReachAdviceFor(t).Kind == ReachKind.NeedsUpgrade))
+                        foreach (Robot cand in sim.Workforce.Robots.Where(c => RobotCatalog.CanDo(c.Kind, TaskKind.Haul, sim.MilestonesReached) && !upgradeIds.Contains(c.Id)).OrderBy(c => c.Id).Take(4 - upgradeIds.Count))
+                            upgradeIds.Add(cand.Id);
+                    foreach (int uid in upgradeIds)
+                    {
+                        Robot ur = sim.Workforce.GetRobot(uid);
+                        if (ur == null) continue;
+                        if (!ur.Has(RobotModule.BigBattery)) sim.OrderUpgrade(uid, RobotModule.BigBattery);
+                        else if (!ur.Has(RobotModule.ThermalInsulation)) sim.OrderUpgrade(uid, RobotModule.ThermalInsulation);
+                    }
+                }
 
                 // robots, up to a crew of 12
                 if (robotsOrdered < 16 && Cu(sim) > 120.0)
