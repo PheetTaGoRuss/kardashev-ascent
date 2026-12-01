@@ -22,6 +22,7 @@ namespace KardashevAscent.Presentation.UI
         [Range(0f, 1f)] [SerializeField] float textInterval = 0.1f;
 
         UIDocument document;
+        Label speedNote;
         Label date, time, season, power, demand, battery, kLabel, kPlanetLabel, kDetailLabel, kHeading, brownout, toast, buildStock, buildQueue;
         VisualElement stockChips;
         Label thinLines;
@@ -303,6 +304,29 @@ namespace KardashevAscent.Presentation.UI
 
             double t = sim.TimeHours;
             date.text = $"Year {runner.Clock.YearIndex(t) + 1} · Day {runner.Clock.DayOfYear(t)}";
+            // A colony too heavy for the chosen speed: say how fast it really runs (beside the TIME heading, which has the room) instead of stalling frames.
+            if (speedNote == null)
+            {
+                // Absolutely placed beside the TIME heading, so it never widens the block: the top bar's blocks wrap on width.
+                var heading = document.rootVisualElement.Q<Label>("time-heading");
+                if (heading != null && heading.parent != null)
+                {
+                    speedNote = new Label { pickingMode = PickingMode.Ignore };
+                    speedNote.AddToClassList("caption");
+                    speedNote.style.position = Position.Absolute;
+                    speedNote.style.left = 48;
+                    speedNote.style.top = 0;
+                    speedNote.style.color = UiPalette.Muted;
+                    speedNote.style.whiteSpace = WhiteSpace.NoWrap;
+                    heading.parent.style.position = Position.Relative;
+                    heading.parent.Add(speedNote);
+                }
+            }
+            if (speedNote != null)
+            {
+                speedNote.text = runner.FallingBehind ? $"running at {runner.ReachedHoursPerSecond:0} h/s (max)" : "";
+                speedNote.EnableInClassList("hidden", !runner.FallingBehind);
+            }
             double local = runner.LocalTimeAt(sim.BaseTileId);
             time.text = double.IsNaN(local)
                 ? "Star fixed in the sky"
