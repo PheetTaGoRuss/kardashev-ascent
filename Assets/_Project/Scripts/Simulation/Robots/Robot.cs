@@ -33,7 +33,10 @@ namespace KardashevAscent.Simulation.Robots
         public bool OnTemporaryTask { get; internal set; }
 
         /// <summary>Upgrades fitted at the Workshop.</summary>
-        public RobotModule Modules { get; internal set; }
+        public RobotModule Modules { get => modules; internal set { modules = value; ModulesVersion++; } }
+        RobotModule modules;
+        /// <summary>Counts every change of any robot's modules: what a plan that depends on the crew's upgrades is kept against.</summary>
+        internal static int ModulesVersion;
 
         /// <summary>True if it was built with a Na-ion battery (less capacity: <see cref="RobotTech.SodiumCapacityRatio"/>).</summary>
         public bool SodiumBattery { get; internal set; }
