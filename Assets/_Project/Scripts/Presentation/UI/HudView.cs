@@ -406,11 +406,15 @@ namespace KardashevAscent.Presentation.UI
             if (kPlanetLabel != null)
                 kPlanetLabel.tooltip = sim.MilestonesReached >= 10
                     ? "This planet's Type I target was reached."
-                    : "A milestone counts the power the colony USES (loads, robot charging, industry and the battery's round-trip loss), " +
+                    : kPlanetLabel.text + "\n\n" +
+                      "A milestone counts the power the colony USES (loads, robot charging, industry and the battery's round-trip loss), " +
                       "averaged over one whole day and night. A sunny noon does not count. Power made but not used (curtailed: the battery is " +
                       "full and nothing else takes it) does not count either, and neither does power merely stored in the battery. " +
                       "To raise it: build more consumers (industry, workshop, charging) and enough storage to carry the sun into the night.";
             kLabel.tooltip = $"K {sim.KardashevK:0.00} · planet K {sim.PlanetK:0.00} ({Format.Percent(Kardashev.PlanetCompletion(sim.KardashevPowerW, sim.TypeITargetW))})";
+            // The top-bar blocks have fixed widths and cut long text with an ellipsis: the full text is in the tooltip.
+            foreach (Label l in new[] { date, time, season, power, demand, battery, buildQueue })
+                if (l != null) l.tooltip = l.text;
 
             // The grid updates its brownout state on the next tick; while paused, don't warn once panels cover demand.
             bool brownoutNow = NextStepAdvisor.BrownoutNow(sim) && sim.GenerationW < sim.DemandW;
