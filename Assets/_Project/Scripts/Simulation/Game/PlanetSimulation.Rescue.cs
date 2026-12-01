@@ -86,7 +86,14 @@ namespace KardashevAscent.Simulation.Game
             return Math.Max(r.HeaterW, RobotThermal.SteadyHeaterW(coldest, 1.0, r.Has(RobotModule.ThermalInsulation), 0.0));
         }
 
-        bool NeedsRescue(Robot r) => r.IsStranded || (!r.Sheltered && FutureHeaterW(r) > 0.0 && r.Battery.UsableWh / FutureHeaterW(r) < RescueEarlyHours && r.ReserveFraction > r.Battery.StateOfCharge + 1e-9);
+        bool NeedsRescue(Robot r)
+        {
+            if (r.IsStranded) return true;
+            // the cheap tests first, and the forecast heater (a dozen temperature lookups) only once and only for a robot that could be short: the same answer, found sooner
+            if (r.Sheltered || !(r.ReserveFraction > r.Battery.StateOfCharge + 1e-9)) return false;
+            double heater = FutureHeaterW(r);
+            return heater > 0.0 && r.Battery.UsableWh / heater < RescueEarlyHours;
+        }
 
         /// <summary>A robot out in the cold or heat that cannot get back on what it has asks for help this many hours before its battery runs out (game rule, TBD).</summary>
         public const double RescueEarlyHours = 6.0;
@@ -129,23 +136,30 @@ namespace KardashevAscent.Simulation.Game
             double warmWh = RobotThermal.CanCharge(s.BatteryTempC) ? 0.0 : Math.Max(s.HeaterW, 20.0) * 1.5;   // a cold battery is warmed from the cable before it takes charge (the existing rule)
             (Robot, RescueMethod, int, double, double)? best = null;
             string nearest = null; double nearestHours = double.PositiveInfinity; double bestNeed = double.PositiveInfinity, bestSpare = 0.0; bool timeOk = false;
+            // what does not depend on the helper is worked out once, and what depends only on the helper's tile once per tile (a colony has many helpers on one tile)
+            var busy = new HashSet<int>();
+            foreach (RescueOrder ro in rescues) busy.Add(ro.RescuerId);
+            var byTile = new Dictionary<int, (double Hours, double GoWh)>();
+            double? backWh = null; HaulLeg? towLeg = null;
             foreach (Robot h in Workforce.Robots)
             {
-                if (h.Id == s.Id || h.IsShutDown || h.IsStranded || rescues.Any(o => o.RescuerId == h.Id) || h.Activity == RobotActivity.Maintenance) continue;
-                double goH = Routes.HoursBetween(h.Tile, s.Tile) / Math.Max(0.1, h.Attribute(RobotAttribute.Speed));
+                if (h.Id == s.Id || h.IsShutDown || h.IsStranded || busy.Contains(h.Id) || h.Activity == RobotActivity.Maintenance) continue;
+                if (!byTile.TryGetValue(h.Tile, out var tileCost)) byTile[h.Tile] = tileCost = (Routes.HoursBetween(h.Tile, s.Tile), double.NaN);
+                double goH = tileCost.Hours / Math.Max(0.1, h.Attribute(RobotAttribute.Speed));
                 if (double.IsInfinity(goH)) continue;
                 if (goH < nearestHours) { nearestHours = goH; nearest = $"robot {h.Id}"; }
                 if (goH + RescueHandlingHours > budgetHours) continue;
                 timeOk = true;
-                double go = HaulLegCost(h.Tile, s.Tile, 0.0).TotalWh;
+                if (double.IsNaN(tileCost.GoWh)) byTile[h.Tile] = tileCost = (tileCost.Hours, HaulLegCost(h.Tile, s.Tile, 0.0).TotalWh);
+                double go = tileCost.GoWh;
                 double spare = SpareWh(h);
                 // jump: out, the cable transfer through the converter, and home from there
                 double jumpWh = go + (needWh + warmWh) / JumpChargeEfficiency;
                 if (goH < nearestHours + 1e-9) { bestNeed = Math.Min(bestNeed, jumpWh); bestSpare = spare; }
-                double back = HaulLegCost(s.Tile, NearestShelter(s.Tile) >= 0 ? NearestShelter(s.Tile) : s.Tile, 0.0).TotalWh;
+                double back = backWh ??= HaulLegCost(s.Tile, shelter >= 0 ? shelter : s.Tile, 0.0).TotalWh;   // shelter is NearestShelter(s.Tile)
                 if ((!RescueMethodOverride.HasValue || RescueMethodOverride == RescueMethod.Jump) && 1.2 * (jumpWh + back) <= spare && (!best.HasValue || jumpWh + back < best.Value.Item4)) best = (h, RescueMethod.Jump, shelter, jumpWh + back, goH + RescueHandlingHours);
                 // tow: out, then the stranded robot's mass as cargo to the shelter (the haul physics)
-                var tow = HaulLegCost(s.Tile, shelter, HaulPhysics.DefaultRobotMassKg);
+                var tow = towLeg ??= HaulLegCost(s.Tile, shelter, HaulPhysics.DefaultRobotMassKg);
                 double towWh = go + tow.TotalWh;
                 double towH = goH + RescueHandlingHours + Routes.HoursBetween(s.Tile, shelter) / Math.Max(0.1, h.Attribute(RobotAttribute.Speed));   // the robot must live to the shelter
                 if (towH > budgetHours) continue;
@@ -170,10 +184,13 @@ namespace KardashevAscent.Simulation.Game
         {
             if (!RescueEnabled || Workforce == null || Routes == null) return;
             // new requests
-            foreach (Robot s in Workforce.Robots.ToList())
+            var robots = Workforce.Robots;
+            for (int ri = 0, rn = robots.Count; ri < rn && ri < robots.Count; ri++)
             {
+                Robot s = robots[ri];
                 if (rescueBackoffUntil.TryGetValue(s.Id, out double until) && TimeHours < until) continue;   // a rescue just failed to finish: wait before asking again
-                if (!NeedsRescue(s) || rescues.Any(o => o.StrandedId == s.Id)) { if (!NeedsRescue(s)) rescueRefusals.Remove(s.Id); continue; }
+                if (!NeedsRescue(s)) { rescueRefusals.Remove(s.Id); continue; }
+                if (rescues.Count > 0 && rescues.Any(o => o.StrandedId == s.Id)) continue;
                 if (StormAt(s.Tile) && double.IsInfinity(DeadlineOf(s))) { rescueRefusals[s.Id] = "a storm is over it: the rescue waits until it passes"; continue; }
                 var plan = PlanRescue(s, out string why);
                 if (!plan.HasValue)
@@ -194,6 +211,7 @@ namespace KardashevAscent.Simulation.Game
                 Log($"Robot {s.Id}", "Rescue", p.Wh, "Wh", $"R{s.Id}", $"Robot {p.Rescuer.Id} goes to help robot {s.Id} on tile {s.Tile}: {(p.Method == RescueMethod.Jump ? "a jump charge through a cable" : "a tow to the shelter on tile " + p.Shelter)} (about {p.Wh:0} Wh, {p.Hours:0.#} h" + (double.IsInfinity(order.DeadlineHours) ? ")." : $", before it is lost in {order.DeadlineHours - TimeHours:0.#} h)."), s.Id);
             }
             // orders under way
+            if (rescues.Count == 0) return;
             foreach (RescueOrder o in rescues.ToList())
             {
                 Robot s = Workforce.GetRobot(o.StrandedId), h = Workforce.GetRobot(o.RescuerId);

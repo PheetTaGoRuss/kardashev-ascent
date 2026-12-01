@@ -121,6 +121,6 @@ namespace KardashevAscent.Simulation.Tests.Game
         }
 
         /// <summary>2 x the time measured on the author's machine on 2026-12-01 ([rule] TBD): a regression guard, not a target.</summary>
-        const double BudgetMsPerHour = 4_300.0;   // measured 2134 ms per game hour
+        const double BudgetMsPerHour = 450.0;   // 2 x the 225 ms per game hour measured after the speed-ups (2134 before)
     }
 }
