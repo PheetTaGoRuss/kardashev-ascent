@@ -49,21 +49,24 @@ namespace KardashevAscent.Simulation.Game
         }
 
         /// <summary>Is a one-way build trip to this tile allowed for this robot? Simulated hour by hour from the robot's arrival.</summary>
-        readonly Dictionary<(int Robot, int Tile, int Sites), (double Stamp, double Wh, int Tile2, OutpostVerdict Verdict)> verdictCache = new Dictionary<(int, int, int), (double, double, int, OutpostVerdict)>();
+        readonly Dictionary<(int Robot, int Tile, long Sites), (double Stamp, double Wh, int Tile2, OutpostVerdict Verdict)> verdictCache = new Dictionary<(int, int, long), (double, double, int, OutpostVerdict)>();
 
         /// <summary>The verdict, kept for three hours of game time while the robot's charge has not moved by more than 100 Wh (the hourly simulation is not cheap).</summary>
         public OutpostVerdict OneWayVerdict(Robot r, int tile)
         {
-            var key = (r.Id, tile, Build.QueueCount * 1000 + SlotsUsedOn(tile));
+            // the load it would carry (or already carries): carry-and-build, where no ordinary haul reaches the tile
+            double carried = inventories.MassAt(Logistics.PlaceId.Cargo(r.Id));
+            double cargoKg = carried > 1e-9 ? carried : (LogisticsEnabled ? PlanKg(CarryPlan(r, tile)) : 0.0);
+            var key = (r.Id, tile, (long)(Build.QueueCount * 1000 + SlotsUsedOn(tile)) + (long)Math.Round(cargoKg) * 1_000_000L);
             if (verdictCache.TryGetValue(key, out var c) && TimeHours - c.Stamp < 3.0 && TimeHours >= c.Stamp && Math.Abs(c.Wh - r.Battery.UsableWh) < 100.0 && c.Tile2 == r.Tile) return c.Verdict;
-            OutpostVerdict v = ComputeOneWayVerdict(r, tile);
+            OutpostVerdict v = ComputeOneWayVerdict(r, tile, false, cargoKg);
             verdictCache[key] = (TimeHours, r.Battery.UsableWh, r.Tile, v);
             return v;
         }
 
         int SlotsUsedOn(int tile) { int n = 0; for (int sl = 0; sl < SlotCount(tile); sl++) if (GetBuilding(tile, sl) != BuildingType.None) n++; return n; }
 
-        OutpostVerdict ComputeOneWayVerdict(Robot r, int tile, bool assumeFullBattery = false)
+        OutpostVerdict ComputeOneWayVerdict(Robot r, int tile, bool assumeFullBattery = false, double cargoKg = 0.0)
         {
             Movement mv = Workforce.Movement;
             if (!WiredGrid || IsPowered(tile) || mv == null) return new OutpostVerdict(false, false, 0, "");
@@ -80,7 +83,9 @@ namespace KardashevAscent.Simulation.Game
             double cap = r.Battery.CapacityWh * Math.Min(r.Battery.ColdFactor, coldFactor);
             double have = Math.Max(0.0, (assumeFullBattery ? r.Battery.CapacityWh * r.Battery.ColdFactor : r.Battery.UsableWh) - r.Battery.CapacityWh * Math.Max(0.0, r.Battery.ColdFactor - coldFactor));
             // the builder travels light: the kit is hauled to the outpost's depot beforehand (ordinary round-trip hauls, KI-46), so only its own mass is counted here
-            double outbound = mv.EnergyWh(go) / r.Attribute(RobotAttribute.EnergyEfficiency) + mv.TripClimbWh(r, r.Tile, tile) + heaterW * go;
+            // with a load aboard (carry-and-build) the drive costs more in proportion to the mass; the climb and the heater are as before
+            double loadFactor = cargoKg > 0.0 ? Logistics.HaulPhysics.LoadFactor(Logistics.HaulPhysics.DefaultRobotMassKg, cargoKg) : 1.0;
+            double outbound = mv.EnergyWh(go) * loadFactor / r.Attribute(RobotAttribute.EnergyEfficiency) + mv.TripClimbWh(r, r.Tile, tile) + heaterW * go;
             // Panel-first bootstrap (decided 2026-11-25, director's delegate): the outpost is built in stages, panels first, then the station, then the rest. A finished panel feeds a robot parked on
             // its tile directly (its DC output, at most its present output): first the robot's heater, then the battery with the surplus (a field technique; the surplus warming the battery
             // enough to charge is a game rule, TBD). Once the station stands the robot is sheltered: no heater, all the output charges it. The stages are simulated hour by hour from arrival.

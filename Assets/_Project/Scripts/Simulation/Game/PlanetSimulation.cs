@@ -207,7 +207,7 @@ namespace KardashevAscent.Simulation.Game
             { long pt = SimProfile.Start(); AdvanceFieldWork(dt); SimProfile.Stop("AdvanceFieldWork", pt); }
             { long pt = SimProfile.Start(); EvaluateRules(); SimProfile.Stop("EvaluateRules", pt); }   // step 7a: rules evaluate (mission operations 5.3)
             { long pt = SimProfile.Start(); if (!Debug.FastForward || TimeHours - lastPlanHours >= DebugOptions.PlanEveryHours - 1e-9) { lastPlanHours = TimeHours; PlanHauls(); } SimProfile.Stop("PlanHauls", pt); }
-            { long pt = SimProfile.Start(); Settle(null); SimProfile.Stop("Settle", pt); }
+            { long pt = SimProfile.Start(); Settle(null); StepCarriers(); SimProfile.Stop("Settle", pt); }
             // Used power: what reached the loads (the Workshop's included) or went into the battery; curtailed power is not used.
             // What the priority loads took beyond the network and the robots' critical charging is the Workshop's, the refineries'
             // and the colony computing's: power used all the same (found by the 60-day energy-closure runs, mission operations P5).

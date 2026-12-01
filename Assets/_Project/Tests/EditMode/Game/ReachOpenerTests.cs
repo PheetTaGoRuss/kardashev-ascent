@@ -121,6 +121,47 @@ namespace KardashevAscent.Simulation.Tests.Game
         }
 
         [Test]
+        public void CarryAndBuild_BringsTheFirstPanelsMaterials_WhereNoHaulCanGo_AndTheRobotSurvives()
+        {
+            double au = SolarConstants.AstronomicalUnit, lum = SolarConstants.SolarLuminosity;
+            var mars = new PlanetSolarParams(lum, 1.524 * au, 0.0934, 25.19 * Math.PI / 180.0, 336.0 * Math.PI / 180.0, 24.66, 686.98 * 24.0, 0.25, 0.3, -60.0);
+            // the first refused tiles, nearest first, are tried until one takes an outpost order that a robot may go to one way
+            var probe = new PlanetSimulation(Sphere, Surface, mars) { WiredGrid = true, LogisticsEnabled = true, WeatherEnabled = false };
+            probe.Debug.FreeBuilding = true;
+            probe.PlaceChargingStation(probe.BaseTileId, 0); probe.PlacePanel(probe.BaseTileId, 1, 0.35, Math.PI); probe.PlaceBattery(probe.BaseTileId, 2); probe.WireAllBuildings();
+            probe.Tick(0.5);
+            var refused = Enumerable.Range(0, probe.TileCount).Where(t => t != probe.BaseTileId && !probe.GetTile(t).IsWater && probe.IsOpenGround(t) && probe.Routes != null
+                && !double.IsInfinity(probe.Routes.HoursBetween(probe.BaseTileId, t))
+                && probe.FeasiblePayloadKg(probe.BaseTileId, t, PlanetSimulation.BasePayloadKg) < PlanetSimulation.MinHaulLoadKg)
+                .OrderBy(t => probe.Routes.HoursBetween(probe.BaseTileId, t)).Take(40).ToList();
+            Assert.IsNotEmpty(refused);
+            bool tested = false;
+            foreach (int tile in refused)
+            {
+                var sim = new PlanetSimulation(Sphere, Surface, mars) { WiredGrid = true, LogisticsEnabled = true, WeatherEnabled = false };
+                sim.Debug.FreeBuilding = true;
+                sim.PlaceChargingStation(sim.BaseTileId, 0); sim.PlacePanel(sim.BaseTileId, 1, 0.35, Math.PI); sim.PlaceBattery(sim.BaseTileId, 2); sim.WireAllBuildings();
+                sim.Tick(0.5);
+                sim.Debug.FreeBuilding = false;
+                foreach (KardashevAscent.Simulation.Resources.Material m in KardashevAscent.Simulation.Resources.Materials.All) sim.Materials.Add(m, 20000.0);
+                string orderErr = sim.OrderOutpost(tile, 1);
+                if (orderErr != null) { TestContext.WriteLine($"tile {tile}: order refused: {orderErr}"); continue; }
+                Robot builder = sim.Workforce.Robots.FirstOrDefault(r => sim.OneWayVerdict(r, tile).Allowed);
+                if (builder == null) { TestContext.WriteLine($"tile {tile}: no one-way: {sim.OutpostTextAtFullCharge(tile)}"); continue; }
+                TestContext.WriteLine($"tile {tile}: one-way allowed for robot {builder.Id}: {sim.OneWayVerdict(builder, tile).Text}");
+                int robotsBefore = sim.Workforce.Robots.Count;
+                for (int h = 0; h < 600; h++) sim.Tick(1.0);
+                TestContext.WriteLine($"loads started {sim.CarryLoadsStarted}, delivered {sim.CarryLoadsDelivered}; robots {robotsBefore} -> {sim.Workforce.Robots.Count}");
+                Assert.GreaterOrEqual(sim.CarryLoadsStarted, 1, "a load was taken at the stop");
+                Assert.GreaterOrEqual(sim.CarryLoadsDelivered, 1, "and delivered to the tile");
+                Assert.AreEqual(robotsBefore, sim.Workforce.Robots.Count, "nobody was lost");
+                tested = true;
+                break;
+            }
+            if (!tested) Assert.Ignore("no refused tile among the nearest took a one-way outpost order");
+        }
+
+        [Test]
         public void ReachOpener_SaysSoWhenTheTargetIsAlreadyInReach()
         {
             var sim = Colony();
