@@ -243,11 +243,11 @@ namespace KardashevAscent.EditorTools
                     else Log("tile: needs a tile id and a running game");
                     return true;
                 }
-                case "reach":
+                case "reachopen":
                 {
-                    // reach <tile>: what the tile panel's reach line is built from, to the log
+                    // reachopen <tile>: what the tile panel's reach line is built from, to the log
                     var sim = Runner()?.Simulation;
-                    if (sim == null || !int.TryParse(argument, out int target)) { Log("reach: needs a tile id and a running game"); return true; }
+                    if (sim == null || !int.TryParse(argument, out int target)) { Log("reachopen: needs a tile id and a running game"); return true; }
                     var (opener, why) = sim.ReachOpener(target);
                     Log($"REACH tile={target} -> opener={opener} why={why ?? "(none)"} supply={sim.SupplyProblem(target) ?? "(none)"}");
                     return true;
@@ -826,7 +826,7 @@ namespace KardashevAscent.EditorTools
                             Log($"ROBOT {r.Id} {r.Kind} tile={r.Tile} activity={r.Activity} task={(r.Task.HasValue ? r.Task.Value.Kind + "@" + r.Task.Value.Tile : "-")} battery={r.Battery.StoredWh:0}Wh stranded={r.IsStranded} charger={r.ChargerExists} connected={r.Connected} cond={r.Condition:0.00} program={sim.Workforce.EffectiveProgram(r)} surveyPriority={sim.Workforce.ProgramPriority(r, KardashevAscent.Simulation.Robots.TaskKind.Survey)} buildPriority={sim.Workforce.ProgramPriority(r, KardashevAscent.Simulation.Robots.TaskKind.Build)} available={r.Available} shutdown={r.IsShutDown} milestones={sim.MilestonesReached}");
                     return true;
                 }
-                case "reach":
+                case "reachopen":
                 {
                     var sim = Runner()?.Simulation;
                     int inRange = 0, far = 0, cut = 0, land = 0;
