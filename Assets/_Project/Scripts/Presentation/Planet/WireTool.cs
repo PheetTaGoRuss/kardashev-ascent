@@ -83,10 +83,13 @@ namespace KardashevAscent.Presentation.Planet
             Say(on ? "Wire tool: click a tile, then the next tile along." : "");
         }
 
-        void Say(string text)
+        bool messageIsProblem;
+
+        void Say(string text, bool problem = false)
         {
             message = text;
-            messageUntil = Time.unscaledTime + 4f;
+            messageIsProblem = problem;
+            messageUntil = Time.unscaledTime + (problem ? 10f : 4f);   // a refusal stays up long enough to read
         }
 
         void Update()
@@ -150,7 +153,7 @@ namespace KardashevAscent.Presentation.Planet
                 }
                 else
                 {
-                    Say(sim.WireProblem ?? "No wire there.");
+                    Say("Wire refused: " + (sim.WireProblem ?? "no wire there."), true);
                     first = tile;   // start again from the tile just clicked
                 }
             }
@@ -167,7 +170,11 @@ namespace KardashevAscent.Presentation.Planet
                 ? $"WIRE TOOL · {(lineKind == 0 ? "power" : lineKind == 1 ? "high-voltage" : lineKind == 2 ? "AC 33 kV" : "AC 500 kV")} line · click a tile, then the next tile along · Tab: switch line · X / Esc: stop · blue OUT = gives power, orange IN = takes power\\n{message}"
                 : message;
             float height = Active ? 52f : 28f;
+            Color old = GUI.contentColor;
+            if (messageIsProblem && Time.unscaledTime <= messageUntil)
+                GUI.contentColor = new Color(1f, 0.62f, 0.35f);   // a refusal reads as a warning
             GUI.Box(new Rect(Screen.width / 2f - 400f, UiLayout.ClearBottomY - height - 8f, 800f, height), text.Replace("\\n", "\n"), style);
+            GUI.contentColor = old;
         }
     }
 }

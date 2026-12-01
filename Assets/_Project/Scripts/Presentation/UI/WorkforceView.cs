@@ -33,7 +33,7 @@ namespace KardashevAscent.Presentation.UI
         int targetGroupId = -1;
         /// <summary>The robot the TASKS Reserve buttons act on.</summary>
         int targetRobotId = -1;
-        Label subtitle, summary, notes, workshopMessage;
+        Label subtitle, summary, chargerWait, notes, workshopMessage;
         InfoTip summaryTip;
         readonly System.Collections.Generic.HashSet<int> openGroups = new System.Collections.Generic.HashSet<int>();
         float nextRefresh;
@@ -56,6 +56,7 @@ namespace KardashevAscent.Presentation.UI
             groupsHolder = root.Q("groups");
             subtitle = root.Q<Label>("subtitle");
             summary = root.Q<Label>("summary");
+            chargerWait = root.Q<Label>("charger-wait");
             notes = root.Q<Label>("notes");
             if (summary != null)
                 summaryTip = InfoTip.After(summary, "");   // the full line behind "i" (director 2026-11-15)
@@ -112,6 +113,18 @@ namespace KardashevAscent.Presentation.UI
             bool shortOf = !sim.ConstructionShortfall.IsEmpty;
             summary.text = $"{w.Robots.Count} robots · {working} working · {sim.ConstructionQueueCount} sites" +
                            (shortOf ? " · short" : "") + (blocked + help > 0 ? $" · {blocked + help} stuck" : "");
+            if (chargerWait != null)
+            {
+                // robots that need a charge (or are flat) but have no free charger: one header line instead of a line per robot
+                int waitingForCharger = 0;
+                foreach (Robot r in w.Robots)
+                    if (r.Shutdown == ShutdownKind.Energy || (r.NeedsCharge && r.Activity != RobotActivity.Charging))
+                        waitingForCharger++;
+                chargerWait.EnableInClassList("hidden", waitingForCharger == 0);
+                chargerWait.text = waitingForCharger == 1 ? "1 robot waiting for a charger: build more Charging stations"
+                                                          : $"{waitingForCharger} robots waiting for a charger: build more Charging stations";
+                chargerWait.style.color = UiPalette.Warning;
+            }
             summary.style.color = shortOf || blocked + help > 0 ? UiPalette.Warning : StyleKeyword.Null;
             if (summaryTip != null) summaryTip.Text = $"{w.Robots.Count} robot{(w.Robots.Count == 1 ? "" : "s")} · {working} working · " +
                            $"{sim.ConstructionQueueCount} site{(sim.ConstructionQueueCount == 1 ? "" : "s")} waiting · " +

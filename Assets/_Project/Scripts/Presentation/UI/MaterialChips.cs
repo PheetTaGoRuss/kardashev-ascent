@@ -28,7 +28,14 @@ namespace KardashevAscent.Presentation.UI
                 case Material.Salt: return new Color(0.96f, 0.95f, 0.92f);
                 case Material.Alumina: return new Color(1.00f, 0.96f, 0.80f);       // cream powder, apart from salt and aluminium
                 case Material.PureAluminium: return new Color(0.80f, 0.90f, 1.00f);
-                default: return new Color(0.50f, 0.40f, 0.30f);   // rock
+                case Material.Oxygen: return new Color(0.55f, 0.85f, 1.00f);          // pale sky blue
+                case Material.Chlorine: return new Color(0.70f, 0.90f, 0.20f);        // yellow-green, like the gas
+                case Material.ElectronicWaste: return new Color(0.20f, 0.65f, 0.45f); // circuit-board green
+                case Material.Rust: return new Color(0.72f, 0.28f, 0.12f);            // orange-red rust
+                case Material.SodiumHydroxide: return new Color(0.98f, 0.62f, 0.78f); // pink, apart from sodium yellow
+                case Material.LithiumHydroxide: return new Color(0.62f, 0.52f, 0.85f);// deeper violet than lithium
+                case Material.Rock: return new Color(0.50f, 0.40f, 0.30f);
+                default: return new Color(0.90f, 0.20f, 0.90f);   // a material with no colour yet: loud magenta (MaterialChipTests catches it)
             }
         }
 
@@ -48,7 +55,14 @@ namespace KardashevAscent.Presentation.UI
                 case Material.Salt: return "NaCl";
                 case Material.Alumina: return "Al₂O₃";
                 case Material.PureAluminium: return "Al+";
-                default: return "Rk";
+                case Material.Oxygen: return "O₂";
+                case Material.Chlorine: return "Cl₂";
+                case Material.ElectronicWaste: return "eW";
+                case Material.Rust: return "FeOOH";   // goethite, as the Material doc says
+                case Material.SodiumHydroxide: return "NaOH";
+                case Material.LithiumHydroxide: return "LiOH";
+                case Material.Rock: return "Rk";
+                default: return "?";   // a material with no symbol yet (MaterialChipTests catches it)
             }
         }
 
@@ -69,6 +83,12 @@ namespace KardashevAscent.Presentation.UI
                 case Material.Salt: return "the source of sodium";
                 case Material.Alumina: return "aluminium oxide: smelted into aluminium";
                 case Material.PureAluminium: return "refined aluminium";
+                case Material.Oxygen: return "breathing gas, a by-product of aluminium smelting";
+                case Material.Chlorine: return "toxic gas from making sodium: never vent it";
+                case Material.ElectronicWaste: return "hazardous boards and cells of a destroyed robot";
+                case Material.Rust: return "iron gone to oxide in damp air: smelt it back to iron";
+                case Material.SodiumHydroxide: return "hazardous lye: sodium that met moist air";
+                case Material.LithiumHydroxide: return "hazardous: lithium that met moist air";
                 default: return "raw rock: refined into metals";
             }
         }

@@ -393,6 +393,34 @@ namespace KardashevAscent.EditorTools
                 case "savegame":
                     UnityEngine.Object.FindFirstObjectByType<Presentation.Game.SaveGameController>()?.Save();
                     return true;
+                case "loadgame":
+                    UnityEngine.Object.FindFirstObjectByType<Presentation.Game.SaveGameController>()?.Load();
+                    return true;
+                case "clickx":
+                {
+                    // Press the first visible UI Toolkit button whose trimmed text equals the argument (case-insensitive).
+                    string wanted = (argument ?? "").Trim();
+                    foreach (var doc in UnityEngine.Object.FindObjectsByType<UnityEngine.UIElements.UIDocument>(FindObjectsSortMode.None))
+                    {
+                        if (doc.rootVisualElement == null) continue;
+                        UnityEngine.UIElements.Button hit = null;
+                        UnityEngine.UIElements.UQueryExtensions.Query<UnityEngine.UIElements.Button>(doc.rootVisualElement).ForEach(b =>
+                        {
+                            if (hit == null && b.resolvedStyle.display != UnityEngine.UIElements.DisplayStyle.None && b.worldBound.width > 0f
+                                && b.text != null && string.Equals(b.text.Trim(), wanted, StringComparison.OrdinalIgnoreCase))
+                                hit = b;
+                        });
+                        if (hit == null) continue;
+                        using (var e = UnityEngine.UIElements.NavigationSubmitEvent.GetPooled())
+                        {
+                            e.target = hit;
+                            hit.SendEvent(e);
+                        }
+                        return true;
+                    }
+                    Log("no button equal to: " + wanted);
+                    return true;
+                }
                 case "layoutinfo":
                     foreach (var doc in UnityEngine.Object.FindObjectsByType<UnityEngine.UIElements.UIDocument>(FindObjectsSortMode.None))
                     {
