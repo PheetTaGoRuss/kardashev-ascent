@@ -53,6 +53,7 @@ namespace KardashevAscent.Simulation.Game
             double[] heights = ClimbEnabled ? TileHeightsM() : null;
             // the climb is planned at the high end of the relief range until the terrain is surveyed (decided 2026-11-24)
             double scale = ClimbScale();
+            bool insulated = AnyInsulatedRobot() && (PlanningHauler()?.Has(RobotModule.ThermalInsulation) ?? false);   // plans are made for the colony's best hauler (insulated or not), not a plain robot
             int at = from;
             double bodyC = RobotThermal.ShelterBatteryC, minBodyC = bodyC;
             foreach (int t in route)
@@ -63,7 +64,7 @@ namespace KardashevAscent.Simulation.Game
                 if (heights != null)
                     climb += HaulPhysics.ClimbEnergyWh(HaulPhysics.DefaultRobotMassKg, cargoKg, SurfaceGravityMs2, heights[t] - heights[at], 1.0) * HaulPhysics.ClimbEffortShare * scale;
                 // one lumped body: a leg starts at a charger or shelter (body at the shelter temperature) and the body cools along the way, so the heater only runs once it would pass its limit
-                var lump = RobotThermal.Step(bodyC, DiurnalAirTemperatureAt(t, clock) + (legAnomalyK != null ? legAnomalyK(t, clock - TimeHours) : 0.0), step, 1.0, false, power, true, false);
+                var lump = RobotThermal.Step(bodyC, DiurnalAirTemperatureAt(t, clock) + (legAnomalyK != null ? legAnomalyK(t, clock - TimeHours) : 0.0), step, 1.0, insulated, power, true, false);
                 heater += lump.HeaterW * step; bodyC = lump.BodyC; minBodyC = Math.Min(minBodyC, lump.MinC);
                 clock += step;
                 at = t;
@@ -265,14 +266,47 @@ namespace KardashevAscent.Simulation.Game
             return coldShare;
         }
 
+        int insulatedVersion = -1, insulatedCount = -1; bool anyInsulated;
+
+        /// <summary>True when some robot has the thermal insulation module (kept against the crew's module changes, so plain colonies pay nothing).</summary>
+        bool AnyInsulatedRobot()
+        {
+            var robots = Workforce.Robots;
+            if (insulatedVersion == Robot.ModulesVersion && insulatedCount == robots.Count) return anyInsulated;
+            anyInsulated = false;
+            foreach (Robot r in robots) if (r.Has(RobotModule.ThermalInsulation)) { anyInsulated = true; break; }
+            insulatedVersion = Robot.ModulesVersion; insulatedCount = robots.Count;
+            return anyInsulated;
+        }
+
+        /// <summary>
+        /// The robot hauls are planned for ([rule] TBD, decided 2026-12-02): the one with the most usable charge in the cold, its battery (as it is now) times its cold capacity share (an insulated robot
+        /// keeps its battery warmer). With no insulated robot this is the one with the biggest battery, the first of equals, exactly as before. Null with no robots.
+        /// </summary>
+        Robot PlanningHauler()
+        {
+            bool insulatedColony = AnyInsulatedRobot();
+            Robot best = null; double bestWh = double.NegativeInfinity;
+            foreach (Robot r in Workforce.Robots)
+            {
+                double wh = r.Battery.CapacityWh;
+                if (insulatedColony)
+                {
+                    double bodyC = r.Has(RobotModule.ThermalInsulation) ? Math.Max(RobotThermal.OperatingMinC, RobotTech.InsulatedBatteryC) : RobotThermal.OperatingMinC;
+                    wh *= RobotBattery.ColdCapacityFactor(bodyC);
+                }
+                if (wh > bestWh) { bestWh = wh; best = r; }
+            }
+            return best;
+        }
+
         /// <summary>
         /// Usable charge for one leg given the temperature the body reaches on it (one lumped body, 2026-11-26): the battery has the body temperature, so a short leg out of shelter keeps
         /// most of its capacity and only a leg long enough for the body to reach its cold limit gets the cold-limit share. Infinity when the colony has no robots.
         /// </summary>
         public double LegBudgetFor(HaulLeg leg)
         {
-            double best = 0.0;
-            foreach (Robot r in Workforce.Robots) best = Math.Max(best, r.Battery.CapacityWh);
+            double best = PlanningHauler()?.Battery.CapacityWh ?? 0.0;
             if (best <= 0.0) return double.PositiveInfinity;
             return best * (RobotSpecs.ResumeWorkFraction - RobotSpecs.ReturnToChargeFraction) * Math.Min(RobotBattery.ColdCapacityFactor(leg.MinBodyC), adviceColdShareCap);
         }
@@ -282,8 +316,7 @@ namespace KardashevAscent.Simulation.Game
         {
             get
             {
-                double best = 0.0;
-                foreach (Robot r in Workforce.Robots) best = Math.Max(best, r.Battery.CapacityWh);
+                double best = PlanningHauler()?.Battery.CapacityWh ?? 0.0;
                 return best <= 0.0 ? double.PositiveInfinity : best * (RobotSpecs.ResumeWorkFraction - RobotSpecs.ReturnToChargeFraction) * Math.Min(ColdCapacityShare(), adviceColdShareCap);   // a robot sets off from the 80 % charge and keeps its 20 % floor
             }
         }

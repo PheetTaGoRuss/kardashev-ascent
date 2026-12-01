@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using KardashevAscent.Simulation.Game;
 using KardashevAscent.Simulation.Planet;
+using KardashevAscent.Simulation.Robots;
 using KardashevAscent.Simulation.Solar;
 using NUnit.Framework;
 
@@ -93,6 +94,30 @@ namespace KardashevAscent.Simulation.Tests.Game
                 sim.Tick(1.5);
             }
             Assert.GreaterOrEqual(sim.FeasiblePayloadKg(sim.BaseTileId, target, PlanetSimulation.BasePayloadKg), PlanetSimulation.MinHaulLoadKg, "the chain made the target reachable");
+        }
+
+        [Test]
+        public void AnInsulatedBigBatteryHauler_ReachesATileAPlainRobotCannot()
+        {
+            double au = SolarConstants.AstronomicalUnit, lum = SolarConstants.SolarLuminosity;
+            var mars = new PlanetSolarParams(lum, 1.524 * au, 0.0934, 25.19 * Math.PI / 180.0, 336.0 * Math.PI / 180.0, 24.66, 686.98 * 24.0, 0.25, 0.3, -60.0);
+            var sim = new PlanetSimulation(Sphere, Surface, mars) { LogisticsEnabled = true, WeatherEnabled = false };
+            sim.Debug.FreeBuilding = true;
+            sim.PlaceChargingStation(sim.BaseTileId, 0); sim.PlacePanel(sim.BaseTileId, 1, 0.35, Math.PI); sim.PlaceBattery(sim.BaseTileId, 2); sim.WireAllBuildings();
+            sim.Tick(0.5);
+            var land = Enumerable.Range(0, sim.TileCount).Where(t => t != sim.BaseTileId && !sim.GetTile(t).IsWater && sim.IsOpenGround(t) && sim.Routes != null
+                && !double.IsInfinity(sim.Routes.HoursBetween(sim.BaseTileId, t))).OrderBy(t => sim.Routes.HoursBetween(sim.BaseTileId, t)).ToList();
+            var refused = land.Where(t => sim.FeasiblePayloadKg(sim.BaseTileId, t, PlanetSimulation.BasePayloadKg) < PlanetSimulation.MinHaulLoadKg).ToList();
+            Assert.IsNotEmpty(refused);
+            double plainBudget = sim.LegBudgetWh;
+            Robot hauler = sim.Workforce.Robots[0];
+            hauler.Modules = RobotModule.ThermalInsulation | RobotModule.BigBattery;
+            hauler.Battery = new RobotBattery(hauler.DesignBatteryWh);
+            sim.Tick(1.5);   // the plans are kept for a game hour
+            Assert.Greater(sim.LegBudgetWh, plainBudget - 1e-9, "the best hauler has the bigger battery");
+            int nowReached = refused.Count(t => sim.FeasiblePayloadKg(sim.BaseTileId, t, PlanetSimulation.BasePayloadKg) >= PlanetSimulation.MinHaulLoadKg);
+            TestContext.WriteLine($"{refused.Count} tiles refused for a plain crew; {nowReached} reachable with an insulated big-battery hauler");
+            Assert.Greater(nowReached, 0, "an insulated big-battery robot reaches tiles a plain robot cannot");
         }
 
         [Test]
