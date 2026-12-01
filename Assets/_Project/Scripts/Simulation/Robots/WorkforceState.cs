@@ -12,6 +12,21 @@ namespace KardashevAscent.Simulation.Robots
         public int GroupCapacity;
         public List<RobotRecord> Robots = new List<RobotRecord>();
         public List<GroupRecord> Groups = new List<GroupRecord>();
+        /// <summary>Version 72: the player's group templates, kept with the save (older saves have none).</summary>
+        public List<GroupTemplateRecord> Templates = new List<GroupTemplateRecord>();
+    }
+
+    /// <summary>A group's settings kept as a template (workforce v2 stage G): task priorities, tie order, operating program, repair rule. The facility tile is left out.</summary>
+    [Serializable]
+    public sealed class GroupTemplateRecord
+    {
+        public string Name;
+        /// <summary>One TaskPriority per TaskKind, in enum order.</summary>
+        public int[] Priorities = new int[0];
+        public int Program;
+        public double MaintenanceBelow;
+        /// <summary>Tie order as TaskKind ints; empty = the default order.</summary>
+        public int[] Ranking = new int[0];
     }
 
     [Serializable]
