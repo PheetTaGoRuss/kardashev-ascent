@@ -42,6 +42,17 @@ namespace KardashevAscent.Presentation.UI
         readonly Dictionary<int, Button> rescueButtons = new Dictionary<int, Button>();
         readonly Dictionary<int, Label> vitalLabels = new Dictionary<int, Label>();
 
+        // stage G: overview counts and filter, the robot inspection panel, group templates
+        enum RobotFilter { All, Active, Charging, Maintenance, Disabled, WaitingForCharger }
+        RobotFilter filter = RobotFilter.All;
+        VisualElement overview, mainList, inspectHolder;
+        readonly Dictionary<RobotFilter, Button> countChips = new Dictionary<RobotFilter, Button>();
+        int inspectedRobotId = -1;
+        string inspectKey;
+        /// <summary>Per group: the template its Apply button uses (an index into WorkforceTemplates.All()), and the text for Save.</summary>
+        readonly Dictionary<int, int> templateChoice = new Dictionary<int, int>();
+        readonly Dictionary<int, string> templateName = new Dictionary<int, string>();
+
         public bool Visible { get; private set; }
         public KeyCode ToggleKey => toggleKey;
 
@@ -63,6 +74,27 @@ namespace KardashevAscent.Presentation.UI
             workshopMessage = root.Q<Label>("workshop-message");
             groupActions = root.Q("group-actions");
             tasksHolder = root.Q("tasks");
+            overview = root.Q("overview");
+            mainList = root.Q("main-list");
+            inspectHolder = root.Q("inspect");
+            countChips.Clear();
+            if (overview != null)
+            {
+                overview.Clear();
+                foreach (RobotFilter f in new[] { RobotFilter.Active, RobotFilter.Charging, RobotFilter.Maintenance, RobotFilter.Disabled, RobotFilter.WaitingForCharger })
+                {
+                    RobotFilter which = f;
+                    Button chip = MakeButton("", () =>
+                    {
+                        filter = filter == which ? RobotFilter.All : which;   // click again to show everything
+                        shownShape = null;
+                        nextRefresh = 0f;
+                    });
+                    chip.AddToClassList("count-chip");
+                    overview.Add(chip);
+                    countChips[f] = chip;
+                }
+            }
             Button close = root.Q<Button>("close");
             if (close != null)
                 close.clicked += () => SetVisible(false);
@@ -86,6 +118,7 @@ namespace KardashevAscent.Presentation.UI
         public void SetVisible(bool visible)
         {
             Visible = visible;
+            if (!visible) CloseInspect();
             panelRoot?.EnableInClassList("hidden", !visible);
             nextRefresh = 0f;
         }
@@ -125,6 +158,7 @@ namespace KardashevAscent.Presentation.UI
                                                           : $"{waitingForCharger} robots waiting for a charger: build more Charging stations";
                 chargerWait.style.color = UiPalette.Warning;
             }
+            UpdateCounts(w);
             summary.style.color = shortOf || blocked + help > 0 ? UiPalette.Warning : StyleKeyword.Null;
             if (summaryTip != null) summaryTip.Text = $"{w.Robots.Count} robot{(w.Robots.Count == 1 ? "" : "s")} · {working} working · " +
                            $"{sim.ConstructionQueueCount} site{(sim.ConstructionQueueCount == 1 ? "" : "s")} waiting · " +
@@ -145,14 +179,25 @@ namespace KardashevAscent.Presentation.UI
                 $"Not yet: transport and rescue (later features). Group capacity {w.GroupCapacity} (rises at milestones 2, " +
                 "4 and 6), power use, driving pace, wear, repair rates, recipes and unlock milestones are placeholder values.";
 
+            if (inspectedRobotId >= 0)
+            {
+                Robot inspected = w.GetRobot(inspectedRobotId);
+                if (inspected == null) CloseInspect();
+                else
+                {
+                    RefreshInspect(sim, w, inspected);
+                    return;
+                }
+            }
+
             var openKeys = new StringBuilder();
             foreach (WorkTask t in sim.OpenWork())
             {
                 TaskRecord rec = w.Tasks.Get(t);
-                openKeys.Append(t).Append(rec?.State).Append(rec?.RobotId).Append(rec?.ReservedFor).Append(';');
+                openKeys.Append(t).Append(rec?.State).Append(rec?.RobotId).Append(rec?.ReservedFor).Append(rec?.Reason).Append(';');
             }
             openKeys.Append(w.Changes.Count > 0 ? w.Changes[w.Changes.Count - 1].Hours : -1.0).Append(targetRobotId);
-            string shape = Shape(w) + "|" + openKeys
+            string shape = Shape(w) + "|" + filter + "|" + openKeys
                            + "|" + targetGroupId + "|" + (picker != null ? picker.SelectedTile : -1);
             if (shape != shownShape)
             {
@@ -191,7 +236,7 @@ namespace KardashevAscent.Presentation.UI
             }
             foreach (Robot r in w.Robots)
             {
-                sb.Append(r.Id).Append(r.State).Append(r.OnTemporaryTask);
+                sb.Append(r.Id).Append(r.State).Append(r.Activity).Append(r.Shutdown).Append(r.NeedsCharge).Append(r.OnTemporaryTask);
                 foreach (TaskKind k in Kinds) sb.Append(r.PriorityOverride(k));
                 sb.Append(r.ProgramOverride).Append(r.GroupId).Append(r.Tile).Append(r.ManualTarget).Append(r.IsTravelling);
             }
@@ -211,6 +256,16 @@ namespace KardashevAscent.Presentation.UI
             {
                 if (g.Count == 0 && g.Automatic)
                     continue;
+                if (filter != RobotFilter.All)
+                {
+                    bool any = false;
+                    foreach (int memberId in g.Members)
+                    {
+                        Robot m = w.GetRobot(memberId);
+                        if (m != null && Matches(filter, m)) { any = true; break; }
+                    }
+                    if (!any) continue;
+                }
                 var box = new VisualElement();
                 box.AddToClassList("group");
 
@@ -267,13 +322,14 @@ namespace KardashevAscent.Presentation.UI
                 rules.Add(rule);
                 settings.Add(rules);
                 settings.Add(MakeRankingRow(sim, w, g));
+                settings.Add(MakeTemplateRow(sim, w, g));
                 if (g.Program == OperatingProgram.TaskQueue)
                     settings.Add(MakeQueue(sim, w, g));
 
                 foreach (int robotId in g.Members)
                 {
                     Robot r = w.GetRobot(robotId);
-                    if (r != null)
+                    if (r != null && Matches(filter, r))
                         box.Add(MakeRobot(sim, w, r));
                 }
                 groupsHolder.Add(box);
@@ -285,6 +341,145 @@ namespace KardashevAscent.Presentation.UI
         }
 
         // ---- Phase 4: programs, ranking, queue, groups, tasks ----
+
+        // ---- Stage G: group templates ----
+
+        VisualElement MakeTemplateRow(IPlanetSimulation sim, Workforce w, RobotGroup g)
+        {
+            int id = g.Id;
+            List<GroupTemplate> all = WorkforceTemplates.All();
+            if (!templateChoice.TryGetValue(id, out int choice) || choice < 0 || choice >= all.Count) choice = 0;
+            templateChoice[id] = choice;
+            GroupTemplate chosen = all[choice];
+
+            var box = new VisualElement();
+            var row = new VisualElement();
+            row.AddToClassList("template-row");
+            row.Add(MakeLabel("Template:", "priority-label"));
+            Button pick = MakeButton(chosen.Name + (chosen.BuiltIn ? "" : " (yours)"), () =>
+            {
+                templateChoice[id] = (templateChoice[id] + 1) % WorkforceTemplates.All().Count;
+                shownShape = null;
+                nextRefresh = 0f;
+            });
+            pick.tooltip = "Click to step through the presets and your own templates";
+            row.Add(pick);
+            row.Add(MakeButton("Apply to this group", () =>
+            {
+                List<GroupTemplate> now = WorkforceTemplates.All();
+                GroupTemplate t = now[Math.Min(templateChoice[id], now.Count - 1)];
+                int changed = WorkforceTemplates.Apply(w, id, t);
+                workshopMessage.text = changed == 0 ? $"{w.GetGroup(id).Name} already follows \"{t.Name}\"." : $"{w.GetGroup(id).Name} now follows \"{t.Name}\" ({changed} setting{(changed == 1 ? "" : "s")} changed).";
+                Changed(sim);
+            }));
+            if (!chosen.BuiltIn)
+                row.Add(MakeButton("Delete", () =>
+                {
+                    WorkforceTemplates.Delete(chosen.Name);
+                    templateChoice[id] = 0;
+                    shownShape = null;
+                    nextRefresh = 0f;
+                }));
+            box.Add(row);
+
+            var save = new VisualElement();
+            save.AddToClassList("template-row");
+            save.Add(MakeLabel("Save these settings as:", "priority-label"));
+            var name = new TextField { value = templateName.TryGetValue(id, out string typed) ? typed : $"{g.Name} settings" };
+            name.AddToClassList("name-field");
+            name.RegisterValueChangedCallback(e => templateName[id] = e.newValue);
+            save.Add(name);
+            save.Add(MakeButton("Save template", () =>
+            {
+                RobotGroup now = w.GetGroup(id);
+                if (now == null) return;
+                GroupTemplate t = WorkforceTemplates.Capture(now, templateName.TryGetValue(id, out string n) ? n : name.value);
+                if (WorkforceTemplates.Save(t))
+                {
+                    List<GroupTemplate> list = WorkforceTemplates.All();
+                    templateChoice[id] = Math.Max(0, list.FindIndex(x => !x.BuiltIn && x.Name == t.Name));
+                    workshopMessage.text = $"Saved template \"{t.Name}\": priorities, program and repair rule of {now.Name}. Kept on this computer, for every save.";
+                }
+                else
+                    workshopMessage.text = "Give the template a name that is not one of the presets.";
+                shownShape = null;
+                nextRefresh = 0f;
+            }));
+            box.Add(save);
+            return box;
+        }
+
+        // ---- Stage G: overview counts and the robot inspection panel ----
+
+        static bool Matches(RobotFilter f, Robot r)
+        {
+            switch (f)
+            {
+                case RobotFilter.Active: return r.State == RobotState.Working || r.State == RobotState.Idle;
+                case RobotFilter.Charging: return r.State == RobotState.Charging;
+                case RobotFilter.Maintenance: return r.State == RobotState.Maintenance;
+                case RobotFilter.Disabled: return r.State == RobotState.Shutdown;
+                case RobotFilter.WaitingForCharger: return r.Shutdown == ShutdownKind.Energy || (r.NeedsCharge && r.Activity != RobotActivity.Charging);
+                default: return true;
+            }
+        }
+
+        static string FilterName(RobotFilter f) =>
+            f == RobotFilter.WaitingForCharger ? "waiting for a charger" : f.ToString().ToLowerInvariant();
+
+        void UpdateCounts(Workforce w)
+        {
+            foreach (var pair in countChips)
+            {
+                int n = 0;
+                foreach (Robot r in w.Robots) if (Matches(pair.Key, r)) n++;
+                pair.Value.text = $"{n} {FilterName(pair.Key)}";
+                pair.Value.EnableInClassList("selected", filter == pair.Key);
+                pair.Value.tooltip = filter == pair.Key ? "Showing only these robots: click to show all" : $"Click to list only the robots that are {FilterName(pair.Key)}";
+            }
+        }
+
+        void OpenInspect(int robotId)
+        {
+            inspectedRobotId = robotId;
+            inspectKey = null;
+            nextRefresh = 0f;
+        }
+
+        void CloseInspect()
+        {
+            inspectedRobotId = -1;
+            inspectKey = null;
+            mainList?.EnableInClassList("hidden", false);
+            inspectHolder?.EnableInClassList("hidden", true);
+            overview?.EnableInClassList("hidden", false);
+            shownShape = null;
+            nextRefresh = 0f;
+        }
+
+        void RefreshInspect(IPlanetSimulation sim, Workforce w, Robot r)
+        {
+            mainList.EnableInClassList("hidden", true);
+            overview.EnableInClassList("hidden", true);
+            inspectHolder.EnableInClassList("hidden", false);
+            var sections = RobotInspectView.Collect(sim, w, r);
+            string key = r.Id + "|" + RobotInspectView.Key(sections);
+            if (key == inspectKey) return;
+            inspectKey = key;
+            inspectHolder.Clear();
+            Button back = MakeButton("‹ Back to all robots", CloseInspect);
+            back.AddToClassList("back-button");
+            inspectHolder.Add(back);
+            var (symbol, colour) = KindLook(r.Kind);
+            var title = new VisualElement();
+            title.AddToClassList("robot-head");
+            title.Add(Square(symbol, colour, UiPalette.OnAccent, 24f));
+            Label name = MakeLabel(r.Name, "inspect-title");
+            name.AddToClassList(UiType.Value);
+            title.Add(name);
+            inspectHolder.Add(title);
+            inspectHolder.Add(RobotInspectView.Render(sections));
+        }
 
         static OperatingProgram NextProgram(OperatingProgram p) =>
             p == OperatingProgram.TaskQueue ? OperatingProgram.Priority : p + 1;
@@ -369,7 +564,7 @@ namespace KardashevAscent.Presentation.UI
             return box;
         }
 
-        static string Describe(IPlanetSimulation sim, WorkTask t)
+        internal static string Describe(IPlanetSimulation sim, WorkTask t)
         {
             switch (t.Kind)
             {
@@ -448,7 +643,26 @@ namespace KardashevAscent.Presentation.UI
                 none.tooltip = "Place buildings, mark salvage (Del), order surveys or mining (tile panel) or Workshop jobs.";
                 tasksHolder.Add(none);
             }
+            // Task monitor (stage G): tasks that wait for the same reason share one header ("3 tasks: reason"); the long
+            // reason wraps on its own line, cut short on screen with the whole text in the tooltip.
+            var plain = new List<WorkTask>();
+            var reasonOrder = new List<string>();
+            var byReason = new Dictionary<string, List<WorkTask>>();
             foreach (WorkTask t in open)
+            {
+                TaskRecord rec0 = w.Tasks.Get(t);
+                if (rec0 == null || rec0.Reason.Length == 0 || w.WorkerOf(t) != null) { plain.Add(t); continue; }
+                if (!byReason.TryGetValue(rec0.Reason, out List<WorkTask> list))
+                {
+                    list = new List<WorkTask>();
+                    byReason[rec0.Reason] = list;
+                    reasonOrder.Add(rec0.Reason);
+                }
+                list.Add(t);
+            }
+            reasonOrder.Sort((a, b) => byReason[b].Count.CompareTo(byReason[a].Count));   // List.Sort is unstable, but ties are free to swap
+
+            void AddTaskRow(WorkTask t, string reasonLine, bool sub)
             {
                 WorkTask task = t;
                 TaskRecord rec = w.Tasks.Get(t);
@@ -456,14 +670,14 @@ namespace KardashevAscent.Presentation.UI
                 Robot reserved = w.ReservedRobotFor(t);
                 var row = new VisualElement();
                 row.AddToClassList("task-row");
+                if (sub) row.AddToClassList("task-sub");
                 string state = rec != null ? StateName(rec.State) : "";
                 string who = worker != null ? $" · {worker.Name}" : "";
                 if (rec != null && rec.Capacity > 1) who += $" · crew {rec.Workers}/{rec.Capacity}";
-                string why = rec != null && rec.Reason.Length > 0 && worker == null ? $" · {rec.Reason}" : "";
                 string prio = rec != null && rec.Priority != TaskPriority.Normal ? $" · {rec.Priority}" : "";
-                Label text = MakeLabel($"{Describe(sim, t)} · {state}{who}{prio}{why}", "task-text");
+                Label text = MakeLabel($"{Describe(sim, t)} · {state}{who}{prio}", "task-text");
                 text.EnableInClassList("blocked", rec != null && (rec.State == TaskState.Blocked || rec.State == TaskState.AssistanceNeeded));
-                text.tooltip = text.text;   // the whole reason, whatever the window width
+                text.tooltip = reasonLine != null ? text.text + "\n" + reasonLine : text.text;   // the whole reason, whatever the window width
                 row.Add(text);
                 if (reserved != null)
                     row.Add(MakeButton($"Unreserve {reserved.Name}", () => { w.Unreserve(reserved.Id); Changed(sim); }));
@@ -483,6 +697,27 @@ namespace KardashevAscent.Presentation.UI
                 if (target.Program == OperatingProgram.TaskQueue)
                     row.Add(MakeButton("Queue", () => { w.Enqueue(targetGroupId, task); Changed(sim); }));
                 tasksHolder.Add(row);
+                if (reasonLine != null)
+                    tasksHolder.Add(ReasonLabel(reasonLine, reasonLine));
+            }
+
+            foreach (WorkTask t in plain)
+                AddTaskRow(t, null, false);
+            foreach (string reason in reasonOrder)
+            {
+                List<WorkTask> list = byReason[reason];
+                if (list.Count == 1)
+                {
+                    AddTaskRow(list[0], reason, false);
+                    continue;
+                }
+                var names = new StringBuilder();
+                foreach (WorkTask t in list) names.Append("\n- ").Append(Describe(sim, t));
+                Label header = ReasonLabel($"{list.Count} tasks: {reason}", $"{list.Count} tasks: {reason}{names}");
+                header.AddToClassList("task-group-head");
+                tasksHolder.Add(header);
+                foreach (WorkTask t in list)
+                    AddTaskRow(t, null, true);
             }
 
             // The history is a folded section (director 2026-11-20: less text on screen).
@@ -515,7 +750,18 @@ namespace KardashevAscent.Presentation.UI
             }
         }
 
-        static string StateName(TaskState s)
+        /// <summary>A reason as a wrapped line: cut short on screen, whole in the tooltip.</summary>
+        static Label ReasonLabel(string text, string full)
+        {
+            const int MaxShown = 150;
+            var l = new Label(text.Length > MaxShown ? text.Substring(0, MaxShown - 1).TrimEnd() + "…" : text);
+            l.AddToClassList("task-reason");
+            l.AddToClassList(UiType.Secondary);
+            l.tooltip = full;
+            return l;
+        }
+
+        internal static string StateName(TaskState s)
         {
             switch (s)
             {
@@ -629,8 +875,15 @@ namespace KardashevAscent.Presentation.UI
 
             // --- identity and state ---
             var head = new VisualElement();
-            head.style.flexDirection = FlexDirection.Row;
-            head.style.alignItems = Align.Center;
+            head.AddToClassList("robot-head");
+            int inspectId = r.Id;
+            head.tooltip = "Click for details: attributes, battery, program, task, wear";
+            head.RegisterCallback<ClickEvent>(e =>
+            {
+                for (VisualElement v = e.target as VisualElement; v != null && v != head; v = v.parent)
+                    if (v is Button) return;   // the Rescue button keeps its own click
+                OpenInspect(inspectId);
+            });
             var (kindSymbol, kindColour) = KindLook(r.Kind);
             Label kindIcon = Square(kindSymbol, kindColour, UiPalette.OnAccent, 24f);
             kindIcon.tooltip = $"{r.Kind} robot";
@@ -658,6 +911,7 @@ namespace KardashevAscent.Presentation.UI
             rescueButton.style.flexShrink = 0;
             head.Add(rescueButton);
             rescueButtons[r.Id] = rescueButton;
+            head.Add(MakeLabel("›", "open-hint"));
             row.Add(head);
 
             // --- vitals: battery, health, condition ---
@@ -830,7 +1084,7 @@ namespace KardashevAscent.Presentation.UI
             $" · condition {r.Condition * 100.0:0} %";
 
         /// <summary>What a robot is doing, with where it is driving first (spec §10).</summary>
-        static string TaskText(IPlanetSimulation sim, Robot r)
+        internal static string TaskText(IPlanetSimulation sim, Robot r)
         {
             if (r.IsStranded)
                 return $"Stranded on tile {r.Tile}: battery empty · build a battery yard there";
