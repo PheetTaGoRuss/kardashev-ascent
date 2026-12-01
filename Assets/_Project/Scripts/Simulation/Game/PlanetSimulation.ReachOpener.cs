@@ -31,7 +31,6 @@ namespace KardashevAscent.Simulation.Game
             // the loads tried, heaviest first: a tile that lets a heavier load through leaves the biggest margin
             double[] loads = { BasePayloadKg, BasePayloadKg / 2.0, BasePayloadKg / 4.0, BasePayloadKg / 8.0, BasePayloadKg / 16.0, BasePayloadKg / 32.0, MinHaulLoadKg };
             int best = -1; double bestLoad = 0.0, bestHours = double.PositiveInfinity;
-            int stepping = -1; double steppingHours = double.PositiveInfinity;   // else the tile nearest the target that a robot can drive to and back from the chargers
             foreach (int t in route)
             {
                 if (!CanStand(t)) continue;
@@ -42,14 +41,57 @@ namespace KardashevAscent.Simulation.Game
                     if (load > bestLoad + 1e-9 || (Math.Abs(load - bestLoad) <= 1e-9 && (plan.Hours < bestHours - 1e-9 || (Math.Abs(plan.Hours - bestHours) <= 1e-9 && t < best)))) { best = t; bestLoad = load; bestHours = plan.Hours; }
                     break;
                 }
-                bool reachable = false;
-                foreach (int st in stops) reachable |= LegFits(st, t, 0.0) && LegFits(t, st, 0.0);
-                double hours = Routes.HoursBetween(t, targetTile);
-                if (reachable && (hours < steppingHours - 1e-12 || (Math.Abs(hours - steppingHours) <= 1e-12 && t < stepping))) { stepping = t; steppingHours = hours; }
             }
             if (best >= 0) return (best, null);
-            if (stepping >= 0) return (-1, $"needs 2 chargers: first on tile {stepping}");
-            return (-1, "no tile on the way is within one charge of a charger");
+
+            // No single charger is enough. Walk toward the target: the standable tile nearest it that a robot can drive to and back from an existing stop on one charge (round trip, no load).
+            // Tiles on the route from every stop are tried, and the tiles around each stop (a route may start through water or ground that cannot take a charger).
+            bool WithinOneCharge(int t, out int from) { from = -1; foreach (int st in stops) if (LegFits(st, t, 0.0) && LegFits(t, st, 0.0)) { from = st; return true; } return false; }
+            int stepping = -1, steppingFrom = -1; double steppingHours = double.PositiveInfinity;
+            double closestStop = stops.Min(st => Routes.HoursBetween(st, targetTile));
+            void Consider(int t)
+            {
+                if (!CanStand(t) || !WithinOneCharge(t, out int via)) return;
+                double hours = Routes.HoursBetween(t, targetTile);
+                if (hours < steppingHours - 1e-12 || (Math.Abs(hours - steppingHours) <= 1e-12 && t < stepping)) { stepping = t; steppingFrom = via; steppingHours = hours; }
+            }
+            foreach (int st in stops)
+            {
+                List<int> r = Routes.Route(st, targetTile);
+                if (r != null) foreach (int t in r) Consider(t);
+                var ring = new HashSet<int> { st }; var frontier = new List<int> { st };
+                for (int depth = 0; depth < 2; depth++)
+                {
+                    var next = new List<int>();
+                    foreach (int u in frontier) foreach (int v in Sphere.Neighbors[u]) if (ring.Add(v)) { next.Add(v); Consider(v); }
+                    frontier = next;
+                }
+            }
+            if (stepping >= 0 && steppingHours < closestStop - 1e-9)
+            {
+                // a rough count: each charger carries the robots about as far as this one does
+                double leg = Math.Max(1e-6, Routes.HoursBetween(steppingFrom, stepping));
+                int chargers = Math.Max(2, 1 + (int)Math.Ceiling(steppingHours / leg));
+                return (-1, $"needs {chargers} chargers: first on tile {stepping}");
+            }
+            return (-1, WhyNoStep(stops, nearest, targetTile));
+        }
+
+        /// <summary>The specific reason no charger can be put on the way: what is around the stop nearest the target.</summary>
+        string WhyNoStep(List<int> stops, int nearest, int targetTile)
+        {
+            int water = 0, closed = 0, noSlot = 0, tooFar = 0, total = 0;
+            foreach (int v in Sphere.Neighbors[nearest])
+            {
+                total++;
+                if (GetTile(v).IsWater) water++;
+                else if (!IsOpenGround(v)) closed++;
+                else if (!Enumerable.Range(0, SlotCount(v)).Any(sl => CanPlace(BuildingType.ChargingStation, v, sl))) noSlot++;
+                else tooFar++;
+            }
+            if (water == total) return $"the tiles next to charger {nearest} are all water";
+            if (water + closed + noSlot == total) return $"the tiles next to charger {nearest} cannot take a charger ({water} water, {closed} blocked, {noSlot} full)";
+            return $"even the tiles next to charger {nearest} are more than one charge away there and back (too cold or too steep)";
         }
 
         double supplyProblemsHour = double.NegativeInfinity; int supplyProblemsQueue = -1;

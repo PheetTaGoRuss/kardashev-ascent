@@ -61,6 +61,41 @@ namespace KardashevAscent.Simulation.Tests.Game
         }
 
         [Test]
+        public void ReachOpener_OnColdFarLand_GivesAChainOfChargers_ToFollowUpToSix()
+        {
+            double au = SolarConstants.AstronomicalUnit, lum = SolarConstants.SolarLuminosity;
+            var mars = new PlanetSolarParams(lum, 1.524 * au, 0.0934, 25.19 * Math.PI / 180.0, 336.0 * Math.PI / 180.0, 24.66, 686.98 * 24.0, 0.25, 0.3, -60.0);
+            var sim = new PlanetSimulation(Sphere, Surface, mars) { LogisticsEnabled = true, WeatherEnabled = false };
+            sim.Debug.FreeBuilding = true;
+            sim.PlaceChargingStation(sim.BaseTileId, 0); sim.PlacePanel(sim.BaseTileId, 1, 0.35, Math.PI); sim.PlaceBattery(sim.BaseTileId, 2); sim.WireAllBuildings();
+            sim.Tick(0.5);
+            var far = Enumerable.Range(0, sim.TileCount).Where(t => t != sim.BaseTileId && !sim.GetTile(t).IsWater && sim.IsOpenGround(t) && sim.Routes != null
+                && !double.IsInfinity(sim.Routes.HoursBetween(sim.BaseTileId, t))).OrderBy(t => sim.Routes.HoursBetween(sim.BaseTileId, t)).ToList();
+            // a target about three times as far as the nearest refused tile: a chain of a few chargers
+            var refused = far.Where(t => sim.FeasiblePayloadKg(sim.BaseTileId, t, PlanetSimulation.BasePayloadKg) < PlanetSimulation.MinHaulLoadKg).ToList();
+            Assert.IsNotEmpty(refused);
+            double firstHours = sim.Routes.HoursBetween(sim.BaseTileId, refused[0]);
+            int target = refused.First(t => sim.Routes.HoursBetween(sim.BaseTileId, t) >= 3.0 * firstHours);
+            Assert.Less(sim.FeasiblePayloadKg(sim.BaseTileId, target, PlanetSimulation.BasePayloadKg), PlanetSimulation.MinHaulLoadKg, "a far target that is refused");
+            for (int step = 0; step < 6 && sim.FeasiblePayloadKg(sim.BaseTileId, target, PlanetSimulation.BasePayloadKg) < PlanetSimulation.MinHaulLoadKg; step++)
+            {
+                var (tile, why) = sim.ReachOpener(target);
+                TestContext.WriteLine($"step {step}: opener {tile} {why}");
+                int place = tile;
+                if (place < 0)
+                {
+                    StringAssert.Contains("chargers: first on tile", why);   // the advice is always something to do
+                    place = int.Parse(why.Substring(why.LastIndexOf(' ') + 1));
+                }
+                int slot = Enumerable.Range(0, sim.SlotCount(place)).First(sl => sim.CanPlace(BuildingType.ChargingStation, place, sl));
+                Assert.IsTrue(sim.PlaceChargingStation(place, slot));
+                sim.WireAllBuildings();
+                sim.Tick(1.5);
+            }
+            Assert.GreaterOrEqual(sim.FeasiblePayloadKg(sim.BaseTileId, target, PlanetSimulation.BasePayloadKg), PlanetSimulation.MinHaulLoadKg, "the chain made the target reachable");
+        }
+
+        [Test]
         public void ReachOpener_SaysSoWhenTheTargetIsAlreadyInReach()
         {
             var sim = Colony();
