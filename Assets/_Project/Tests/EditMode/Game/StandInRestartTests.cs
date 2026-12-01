@@ -11,6 +11,10 @@ namespace KardashevAscent.Simulation.Tests.Game
     /// <summary>A part-paid site made with a stand-in is started over with the ore when the stand-in is gone and the ore is back (2026-12-02).</summary>
     public class StandInRestartTests
     {
+        double weekBefore;
+        [SetUp] public void ShortWait() { weekBefore = PlanetSimulation.StandInRestartAfterHours; PlanetSimulation.StandInRestartAfterHours = 0.0; }
+        [TearDown] public void RestoreWait() { PlanetSimulation.StandInRestartAfterHours = weekBefore; }
+
         static readonly PlanetSolarParams Earthlike = new PlanetSolarParams(
             SolarConstants.SolarLuminosity, SolarConstants.AstronomicalUnit, 0.0167, 23.44 * Math.PI / 180.0,
             282.94 * Math.PI / 180.0, 24.0, 365.256 * 24.0, 0.32, 0.3, 25.0);
@@ -62,6 +66,44 @@ namespace KardashevAscent.Simulation.Tests.Game
             Assert.AreEqual(indexBefore, sim.Build.Sites().ToList().FindIndex(q => q.Tile == sim.BaseTileId && q.Slot == slot), "queue position kept");
             Assert.GreaterOrEqual(sim.StandInRestarts, 1);
             foreach (Material m in Materials.All) Assert.AreEqual(before[m], Total(sim, slot, m), 1e-6, m + " conserved (stock + paid in)");
+        }
+
+        [Test]
+        public void ARestartedSite_RunsToCompletion_AndTheBuildingExists()
+        {
+            var (sim, slot) = PartPaidAluminiumSite(1000.0);
+            sim.Tick(0.1);
+            Assert.GreaterOrEqual(sim.StandInRestarts, 1);
+            foreach (var r in sim.Workforce.Robots) sim.Workforce.Resume(r.GroupId);
+            for (int h = 0; h < 400 && sim.IsUnderConstruction(sim.BaseTileId, slot); h++) sim.Tick(1.0);
+            Assert.IsFalse(sim.IsUnderConstruction(sim.BaseTileId, slot), "the site finished");
+            Assert.AreEqual(BuildingType.SolarPanel, sim.GetBuilding(sim.BaseTileId, slot), "and the building exists");
+        }
+
+        [Test]
+        public void TheRefundedStandIn_IsCountedOnce_InTheColonyStockAndTheTileStockAndTheHaulBook()
+        {
+            var (sim, slot) = PartPaidAluminiumSite(1000.0);
+            sim.LogisticsEnabled = true;
+            double alBefore = sim.Materials[Material.Aluminium];
+            double paidAl = sim.Build.Sites().First(q => q.Tile == sim.BaseTileId && q.Slot == slot).Bill[Material.Aluminium] * sim.Build.MaterialShare(sim.BaseTileId, slot);
+            Assert.Greater(paidAl, 0.0);
+            sim.Tick(0.1);
+            Assert.GreaterOrEqual(sim.StandInRestarts, 1);
+            Assert.AreEqual(alBefore + paidAl, sim.Materials[Material.Aluminium], 1e-6, "the refund is in the colony stock once");
+            Assert.AreEqual(sim.Materials[Material.Aluminium], sim.KgAt(sim.BaseTileId, Material.Aluminium), 1e-9, "the base tile stock is the colony stock, not a second copy");
+            Assert.AreEqual(0.0, sim.HaulOrders().Where(h => h.Material == Material.Aluminium).Sum(h => h.Kg), 1e-9, "no haul for it");
+        }
+
+        [Test]
+        public void NoRestart_BeforeTheSiteHasWaitedAWeekWithoutPayment()
+        {
+            PlanetSimulation.StandInRestartAfterHours = weekBefore;   // the real rule
+            var (sim, slot) = PartPaidAluminiumSite(1000.0);
+            sim.Tick(24.0);
+            Assert.AreEqual(0, sim.StandInRestarts, "a day is not a stuck site");
+            sim.Tick(PlanetSimulation.StandInRestartAfterHours);
+            Assert.GreaterOrEqual(sim.StandInRestarts, 1, "a week later it is");
         }
 
         [Test]

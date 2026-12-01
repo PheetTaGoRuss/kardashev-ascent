@@ -22,8 +22,14 @@ namespace KardashevAscent.Simulation.Game
             (Material.Rock, Material.Slag, StandIn.SlagForRock, StandIns.SlagPerRockKg),
         };
 
+        /// <summary>A part-paid site waits this long with no payment before it may be started over with the ore, hours ([rule] TBD: a week).</summary>
+        public static double StandInRestartAfterHours = 7.0 * 24.0;   // a field so a test can shorten it
+        readonly Dictionary<(int Tile, int Slot), (double Share, double Since)> shareSeen = new Dictionary<(int, int), (double, double)>();
+
         /// <summary>Part-paid sites started over with the ore instead of a stand-in (balance runs; not saved).</summary>
         public int StandInRestarts { get; private set; }
+        /// <summary>One line per restart: when, which site, how much of it was paid (balance runs; not saved).</summary>
+        public readonly List<string> StandInRestartNotes = new List<string>();
 
         static bool Unlocked(Material sub, int milestones) => milestones >= RobotTech.UnlockMilestone(sub);
 
@@ -57,12 +63,16 @@ namespace KardashevAscent.Simulation.Game
             var reserved = new MaterialBill();
             var changes = new List<(int Tile, int Slot, MaterialBill Bill, StandIn Use)>();
             var restarts = new List<(int Tile, int Slot, MaterialBill Bill, StandIn Use)>();
+            var shareBefore = new Dictionary<int, double>();
             foreach (var site in Build.Sites())
             {
                 MaterialBill bill = site.Bill;
                 double share = site.Share;
                 if (site.Share > 0.0 && site.Share < 1.0 - 1e-9)
                 {
+                    // only a site that has not been paid anything for a week: one that is still being paid is not stuck, and starting it over would cost it its progress (2-year Viridia: +12 days to M2)
+                    if (!shareSeen.TryGetValue((site.Tile, site.Slot), out var seen) || System.Math.Abs(seen.Share - site.Share) > 1e-12) shareSeen[(site.Tile, site.Slot)] = seen = (site.Share, TimeHours);
+                    if (TimeHours - seen.Since >= StandInRestartAfterHours - 1e-9) {
                     // A part-paid site that was made with a stand-in the colony has no more of while the ore has come back is started over with the ore (2026-12-02): before, it kept
                     // the stand-in for ever (a panel on Viridia waited four years for 2.3 kg of aluminium with 1,900 kg of copper in stock).
                     StandIn was = StandInsAt(site.Tile, site.Slot);
@@ -80,6 +90,8 @@ namespace KardashevAscent.Simulation.Game
                         bill = StandIns.Apply(plain, use);
                         share = 0.0;
                         restarts.Add((site.Tile, site.Slot, bill, use));
+                        shareBefore[site.Tile * 1000 + site.Slot] = site.Share;
+                    }
                     }
                 }
                 else if (site.Share <= 0.0 && site.WorkDone <= 0.0)
@@ -101,6 +113,7 @@ namespace KardashevAscent.Simulation.Game
                 if (r.Use != StandIn.None) standIns[(r.Tile, r.Slot)] = r.Use;
                 else standIns.Remove((r.Tile, r.Slot));
                 StandInRestarts++;
+                StandInRestartNotes.Add($"hour {TimeHours:0.0}: site {GetBuilding(r.Tile, r.Slot)}@{r.Tile}.{r.Slot} restarted, share before {shareBefore.GetValueOrDefault(r.Tile * 1000 + r.Slot):0.000}");
             }
             foreach (var c in changes)
             {
