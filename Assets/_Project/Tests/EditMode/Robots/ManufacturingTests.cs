@@ -31,6 +31,17 @@ namespace KardashevAscent.Simulation.Tests.Robots
             return sim;
         }
 
+        /// <summary>Unlimited materials (debug) lets a robot order through, with logistics on as in play (Play check 2026-12-01: refused "Missing 98.6 kg iron").</summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void UnlimitedMaterials_LetsARobotOrderThrough(bool logistics)
+        {
+            var sim = WithWorkshop();
+            sim.LogisticsEnabled = logistics;
+            sim.Debug.InfiniteMaterials = true;   // no step taken: time may be paused when the switch is turned on
+            Assert.IsNull(sim.OrderRobot(RobotKind.General), "with unlimited materials on, the order goes through at once");
+        }
+
         static void Stock(PlanetSimulation sim, double kg)
         {
             foreach (Material m in Materials.All) sim.Materials.Add(m, kg);

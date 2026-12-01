@@ -978,6 +978,9 @@ namespace KardashevAscent.Simulation.Game
         /// <summary>Mean power the lines were too thin to carry over the last whole day, W.</summary>
         double ThinLinesMeanW { get; }
 
+        /// <summary>The tile whose line was most over its limit over the last whole day, or -1 (read-only, for the thin-lines prompt).</summary>
+        int ThinLinesTile { get; }
+
         /// <summary>Tiles with a power line (finished or a site), for drawing the wires.</summary>
         System.Collections.Generic.IEnumerable<int> LineTiles();
 
