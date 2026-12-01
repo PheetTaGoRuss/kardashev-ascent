@@ -108,7 +108,8 @@ namespace KardashevAscent.Simulation.Game
                 else if (!Enumerable.Range(0, SlotCount(v)).Any(sl => CanPlace(BuildingType.ChargingStation, v, sl))) noSlot++;
                 else
                 {
-                    double h = Routes.HoursBetween(nearest, v);
+                    // the open neighbour that leads toward the target (one that fits but points away is no answer; found 2026-12-01 on Mars: "needs 384 Wh, one charge gives 1368")
+                    double h = Routes.HoursBetween(v, targetTile);
                     if (h < nearestOpenHours - 1e-12 || (Math.Abs(h - nearestOpenHours) <= 1e-12 && v < nearestOpen)) { nearestOpen = v; nearestOpenHours = h; }
                 }
             }
@@ -118,6 +119,9 @@ namespace KardashevAscent.Simulation.Game
             HaulLeg legOut = HaulLegCost(nearest, nearestOpen, 0.0), legBack = HaulLegCost(nearestOpen, nearest, 0.0);
             HaulLeg leg = legOut.TotalWh >= legBack.TotalWh ? legOut : legBack;
             double oneCharge = LegBudgetFor(leg);
+            // every open tile next to the charger points away from the target, or the one toward it fits after all: not a battery problem
+            if (nearestOpenHours >= Routes.HoursBetween(nearest, targetTile) - 1e-9 || (legOut.TotalWh <= LegBudgetFor(legOut) && legBack.TotalWh <= LegBudgetFor(legBack)))
+                return new ReachAdvice(ReachKind.NoSpot, -1, $"no tile toward it next to charger {nearest} can take a charger ({water} water, {closed} blocked, {noSlot} full)");
             Robot planner = PlanningHauler();
             double capacity = planner != null ? planner.Battery.CapacityWh : RobotSpecs.BatteryCapacityWh;
             // a robot with a bigger battery and an insulation wrap: the same rule with its capacity and the warmer body (the leg's lowest body temperature, never under the insulated floor)
