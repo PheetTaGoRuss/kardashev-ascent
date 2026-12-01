@@ -171,6 +171,28 @@ namespace KardashevAscent.Presentation.UI
         }
 
         /// <summary>A toast line in the shared stack: the HUD toast style, one line each.</summary>
+        float nextToastFit;
+
+        /// <summary>
+        /// Keeps the toast stack (so the red brownout banner) between the left column and the tile panel: the stack's edges sit just inside both, and
+        /// the banner centres in what is left and wraps. Read from the panels' own bounds, like <see cref="UiLayout"/> does for the windows.
+        /// </summary>
+        void FitToastStack()
+        {
+            VisualElement root = document.rootVisualElement;
+            if (root == null || root.panel == null) return;
+            float width = root.worldBound.width;
+            if (width <= 1f) return;
+            float lo = 12f, hi = width - 12f;
+            VisualElement tree = root.panel.visualTree;
+            tree.Query(className: "tile-info").ForEach(r => { if (r.resolvedStyle.display != DisplayStyle.None && r.worldBound.width > 1f) hi = Mathf.Min(hi, r.worldBound.xMin - 8f); });
+            VisualElement l = tree.Q("left");
+            if (l != null && l.resolvedStyle.display != DisplayStyle.None && l.worldBound.width > 1f) lo = Mathf.Max(lo, l.worldBound.xMax + 8f);
+            if (hi - lo < 200f) return;   // no room to speak of: keep the full width rather than a sliver
+            toastStack.style.left = lo - root.worldBound.x;
+            toastStack.style.right = root.worldBound.xMax - hi;
+        }
+
         static Label NewToast()
         {
             var l = new Label { pickingMode = PickingMode.Ignore };
@@ -355,7 +377,15 @@ namespace KardashevAscent.Presentation.UI
             if (toastStack != null && brownout.parent != toastStack)
             {
                 brownout.style.position = Position.Relative;
+                brownout.style.whiteSpace = WhiteSpace.Normal;   // wraps inside the gap between the side panels instead of running under the tile panel
+                brownout.style.maxWidth = Length.Percent(100f);
+                brownout.style.unityTextAlign = TextAnchor.MiddleCenter;
                 toastStack.Insert(0, brownout);
+            }
+            if (toastStack != null && brownoutNow && Time.unscaledTime >= nextToastFit)
+            {
+                nextToastFit = Time.unscaledTime + 0.5f;
+                FitToastStack();
             }
             if (brownoutNow)
             {

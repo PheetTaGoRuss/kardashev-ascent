@@ -235,6 +235,23 @@ namespace KardashevAscent.EditorTools
                         picker.Select(runner.Simulation.BaseTileId);
                     return true;
                 }
+                case "tile":
+                {
+                    // tile <id>: select that tile the way a click does (TilePicker.Select), so the tile panel shows it
+                    var picker = UnityEngine.Object.FindFirstObjectByType<Presentation.Planet.TilePicker>();
+                    if (picker != null && int.TryParse(argument, out int tileId)) picker.Select(tileId);
+                    else Log("tile: needs a tile id and a running game");
+                    return true;
+                }
+                case "reachopen":
+                {
+                    // reachopen <tile>: what the tile panel's reach line is built from, to the log
+                    var sim = Runner()?.Simulation;
+                    if (sim == null || !int.TryParse(argument, out int target)) { Log("reachopen: needs a tile id and a running game"); return true; }
+                    var (opener, why) = sim.ReachOpener(target);
+                    Log($"REACH tile={target} -> opener={opener} why={why ?? "(none)"} supply={sim.SupplyProblem(target) ?? "(none)"}");
+                    return true;
+                }
                 case "land":
                 {
                     // land: put the lander on the buildable land tile nearest the equator (or on tile N when given).
