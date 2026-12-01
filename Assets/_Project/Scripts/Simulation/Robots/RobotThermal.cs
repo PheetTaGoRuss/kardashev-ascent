@@ -246,6 +246,7 @@ namespace KardashevAscent.Simulation.Robots
         public static (double Wh, double MinC, double EndC) TripHeater(double startC, double airC, double hours, double windFactor, bool insulated, double activePowerW)
         {
             double t = startC, wh = 0.0, min = startC;
+            if (double.IsInfinity(hours) || double.IsNaN(hours)) return (double.PositiveInfinity, startC, startC);   // an endless trip has no end to loop to
             for (double done = 0.0; done < hours - 1e-9; done += 1.0)
             {
                 double dt = Math.Min(1.0, hours - done);
