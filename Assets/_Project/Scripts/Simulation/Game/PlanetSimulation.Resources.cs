@@ -146,7 +146,7 @@ namespace KardashevAscent.Simulation.Game
                     int index = FinishedWorkshops().IndexOf((t.Tile, t.Slot));
                     // A job draws its recipe's energy from the grid, spread over its work hours, as a priority load
                     // (it doesn't stop in a brownout yet: TBD).
-                    if (index >= 0 && index < jobs.Count && (jobs[index].Kind != JobKind.Assemble || RobotTech.HasAllParts(jobs[index])))
+                    if (index >= 0 && index < jobs.Count && ((jobs[index].Kind != JobKind.Assemble && jobs[index].Kind != JobKind.Fit) || RobotTech.HasAllParts(jobs[index])))
                     {
                         if (jobs[index].Recipe.WorkHours > 0.0)
                             workshopW += speed * jobs[index].Recipe.EnergyWh / jobs[index].Recipe.WorkHours;

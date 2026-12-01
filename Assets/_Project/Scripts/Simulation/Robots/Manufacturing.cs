@@ -32,10 +32,12 @@ namespace KardashevAscent.Simulation.Robots
     /// A part a robot is assembled from (workforce v2 stage F, part 1). Saved as an int: add new kinds after the last, never before. Recipes are TBD placeholders that add up
     /// exactly to the old whole-robot recipe (<see cref="RobotTech.Robot"/>), except the Mining kind's tool kit.
     /// </summary>
-    public enum ComponentKind { Frame, Drive, PowerPackLi, PowerPackNa, ControlBoard, SensorHead, ToolKit }
+    public enum ComponentKind { Frame, Drive, PowerPackLi, PowerPackNa, ControlBoard, SensorHead, ToolKit,
+        // part 2: one per upgrade module (an upgrade is its component plus a fitting job)
+        BatteryModule, MagnetDrive, ShieldPlate, InsulationWrap, ProcessorCore, AdvancedCore, HullKit }
 
     /// <summary>Saved as an int: new kinds go after the last.</summary>
-    public enum JobKind { Robot, Upgrade, Refine, Rebuild, Component, Assemble }
+    public enum JobKind { Robot, Upgrade, Refine, Rebuild, Component, Assemble, Fit }
 
     /// <summary>
     /// What a Workshop job takes: materials (kg), electricity (Wh, drawn from the grid while the job is worked) and
@@ -90,6 +92,8 @@ namespace KardashevAscent.Simulation.Robots
                     return $"{RobotKind} robot rebuilt from the wreck of robot {RobotId}";
                 case JobKind.Component:
                     return $"{RobotTech.ComponentName(Component)}" + (OrderId > 0 ? $" for robot order {OrderId}" : " for stock");
+                case JobKind.Fit:
+                    return $"Fit {RobotTech.ModuleName(Module)} to R{RobotId}" + (RobotTech.HasAllParts(this) ? "" : " (waiting for the part)");
                 case JobKind.Assemble:
                     return $"Assemble a {RobotKind} robot ({(SodiumBattery ? "Na-ion" : "Li-ion")} battery, {(AluminiumWiring ? "aluminium" : "copper")} wiring), order {OrderId}"
                            + (RobotTech.HasAllParts(this) ? "" : " (waiting for parts)");
@@ -198,11 +202,46 @@ namespace KardashevAscent.Simulation.Robots
         public static string ComponentName(ComponentKind c) =>
             c == ComponentKind.Frame ? "Frame" : c == ComponentKind.Drive ? "Drive" : c == ComponentKind.PowerPackLi ? "Li-ion power pack"
             : c == ComponentKind.PowerPackNa ? "Na-ion power pack" : c == ComponentKind.ControlBoard ? "Control board"
-            : c == ComponentKind.SensorHead ? "Sensor head" : c == ComponentKind.ToolKit ? "Tool kit" : c.ToString();
+            : c == ComponentKind.SensorHead ? "Sensor head" : c == ComponentKind.ToolKit ? "Tool kit"
+            : c == ComponentKind.BatteryModule ? "Battery module" : c == ComponentKind.MagnetDrive ? "Magnet drive" : c == ComponentKind.ShieldPlate ? "Shield plate"
+            : c == ComponentKind.InsulationWrap ? "Insulation wrap" : c == ComponentKind.ProcessorCore ? "Processor core" : c == ComponentKind.AdvancedCore ? "Advanced core"
+            : c == ComponentKind.HullKit ? "Hull kit" : c.ToString();
+
+        /// <summary>The component each upgrade module is made from (workforce v2 stage F part 2); None for the robot parts.</summary>
+        public static ComponentKind? ComponentFor(RobotModule m) =>
+            m == RobotModule.BigBattery ? ComponentKind.BatteryModule : m == RobotModule.FastDrive ? ComponentKind.MagnetDrive : m == RobotModule.Shielding ? ComponentKind.ShieldPlate
+            : m == RobotModule.ThermalInsulation ? ComponentKind.InsulationWrap : m == RobotModule.Processor ? ComponentKind.ProcessorCore
+            : m == RobotModule.AdvancedProcessor ? ComponentKind.AdvancedCore : m == RobotModule.Boat ? ComponentKind.HullKit : (ComponentKind?)null;
+
+        /// <summary>The module a component is made for, or None.</summary>
+        public static RobotModule ModuleOf(ComponentKind c) =>
+            c == ComponentKind.BatteryModule ? RobotModule.BigBattery : c == ComponentKind.MagnetDrive ? RobotModule.FastDrive : c == ComponentKind.ShieldPlate ? RobotModule.Shielding
+            : c == ComponentKind.InsulationWrap ? RobotModule.ThermalInsulation : c == ComponentKind.ProcessorCore ? RobotModule.Processor
+            : c == ComponentKind.AdvancedCore ? RobotModule.AdvancedProcessor : c == ComponentKind.HullKit ? RobotModule.Boat : RobotModule.None;
+
+        /// <summary>Component tier ([rule] TBD): 2 for the robot parts and the simple modules, 3 for magnet drives and processors. A tier-3 part needs its module's milestone.</summary>
+        public static int ComponentTier(ComponentKind c) =>
+            c == ComponentKind.MagnetDrive || c == ComponentKind.ProcessorCore || c == ComponentKind.AdvancedCore ? 3 : 2;
+
+        /// <summary>The milestone that unlocks ordering a component: its module's for the upgrade parts, 0 for the robot parts.</summary>
+        public static int ComponentUnlockMilestone(ComponentKind c) =>
+            ModuleOf(c) == RobotModule.None ? 0 : UnlockMilestone(ModuleOf(c));
+
+        /// <summary>Fitting a part to a robot: the rest of an upgrade (the part makes 3 kWh and 3 h of it, the fitting 2 kWh and 3 h).</summary>
+        public static Recipe Fitting() => new Recipe { EnergyWh = 2_000.0, WorkHours = 3.0 };
 
         /// <summary>One part. With <paramref name="aluminium"/> its wiring copper is aluminium. The parts and the assembly add up to <see cref="Robot"/> (kg, Wh and hours), except the tool kit [rule] TBD.</summary>
-        public static Recipe Component(ComponentKind c, bool aluminium)
+        public static Recipe Component(ComponentKind c, bool aluminium, bool sodium = false)
         {
+            RobotModule module = ModuleOf(c);
+            if (module != RobotModule.None)
+            {
+                // an upgrade part holds the upgrade's materials; the part takes 3 kWh and 3 h of the upgrade's 5 kWh and 6 h
+                Recipe up = Upgrade(module, sodium, aluminium);
+                var part = new Recipe { EnergyWh = 3_000.0, WorkHours = 3.0 };
+                foreach (var (m, kg) in up.Inputs) part.Add(m, kg);
+                return part;
+            }
             Material cu = aluminium ? Material.Aluminium : Material.Copper;
             switch (c)
             {
@@ -231,6 +270,11 @@ namespace KardashevAscent.Simulation.Robots
         /// <summary>True when an Assemble job holds every part its robot needs.</summary>
         public static bool HasAllParts(ManufacturingJob job)
         {
+            if (job.Kind == JobKind.Fit)
+            {
+                ComponentKind? need1 = ComponentFor(job.Module);
+                return need1.HasValue && job.Held.Contains(need1.Value);
+            }
             var held = new List<ComponentKind>(job.Held);
             foreach (ComponentKind need in PartsOf(job.RobotKind, job.SodiumBattery))
                 if (!held.Remove(need)) return false;

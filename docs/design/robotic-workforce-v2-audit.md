@@ -1,6 +1,6 @@
 # Robotic workforce, spec v2: audit and staged plan
 
-Status: **in progress**. Stages A (#56), B (#57), C (#58) and D are done; stage F part 1 (components and assembly, 2026-12-01) is built; stages E, G and H and stage F part 2 are not started.
+Status: **in progress**. Stages A (#56), B (#57), C (#58) and D are done; stage F (components, assembly, upgrades from parts, tiers; 2026-12-01) is built; stages E, G and H are not started.
 
 - **Source:** "Kardashev Ascent — Robotic Workforce System: Implementation Handoff" (spec v2, 2026-11-08).
 - **Compared against:** the top of the unmerged stack #50 → #51 → #52 → #53 → #54 → #55 (branch `feature/landing-robots-camera`).
