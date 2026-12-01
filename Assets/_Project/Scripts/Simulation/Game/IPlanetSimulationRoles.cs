@@ -119,6 +119,9 @@ namespace KardashevAscent.Simulation.Game
         /// <summary>The stand-ins the building or site at this slot was made with.</summary>
         Resources.StandIn StandInsAt(int tileId, int slot);
 
+        /// <summary>Null when a robot can bring at least the minimum load to this tile (or there is no base yet, or this is the base tile); otherwise the reason no load can reach it.</summary>
+        string SupplyProblem(int tile);
+
         /// <summary>Grid power the Workshop's jobs draw now, W.</summary>
         double WorkshopPowerW { get; }
 
@@ -968,6 +971,12 @@ namespace KardashevAscent.Simulation.Game
 
         /// <summary>The line on this tile carries more than it can: power beyond it is lost.</summary>
         bool IsLineOverloaded(int tileId);
+
+        /// <summary>Share of the last whole day's generation the lines were too thin to carry, 0 to 1.</summary>
+        double ThinLinesShare { get; }
+
+        /// <summary>Mean power the lines were too thin to carry over the last whole day, W.</summary>
+        double ThinLinesMeanW { get; }
 
         /// <summary>Tiles with a power line (finished or a site), for drawing the wires.</summary>
         System.Collections.Generic.IEnumerable<int> LineTiles();
