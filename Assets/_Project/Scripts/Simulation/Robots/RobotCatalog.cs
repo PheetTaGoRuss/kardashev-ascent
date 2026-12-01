@@ -177,22 +177,25 @@ namespace KardashevAscent.Simulation.Robots
         /// <summary>The capabilities of one kind at one task, in catalog order (a lookup instead of a scan of the whole catalog: this is asked millions of times a game year).</summary>
         static Capability[] CapabilitiesOf(RobotKind robot, TaskKind task)
         {
-            if (capabilityIndex == null)
+            if (capabilityTable == null)
             {
-                var index = new Dictionary<(RobotKind, TaskKind), List<Capability>>();
+                int robots = Enum.GetValues(typeof(RobotKind)).Length, tasks = Enum.GetValues(typeof(TaskKind)).Length;
+                var lists = new List<Capability>[robots * tasks];
                 foreach (Capability c in Capabilities)
                 {
-                    if (!index.TryGetValue((c.Robot, c.Task), out List<Capability> list)) index[(c.Robot, c.Task)] = list = new List<Capability>();
-                    list.Add(c);
+                    int slot = (int)c.Robot * tasks + (int)c.Task;
+                    (lists[slot] ?? (lists[slot] = new List<Capability>())).Add(c);
                 }
-                var built = new Dictionary<(RobotKind, TaskKind), Capability[]>();
-                foreach (var kv in index) built[kv.Key] = kv.Value.ToArray();
-                capabilityIndex = built;
+                var built = new Capability[robots * tasks][];
+                for (int i = 0; i < built.Length; i++) built[i] = lists[i] != null ? lists[i].ToArray() : NoCapabilities;
+                capabilityTableTasks = tasks;
+                capabilityTable = built;
             }
-            return capabilityIndex.TryGetValue((robot, task), out Capability[] found) ? found : NoCapabilities;
+            return capabilityTable[(int)robot * capabilityTableTasks + (int)task];
         }
 
-        static Dictionary<(RobotKind, TaskKind), Capability[]> capabilityIndex;
+        static Capability[][] capabilityTable;
+        static int capabilityTableTasks;
         static readonly Capability[] NoCapabilities = new Capability[0];
 
         public static bool CanDo(RobotKind robot, TaskKind task, int milestones) => Find(robot, task, milestones).HasValue;

@@ -82,7 +82,7 @@ namespace KardashevAscent.Simulation.Game
                 Workforce.Milestones = UnlockLevel;
                 Workforce.NowHours = TimeHours;
                 stagingStopsMemoOn = true; stagingStopsMemo = null;
-                try { Workforce.Assign(OpenTasks(), Needs()); }
+                try { long ptOpen = SimProfile.Start(); var openTasks = OpenTasks(); SimProfile.Stop("Settle:OpenTasks", ptOpen); long ptAssign = SimProfile.Start(); Workforce.Assign(openTasks, Needs()); SimProfile.Stop("Settle:Assign", ptAssign); }
                 finally { stagingStopsMemoOn = false; stagingStopsMemo = null; legCostMemo.Clear(); planEfficiencyMemo = null; climbScaleMemo = null; }
                 bool any = false;
                 // A site takes materials from stock while a robot works on it.

@@ -53,6 +53,22 @@ namespace KardashevAscent.Simulation.Robots
 
         public void SetPowered(bool powered) => Powered = powered;
 
+        /// <summary>Every tile at most <paramref name="maxHops"/> tiles from <paramref name="a"/> (itself included): <see cref="Within"/> is membership in this set.</summary>
+        public HashSet<int> TilesWithin(int a, int maxHops)
+        {
+            var seen = new HashSet<int> { a };
+            var frontier = new List<int> { a };
+            for (int hop = 1; hop <= maxHops; hop++)
+            {
+                var next = new List<int>();
+                foreach (int t in frontier)
+                    foreach (int n in sphere.Neighbors[t])
+                        if (seen.Add(n)) next.Add(n);
+                frontier = next;
+            }
+            return seen;
+        }
+
         /// <summary>Are two tiles at most <paramref name="maxHops"/> tiles apart (along neighbours)?</summary>
         public bool Within(int a, int b, int maxHops)
         {
