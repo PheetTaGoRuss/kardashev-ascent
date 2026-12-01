@@ -291,7 +291,7 @@ namespace KardashevAscent.Presentation.UI
             string flow = sim.BatteryPowerW > 1.0 ? $"+{Format.Power(sim.BatteryPowerW)}"
                 : sim.BatteryPowerW < -1.0 ? $"−{Format.Power(-sim.BatteryPowerW)}"
                 : sim.CurtailedW > 1.0 ? "full" : "idle";
-            battery.text = $"{soc * 100.0:0} % of {Format.Energy(sim.BatteryCapacityWh)} · {flow}";
+            battery.text = $"{soc * 100.0:0} % of {Format.Energy(sim.BatteryCapacityWh)} · {flow}{TimeLeftText(sim.BatteryStoredWh, sim.BatteryPowerW)}";
 
             if (buildStock != null)
             {
@@ -349,6 +349,15 @@ namespace KardashevAscent.Presentation.UI
                 double shortBy = Math.Max(0.0, sim.DemandW - sim.GenerationW);
                 brownout.text = $"Brownout: the base is {Format.Power(shortBy)} short and the battery is empty. Build more panels.";
             }
+        }
+
+        /// <summary>How long the battery lasts at the present draw, in game hours: " · about 7 h left", " · > 48 h left" past two days; empty while charging or idle.</summary>
+        internal static string TimeLeftText(double storedWh, double batteryPowerW)
+        {
+            if (batteryPowerW >= -1.0 || storedWh <= 0.0)
+                return "";
+            double hours = storedWh / -batteryPowerW;
+            return hours > 48.0 ? " · > 48 h left" : hours < 1.0 ? " · under 1 h left" : $" · about {hours:0} h left";
         }
     }
 
