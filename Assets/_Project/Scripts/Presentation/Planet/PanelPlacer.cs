@@ -64,6 +64,8 @@ namespace KardashevAscent.Presentation.Planet
         Inverter,
         /// <summary>Rectifier: an AC line into the DC grid.</summary>
         Rectifier,
+        /// <summary>Refinery module: remelts scrap into metal (RS-09, milestone 2). Next to a Workshop.</summary>
+        Recycler,
     }
 
     [RequireComponent(typeof(PlanetView))]
@@ -139,6 +141,7 @@ namespace KardashevAscent.Presentation.Planet
                 case BuildingType.ResearchStation: return new Color32(170, 120, 230, a);
                 case BuildingType.AluminaPlant: return new Color32(225, 225, 215, a);
                 case BuildingType.Electrolyser: return new Color32(230, 110, 70, a);
+                case BuildingType.Recycler: return new Color32(150, 190, 120, a);
                 case BuildingType.TidalTurbine: return new Color32(40, 190, 170, a);
                 case BuildingType.WaveConverter: return new Color32(90, 150, 235, a);
                 case BuildingType.WindTurbine: return new Color32(210, 225, 235, a);
@@ -188,6 +191,7 @@ namespace KardashevAscent.Presentation.Planet
             : m == BuildMode.ResearchStation ? BuildingType.ResearchStation
             : m == BuildMode.AluminaPlant ? BuildingType.AluminaPlant
             : m == BuildMode.Electrolyser ? BuildingType.Electrolyser
+            : m == BuildMode.Recycler ? BuildingType.Recycler
             : m == BuildMode.TidalTurbine ? BuildingType.TidalTurbine
             : m == BuildMode.WaveConverter ? BuildingType.WaveConverter
             : m == BuildMode.WindTurbine ? BuildingType.WindTurbine
@@ -204,7 +208,7 @@ namespace KardashevAscent.Presentation.Planet
         /// <summary>Panels aside, every building is a block on its slots (battery yard, Workshop, stations, refinery modules).</summary>
         static bool IsBlock(BuildingType t) =>
             t == BuildingType.Battery || t == BuildingType.Workshop || t == BuildingType.ChargingStation || t == BuildingType.Relay
-            || t == BuildingType.ResearchStation || t == BuildingType.AluminaPlant || t == BuildingType.Electrolyser
+            || t == BuildingType.ResearchStation || t == BuildingType.AluminaPlant || t == BuildingType.Electrolyser || t == BuildingType.Recycler
             || t == BuildingType.TidalTurbine || t == BuildingType.WaveConverter || t == BuildingType.TidalBarrage || t == BuildingType.WindTurbine
             || t == BuildingType.PowerLine || t == BuildingType.HighVoltageLine
             || t == BuildingType.StorageYard || t == BuildingType.SealedStore || t == BuildingType.GasTank
@@ -484,15 +488,15 @@ namespace KardashevAscent.Presentation.Planet
             BuildingType type = simulation != null ? simulation.GetBuilding(t, s) : BuildingType.Battery;
             string what = type == BuildingType.Workshop ? "Workshop" : type == BuildingType.ChargingStation ? "Charger"
                         : type == BuildingType.Relay ? "Relay" : type == BuildingType.ResearchStation ? "Research"
-                        : type == BuildingType.AluminaPlant ? "Alumina plant" : type == BuildingType.Electrolyser ? "Electrolysis cell"
+                        : type == BuildingType.AluminaPlant ? "Alumina plant" : type == BuildingType.Electrolyser ? "Electrolysis cell" : type == BuildingType.Recycler ? "Recycler"
                         : type == BuildingType.TidalTurbine ? "Tidal turbine" : type == BuildingType.WaveConverter ? "Wave converter" : type == BuildingType.WindTurbine ? "Wind turbine" : type == BuildingType.TidalBarrage ? "Tidal barrage" : type == BuildingType.PowerLine ? "Power line" : type == BuildingType.HighVoltageLine ? "High-voltage line" : type == BuildingType.StorageYard ? "Storage yard" : type == BuildingType.SealedStore ? "Sealed store" : type == BuildingType.GasTank ? "Gas tank" : "Battery";
             if (!constructionSite)
                 return new BatteryVisual($"{what} {t}.{s}", transform, frameMaterial, type);   // its own detailed model
-            if (!constructionSite && (type == BuildingType.AluminaPlant || type == BuildingType.Electrolyser))
+            if (!constructionSite && (type == BuildingType.AluminaPlant || type == BuildingType.Electrolyser || type == BuildingType.Recycler))
             {
                 var module = new BatteryVisual($"{what} {t}.{s}", transform, cellMaterial, frameMaterial);
                 // Pale for the alumina kiln and tanks, hot orange for the electrolysis pots.
-                module.SetTint(type == BuildingType.AluminaPlant ? new Color(0.88f, 0.88f, 0.84f) : new Color(0.92f, 0.45f, 0.26f));
+                module.SetTint(type == BuildingType.AluminaPlant ? new Color(0.88f, 0.88f, 0.84f) : type == BuildingType.Recycler ? new Color(0.60f, 0.76f, 0.48f) : new Color(0.92f, 0.45f, 0.26f));
                 return module;
             }
             if (!constructionSite && type == BuildingType.HighVoltageLine)
@@ -824,7 +828,8 @@ namespace KardashevAscent.Presentation.Planet
                      : mode == BuildMode.Relay ? BuildMode.ResearchStation
                      : mode == BuildMode.ResearchStation ? BuildMode.AluminaPlant
                      : mode == BuildMode.AluminaPlant ? BuildMode.Electrolyser
-                     : mode == BuildMode.Electrolyser ? BuildMode.FloatingSolar
+                     : mode == BuildMode.Electrolyser ? BuildMode.Recycler
+                     : mode == BuildMode.Recycler ? BuildMode.FloatingSolar
                      : mode == BuildMode.FloatingSolar ? BuildMode.TidalTurbine
                      : mode == BuildMode.TidalTurbine ? BuildMode.WaveConverter
                      : mode == BuildMode.WaveConverter ? BuildMode.WindTurbine
@@ -868,14 +873,14 @@ namespace KardashevAscent.Presentation.Planet
                 preview = mode == BuildMode.FloatingSolar
                     ? simulation.PreviewFloatingPanel(tile, tiltDeg * Mathf.Deg2Rad, azimuthDeg * Mathf.Deg2Rad)
                     : simulation.PreviewPanel(tile, tiltDeg * Mathf.Deg2Rad, azimuthDeg * Mathf.Deg2Rad);
-                if (preview.CanPlace && slot >= 0 && (mode == BuildMode.AluminaPlant || mode == BuildMode.Electrolyser))
+                if (preview.CanPlace && slot >= 0 && (mode == BuildMode.AluminaPlant || mode == BuildMode.Electrolyser || mode == BuildMode.Recycler))
                 {
                     string why = simulation.RefineryBlocker(TypeOf(mode), tile, slot);
                     if (why != null) preview = new PanelPreview(false, why, 0, 0, 0, 0);
                 }
                 if (simulation.WiredGrid && tile >= 0 && !simulation.IsPowered(tile)
                     && (mode == BuildMode.Battery || mode == BuildMode.Workshop || mode == BuildMode.ChargingStation || mode == BuildMode.Relay
-                        || mode == BuildMode.ResearchStation || mode == BuildMode.AluminaPlant || mode == BuildMode.Electrolyser))
+                        || mode == BuildMode.ResearchStation || mode == BuildMode.AluminaPlant || mode == BuildMode.Electrolyser || mode == BuildMode.Recycler))
                     preview = new PanelPreview(false, "No power on this tile: run power lines to it from the lander tile (Power group, Power line).", 0, 0, 0, 0);
                 else if (mode == BuildMode.HighVoltageLine && simulation.KnowledgeBlocker(BuildingType.HighVoltageLine) != null)
                     preview = new PanelPreview(false, simulation.KnowledgeBlocker(BuildingType.HighVoltageLine), 0, 0, 0, 0);
@@ -991,6 +996,22 @@ namespace KardashevAscent.Presentation.Planet
 
         /// <summary>The colony's materials on hand (null before a game).</summary>
         public MaterialStock Stock => simulation?.Materials;
+
+        /// <summary>The running simulation (for panels that read or order through it), or null.</summary>
+        public IPlanetSimulation Sim => simulation;
+
+        /// <summary>
+        /// "Unlocks at milestone N" while the Recycler is locked (the simulation's own check, so the debug unlock counts), or null once it is open.
+        /// </summary>
+        public string RecyclerLock
+        {
+            get
+            {
+                if (simulation == null) return null;
+                string why = simulation.RefineryBlocker(BuildingType.Recycler, -1, -1);
+                return why != null && why.Contains("unlocks at milestone") ? $"Unlocks at milestone {KardashevAscent.Simulation.Game.PlanetSimulation.RecyclerMilestone}" : null;
+            }
+        }
 
         /// <summary>True while the selected slot's building is a construction site.</summary>
         public bool SelectedIsSite => simulation != null && tile >= 0 && slot >= 0 && simulation.IsUnderConstruction(tile, slot);
@@ -1278,7 +1299,7 @@ namespace KardashevAscent.Presentation.Planet
             if (IsBlock(TypeOf(mode)))
             {
                 if (!(mode == BuildMode.Battery ? simulation.PlaceBattery(tile, s)
-                      : mode == BuildMode.AluminaPlant || mode == BuildMode.Electrolyser ? simulation.PlaceRefinery(TypeOf(mode), tile, s)
+                      : mode == BuildMode.AluminaPlant || mode == BuildMode.Electrolyser || mode == BuildMode.Recycler ? simulation.PlaceRefinery(TypeOf(mode), tile, s)
                       : mode == BuildMode.Workshop ? simulation.PlaceWorkshop(tile, s)
                       : mode == BuildMode.ResearchStation ? simulation.PlaceResearchStation(tile, s)
                       : mode == BuildMode.TidalTurbine ? simulation.PlaceTidalTurbine(tile, s)

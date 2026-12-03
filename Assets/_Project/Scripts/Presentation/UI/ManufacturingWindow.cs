@@ -82,7 +82,7 @@ namespace KardashevAscent.Presentation.UI
 
         protected override void RefreshBody(IPlanetSimulation sim)
         {
-            int modules = sim.RefineryCount(RefineryKind.AluminaPlant) + sim.RefineryCount(RefineryKind.Electrolyser);
+            int modules = sim.RefineryCount(RefineryKind.AluminaPlant) + sim.RefineryCount(RefineryKind.Electrolyser) + sim.RefineryCount(RefineryKind.Recycler);
             status.text = $"{sim.WorkshopCount} Workshop{(sim.WorkshopCount == 1 ? "" : "s")} · {modules} refinery module{(modules == 1 ? "" : "s")} · " +
                           $"industry {Format.Power(sim.WorkshopPowerW)}";
             foreach (var kv in tabButtons)
@@ -330,7 +330,7 @@ namespace KardashevAscent.Presentation.UI
 
         void BuildRefining(IPlanetSimulation sim)
         {
-            foreach (RefineryKind kind in new[] { RefineryKind.AluminaPlant, RefineryKind.Electrolyser })
+            foreach (RefineryKind kind in new[] { RefineryKind.AluminaPlant, RefineryKind.Electrolyser, RefineryKind.Recycler })
             {
                 int n = sim.RefineryCount(kind);
                 Section($"{Refining.ModuleName(kind)}s · {n} built");
@@ -338,9 +338,17 @@ namespace KardashevAscent.Presentation.UI
                     if (l.Kind == kind) content.Add(LineBar(l));
                 if (n == 0)
                 {
-                    var hint = Label($"Build an {Refining.ModuleName(kind)} in a slot touching a Robot Workshop (build bar → Industry).", "caption");
+                    var hint = Label($"Build {(kind == RefineryKind.Recycler ? "a" : "an")} {Refining.ModuleName(kind)} in a slot touching a Robot Workshop (build bar → Industry).", "caption");
                     hint.style.whiteSpace = WhiteSpace.Normal;
                     content.Add(hint);
+                }
+                if (kind == RefineryKind.Recycler)
+                {
+                    // the Recycler's three remelts: queue, blocker, power and the order buttons with input → output
+                    var recycler = new RecyclerPanel();
+                    recycler.Refresh(sim, () => { shownShape = null; Changed(sim); });
+                    content.Add(recycler.Root);
+                    continue;
                 }
                 foreach (RefineProcess p in Refining.Processes)
                 {

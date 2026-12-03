@@ -215,7 +215,7 @@ namespace KardashevAscent.Presentation.UI
             }
             else if (sim.IsSalvageOrdered(tile, slot))
                 text += "\nTo be taken down.";
-            if (type == BuildingType.AluminaPlant || type == BuildingType.Electrolyser)
+            if (type == BuildingType.AluminaPlant || type == BuildingType.Electrolyser || type == BuildingType.Recycler)
                 foreach (RefineryLine l in sim.RefineryLines())
                     if (l.Tile == tile && l.Slot == sim.AnchorOf(tile, slot))
                         text += l.Process.HasValue

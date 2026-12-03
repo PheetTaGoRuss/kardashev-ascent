@@ -755,6 +755,7 @@ namespace KardashevAscent.EditorTools
                         bool ok = w[0] == "battery" ? sim.PlaceBattery(tile, slot)
                                 : w[0] == "workshop" ? sim.PlaceWorkshop(tile, slot)
                                 : w[0] == "charger" ? sim.PlaceChargingStation(tile, slot)
+                                : w[0] == "recycler" ? sim.PlaceRefinery(Simulation.Game.BuildingType.Recycler, tile, slot)
                                 : sim.PlacePanel(tile, slot, 0.35, Math.PI);
                         if (ok) done++;
                     }
@@ -791,6 +792,28 @@ namespace KardashevAscent.EditorTools
                     var sim = Runner()?.Simulation;
                     if (sim == null) { Log("stock: no simulation running"); return true; }
                     LogStock(sim);
+                    return true;
+                }
+                case "remelt":
+                {
+                    // remelt <steel|copper|aluminium>: queue one Recycler batch and log the answer
+                    var sim = Runner()?.Simulation;
+                    if (sim == null) { Log("remelt: no simulation running"); return true; }
+                    string which = (argument ?? "").Trim().ToLowerInvariant();
+                    Simulation.Resources.RefineProcess? proc = which == "steel" || which == "iron" ? Simulation.Resources.RefineProcess.SteelRemelt
+                        : which == "copper" ? Simulation.Resources.RefineProcess.CopperRemelt
+                        : which == "aluminium" || which == "aluminum" ? Simulation.Resources.RefineProcess.AluminiumRemelt : (Simulation.Resources.RefineProcess?)null;
+                    if (!proc.HasValue) { Log("remelt: usage remelt <steel|copper|aluminium>"); return true; }
+                    string why = sim.OrderRefine(proc.Value);
+                    Log($"REMELT {proc.Value}: {(why == null ? "queued" : "refused: " + why)} | blocker now: {sim.RefineBlocker(proc.Value) ?? "none"} | queue {sim.RefineQueue.Count}");
+                    return true;
+                }
+                case "scrap":
+                {
+                    var sim = Runner()?.Simulation;
+                    if (sim == null) { Log("scrap: no simulation running"); return true; }
+                    string kg(Simulation.Resources.Material m) => sim.Materials[m].ToString("0.#", System.Globalization.CultureInfo.InvariantCulture);
+                    Log($"SCRAP iron scrap {kg(Simulation.Resources.Material.IronScrap)} kg, copper scrap {kg(Simulation.Resources.Material.CopperScrap)} kg, aluminium scrap {kg(Simulation.Resources.Material.AluminiumScrap)} kg | iron {kg(Simulation.Resources.Material.Iron)} kg, copper {kg(Simulation.Resources.Material.Copper)} kg, aluminium {kg(Simulation.Resources.Material.Aluminium)} kg, slag {kg(Simulation.Resources.Material.Slag)} kg");
                     return true;
                 }
                 case "jobs":
