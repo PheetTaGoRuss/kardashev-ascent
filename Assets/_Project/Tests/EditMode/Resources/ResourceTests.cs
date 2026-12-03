@@ -54,9 +54,9 @@ namespace KardashevAscent.Simulation.Tests.Resources
             PlanetChemistry c = r.ToChemistry();
             Assert.IsTrue(c.IronMeasured);
             Assert.AreEqual(0.21 / 0.32, c.IronFactor, 1e-12);
-            Assert.IsTrue(c.WaterHistory);
+            Assert.IsTrue(c.LiquidWaterToday);
             r.look.water = "none";
-            Assert.IsFalse(r.ToChemistry().WaterHistory);
+            Assert.IsFalse(r.ToChemistry().LiquidWaterToday);
         }
 
         // ---- Deposit rules ----

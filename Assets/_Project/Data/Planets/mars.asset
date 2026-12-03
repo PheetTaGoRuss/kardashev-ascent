@@ -59,6 +59,7 @@ MonoBehaviour:
     chemistry:
       metallicityDex: 0
       ironMassFraction: 0.32
+      ancientWater: 1
     provenance:
     - field: solar.luminosityW
       origin: assumed
@@ -141,6 +142,9 @@ MonoBehaviour:
     - field: look.oceanFraction
       origin: assumed
       note: share of the surface in low basins (seas, or dry basins), game value
+    - field: chemistry.ancientWater
+      origin: assumed
+      note: 'Osterloo et al. 2008, Science 319, 1651: chloride salt deposits in the southern highlands'
     - field: chemistry.metallicityDex
       origin: assumed
       note: 'not in the archive: solar metallicity assumed'

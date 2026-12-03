@@ -98,6 +98,8 @@
     "perihelionLongitudeNote": "Mars solar longitude of perihelion Ls = 250.87 deg (Allison & McEwen 2000, NASA GISS Mars24); the fact sheet's 336.04 deg is measured from Earth's equinox",
     "surfacePressureEarth": 0.00628,
     "airTemperatureC": -59.0,
+    "ancientWater": true,
+    "ancientWaterNote": "Osterloo et al. 2008, Science 319, 1651: chloride salt deposits in the southern highlands",
     "bondAlbedo": 0.25,
     "opticalDepth": 0.5,
     "water": "none",
