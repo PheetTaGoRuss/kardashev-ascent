@@ -121,7 +121,7 @@ namespace KardashevAscent.Simulation.Tests.Game
             double au = SolarConstants.AstronomicalUnit, lum = SolarConstants.SolarLuminosity;
             var planet = new PlanetSolarParams(lum, 1.524 * au, 0.0934, 25.19 * Math.PI / 180.0, 336.0 * Math.PI / 180.0, 24.66, 686.98 * 24.0, 0.25, 0.3, -60.0);
             var sphere = HexSphere.Create(12); var surface = PlanetSurface.Generate(sphere, new SurfaceSettings(7));
-            var sim = new PlanetSimulation(sphere, surface, planet) { WiredGrid = true, LogisticsEnabled = true };
+            var sim = new PlanetSimulation(sphere, surface, planet) { WiredGrid = true, LogisticsEnabled = true, PlanetId = PlanetIdFor("Mars-like") };
             int home = sim.BaseTileId; sim.PlaceWorkshop(home, 8);
             var lines = new List<string> { $"slots {sim.SlotCount(home)}" };
             for (int sl = 0; sl < sim.SlotCount(home); sl++) lines.Add($"slot {sl}: building {sim.GetBuilding(home, sl)}, blocker '{sim.RefineryBlocker(BuildingType.AluminaPlant, home, sl)}'");
@@ -247,13 +247,36 @@ namespace KardashevAscent.Simulation.Tests.Game
             Assert.Fail(Environment.NewLine + r.Substring(0, Math.Min(r.Length, 600)) + Environment.NewLine + "HAUL TRACE" + Environment.NewLine + string.Join(Environment.NewLine, haulTrace));
         }
 
+        /// <summary>
+        /// The id a real game gives the planet a bot world stands for (data/planets.json): without it the world counts as unmapped and carries doubts a real mission there never has (2026-12-04).
+        /// "hot" is made up on purpose: an unmapped world. A new bot world must be named here.
+        /// </summary>
+        static string PlanetIdFor(string world) =>
+            world.StartsWith("Viridia", StringComparison.Ordinal) ? "viridia"
+            : world.StartsWith("Mars", StringComparison.Ordinal) ? "mars"
+            : world.StartsWith("Earth", StringComparison.Ordinal) ? "earth"
+            : world.StartsWith("Hot", StringComparison.Ordinal) ? "hot"
+            : throw new AssertionException($"bot world '{world}' has no PlanetId: add it to PlanetIdFor");
+
+        [Test]
+        public void EveryBotWorld_HasAPlanetId()
+        {
+            string source = System.IO.File.ReadAllText(SourcePath());
+            var names = System.Text.RegularExpressions.Regex.Matches(source, @"Run\(""([^""]+)"", new PlanetSolarParams").Cast<System.Text.RegularExpressions.Match>().Select(m => m.Groups[1].Value).ToList();
+            Assert.Greater(names.Count, 10, "the bot's runs were found");
+            foreach (string world in names) Assert.IsNotEmpty(PlanetIdFor(world), world);
+            Assert.AreEqual(System.Text.RegularExpressions.Regex.Matches(source, @"new PlanetSimulation\(").Count, System.Text.RegularExpressions.Regex.Matches(source, @"PlanetId = PlanetIdFor\(").Count, "every colony the bot builds is given an id");
+        }
+
+        static string SourcePath([System.Runtime.CompilerServices.CallerFilePath] string path = "") => path;
+
         static string Run(string name, PlanetSolarParams planet, int days, bool full)
         {
             KardashevAscent.Simulation.Robots.RobotUpkeep.DockSplit = Environment.GetEnvironmentVariable("KA_DOCK") != "0";
             { string ag = Environment.GetEnvironmentVariable("KA_ALUGATE"); AluGate = ag == "1" || (ag != "0" && planet.AirTemperatureC < 0.0); AluDays = int.Parse(Environment.GetEnvironmentVariable("KA_ALUDAYS") ?? (AluGate ? "5" : "10")); }
             var sphere = HexSphere.Create(12);
             var surface = PlanetSurface.Generate(sphere, new SurfaceSettings(7));
-            var sim = new PlanetSimulation(sphere, surface, planet) { WiredGrid = true, LogisticsEnabled = true };   // the new-game defaults (SimulationRunner)
+            var sim = new PlanetSimulation(sphere, surface, planet) { WiredGrid = true, LogisticsEnabled = true, PlanetId = PlanetIdFor(name) };   // the new-game defaults (SimulationRunner)
             if (Environment.GetEnvironmentVariable("KA_FF") == "1") sim.Debug.FastForward = true;   // debug fast-forward: forecasts and diagnosis only, never a merge check
             int exhausted = 0; var exhaustedWhat = new List<string>();
             sim.DepositExhausted += (tile, m) => { exhausted++; exhaustedWhat.Add($"{m}@d{(int)(sim.TimeHours / 24)}"); };
