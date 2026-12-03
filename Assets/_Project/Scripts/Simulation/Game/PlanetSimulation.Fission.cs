@@ -60,7 +60,7 @@ namespace KardashevAscent.Simulation.Game
         public double ReactorCoreYearsLeft(int tileId, int slot) => reactors.TryGetValue((tileId, A(tileId, slot)), out double used) ? (CoreLifeHours - used) / Rtg.HoursPerYear : 0.0;
 
         /// <summary>What one fresh reactor would make on this tile now, W, before wiring.</summary>
-        public double FissionReactorPowerAtW(int tileId) => Reactor.ElectricW(WeatherAt(tileId).AirC);
+        public double FissionReactorPowerAtW(int tileId) => Reactor.ElectricW(WeatherAt(tileId).AirC + HeatMarginC);   // a preview: planned for the warm end until the surface temperature is measured
 
         /// <summary>Why this reactor makes what it makes now, in a line.</summary>
         public string FissionReactorStatus(int tileId, int slot)

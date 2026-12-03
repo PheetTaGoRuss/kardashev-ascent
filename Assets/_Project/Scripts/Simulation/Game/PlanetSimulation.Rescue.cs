@@ -82,7 +82,8 @@ namespace KardashevAscent.Simulation.Game
         {
             double coldest = double.MaxValue;
             double anomaly = LiveAirTemperatureAt(r.Tile) - DiurnalAirTemperatureAt(r.Tile, TimeHours);   // today's weather rides on the day-night swing
-            for (int k = 0; k <= 6; k++) coldest = Math.Min(coldest, DiurnalAirTemperatureAt(r.Tile, TimeHours + 2.0 * k) + anomaly);
+            double margin = ColdMarginC;   // the hours ahead are not observed: until the surface temperature is measured they are taken at the cold end of the estimate
+            for (int k = 0; k <= 6; k++) coldest = Math.Min(coldest, DiurnalAirTemperatureAt(r.Tile, TimeHours + 2.0 * k) + anomaly - (k == 0 ? 0.0 : margin));
             return Math.Max(r.HeaterW, RobotThermal.SteadyHeaterW(coldest, 1.0, r.Has(RobotModule.ThermalInsulation), 0.0));
         }
 

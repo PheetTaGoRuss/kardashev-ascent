@@ -261,7 +261,7 @@ namespace KardashevAscent.Simulation.Game
                 if (!SafetyMarginsEnabled || rangeShare <= 0.0) return 1.0;
                 double p = planet.SurfacePressureEarth * CableEnvironment.StandardPressurePa;
                 double delta = CableEnvironment.RelativeAirDensity(p, 25.0);
-                double low = CableEnvironment.RelativeAirDensity(p * (1.0 - OrbitalBrief.PressureSpreadShare * rangeShare), 25.0);
+                double low = CableEnvironment.RelativeAirDensity(p * PressureEstimate.Low / PressurePaAt(KnowledgeTile), 25.0);   // the cautious end of what the colony believes
                 double area = 500e-6;
                 double now = CableEnvironment.VoltageDerate(delta, area, out _), cautious = CableEnvironment.VoltageDerate(low, area, out _);
                 return now <= 0.0 ? 1.0 : Math.Max(MinimumCableShare, Math.Min(1.0, cautious / now));
