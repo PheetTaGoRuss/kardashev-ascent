@@ -90,12 +90,13 @@ of the `KnowledgeEstimate`. The gain from measuring is the margin removed: `Divi
 | Robot reserve to drive home; cold warnings | the robot's own sensor; cautious end | unchanged | |
 | Battery capacity in use | 80 % until measured | unchanged | Surface temperature: capacity in use, % |
 | Cable corona and voltage rating | true pressure less the spread | the pressure estimate's low end | Air pressure: plain line rating, MW |
-| Cable thermal rating | conductor temperature is simulated, not planned | unchanged (no cautious thermal margin exists) | none |
+| Cable thermal rating | no margin | headroom to 90 C taken at the warm end of the temperature estimate (`CableThermalShare`) [rule] | Surface temperature: plain line rating, heating, MW |
 | Tide, wave and wind output | no preview: the building is refused until measured | unchanged | none |
 | Ore grade in depot advice and best-deposit order | true grade (advice); estimate centre (order) | advice: the low end; order unchanged (the shown value) | Ore assay: mining rate planned, kg/h |
 | Reactor output preview (radiator sink) | live air | live air plus `HeatMarginC`; real output unchanged | none listed (small except on warm worlds) |
 
-Not covered: the assumed relief scale of unmapped worlds uses the true gravity; route heights are the map itself.
+The assumed relief scale of an unmapped world is worked out with the gravity estimate and carries its doubt until the pendulum measures it. The relief survey also reports tiles in one-charge reach.
+Not covered: route heights are the map itself.
 
 ## Research tied to the physics (Decided 2026-11-23, director delegated)
 

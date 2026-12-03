@@ -52,9 +52,19 @@ namespace KardashevAscent.Simulation.Game
                 string id = (PlanetId ?? "").ToLowerInvariant();
                 double spread = id == "mars" || id == "earth" || id == "viridia" ? ReliefSpreadWell : ReliefSpreadAssumed;
                 double max = Relief.MaxM;
-                return KnowledgeEstimate.Of(max, max * spread * ExperimentRangeShare(ExperimentKind.ReliefSurvey), false, EstimateKey(3));
+                bool assumed = spread == ReliefSpreadAssumed;
+                // An unmapped world's scale is Earth's over its gravity: the colony works it out with the gravity it believes, and carries that doubt too.
+                KnowledgeEstimate g = GravityEstimate;
+                double believed = assumed && IsExperimentKnown(ExperimentKind.ReliefSurvey) == false && g.Value > 0.0 ? max * SurfaceGravityMs2 / g.Value : max;
+                KnowledgeEstimate e = KnowledgeEstimate.Of(believed, believed * spread * ExperimentRangeShare(ExperimentKind.ReliefSurvey), false, EstimateKey(3));
+                if (!assumed || e.IsExact || g.IsExact || g.Low <= 0.0) return e;
+                return new KnowledgeEstimate(e.Value, e.HalfRange + e.Value * (g.Value / g.Low - 1.0));
             }
         }
+
+        /// <summary>Surface gravity, m/s2: the orbit brief's range until the pendulum measures it.</summary>
+        public KnowledgeEstimate GravityEstimate =>
+            KnowledgeEstimate.Of(SurfaceGravityMs2, SurfaceGravityMs2 * OrbitalBrief.GravitySpreadShare * ExperimentRangeShare(ExperimentKind.Gravity), false, EstimateKey(6));
 
         /// <summary>The open-sea tide range, m: exact after the tide gauge, else a range (0 and exact with no moon).</summary>
         public KnowledgeEstimate TideRangeEstimate

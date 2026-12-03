@@ -40,6 +40,35 @@ namespace KardashevAscent.Simulation.Game
             return Math.Max(0.0, cold ? mean - e.Low : e.High - mean);
         }
 
+        /// <summary>
+        /// The share of its current rating a line is given while the surface temperature is unmeasured: a conductor may rise only to its limit (90 C), so its current goes with the square root
+        /// of the headroom over the air, taken here at the warm end of the estimate against the warmest month ([rule]). 1 once measured.
+        /// </summary>
+        public double CableThermalShare
+        {
+            get
+            {
+                double margin = HeatMarginC;
+                if (margin <= 0.0) return 1.0;
+                double headroom = CableThermal.MaxConductorC - SurfaceTemperatureRange(KnowledgeTile).Warmest;
+                return headroom <= 0.0 ? 1.0 : Math.Max(MinimumCableShare, Math.Sqrt(Math.Max(0.0, headroom - margin) / headroom));
+            }
+        }
+
+        /// <summary>Land tiles from which a loaded robot is planned to get back to the base on one charge.</summary>
+        public int TilesInOneChargeReach()
+        {
+            double budget = LegBudgetWh;
+            int n = 0;
+            for (int t = 0; t < TileCount; t++)
+            {
+                if (t == BaseTileId || GetTile(t).IsWater) continue;
+                HaulLeg leg = HaulLegCost(t, BaseTileId, BasePayloadKg);
+                if (leg.Reachable && leg.TotalWh <= budget) n++;
+            }
+            return n;
+        }
+
         /// <summary>What the climb of a leg is multiplied by until the relief is surveyed: the high end of the relief range over its centre.</summary>
         double ReliefPlanningScale(KnowledgeEstimate high) =>
             !high.IsExact && high.Value > 0.0 ? Math.Max(1.0, high.High / high.Value) : 1.0;
@@ -72,12 +101,14 @@ namespace KardashevAscent.Simulation.Game
                     Add("plain line rating", "MW", () => PlainLineSpec.RatingA * PlainLineVolts * CableDesignShare / 1e6);
                     break;
                 case ExperimentKind.SurfaceTemperature:
+                    Add("plain line rating, heating", "MW", () => PlainLineSpec.RatingA * PlainLineVolts * CableThermalShare / 1e6);
                     Add("battery capacity in use", "%", () => 100.0 * (unmeasuredView == kind ? BatteryUnknownTemperatureShare : BatteryUsableShare));
                     Add("battery share planned for the coming winter", "%", () => 100.0 * WinterShareWith(ColdMarginC));
                     Add("heater reserve for a night out, per robot", "Wh", () => 12.0 * RobotThermal.SteadyHeaterW(NightLowC() - ColdMarginC, 1.0, false, 0.0));
                     break;
                 case ExperimentKind.ReliefSurvey:
                     Add("climb energy planned", "% of surveyed", () => 100.0 * ReliefPlanningScale(HighestPointEstimate));
+                    Add("tiles in one-charge reach", "tiles", () => TilesInOneChargeReach());
                     break;
                 case ExperimentKind.OreAssay:
                     var seen = new HashSet<(int, Material)>();
