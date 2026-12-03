@@ -66,7 +66,11 @@ namespace KardashevAscent.Presentation.UI
             DepositMap map = sim.Deposits;
             Advice stall = StallAdvice(sim, select, showStorage);
             if (stall != null)
-                return stall;
+            {
+                // Orders that can't start for want of a robot (all busy: "short of workers") are best answered by one more robot, when it can be built now.
+                Advice build = RobotAdvice(sim, home, select, showWorkshop, true);
+                return build ?? stall;
+            }
             afterStall = true;
             Advice robot = RobotAdvice(sim, home, select, showWorkshop);
             if (robot != null)
@@ -331,7 +335,10 @@ namespace KardashevAscent.Presentation.UI
             foreach (WorkTask t in sim.OpenWork())
             {
                 TaskRecord rec = w.Tasks.Get(t);
-                if (rec != null && rec.State == TaskState.Available && rec.Reason != null && rec.Reason.Contains(WaitingForRobot))
+                if (rec == null || rec.Reason == null) continue;
+                bool open = rec.State == TaskState.Available || rec.State == TaskState.AssistanceNeeded;
+                bool shortOfWorkers = rec.Reason.StartsWith("short of workers") && !rec.Reason.Contains(DisabledEverywhere) && !rec.Reason.Contains("can't reach");
+                if (open && (rec.Reason.Contains(WaitingForRobot) || shortOfWorkers))
                     n++;
             }
             return n;
@@ -341,7 +348,7 @@ namespace KardashevAscent.Presentation.UI
         /// Orders wait for a free robot: build a General robot when the stock covers its real bill (RobotTech.Robot(General) inputs; its 50 kWh is drawn from the
         /// grid while it is made, not taken from stock). A short material is named, and the mining or Guide step for it is offered. Skipped while a robot is already on order.
         /// </summary>
-        static Advice RobotAdvice(IPlanetSimulation sim, int home, Action<int> select, Action showWorkshop)
+        static Advice RobotAdvice(IPlanetSimulation sim, int home, Action<int> select, Action showWorkshop, bool onlyBuild = false)
         {
             int waiting = TasksWaitingForRobot(sim);
             if (waiting == 0 || sim.MilestonesReached < RobotTech.UnlockMilestone(RobotKind.General))
@@ -350,6 +357,8 @@ namespace KardashevAscent.Presentation.UI
                 if (job.Kind == JobKind.Robot || job.Kind == JobKind.Component || job.Kind == JobKind.Assemble)
                     return null;   // one is on its way
             string head = waiting == 1 ? "1 task waits" : $"{waiting} tasks wait";
+            if (onlyBuild && sim.WorkshopCount == 0)
+                return null;
             if (sim.WorkshopCount == 0)
                 return new Advice
                 {
@@ -361,15 +370,35 @@ namespace KardashevAscent.Presentation.UI
             var bill = new MaterialBill();
             foreach (var (m, kg) in recipe.Inputs) bill = bill.Add(m, kg);
             MaterialBill missing = bill.Minus(sim.Materials);
+            if (missing != null && !missing.IsEmpty && onlyBuild)
+                return null;
             if (missing != null && !missing.IsEmpty)
                 return MissingAdvice(sim, home, missing, bill, select,
                     m => $"{head} for a free robot, but a robot needs {MassText(bill[m])} {Lower(m)} (you have {MassText(sim.Materials[m])}): ");
+            string busy = AllBusyText(sim);
             return new Advice
             {
-                Text = $"{head} for a free robot: build a General robot.",
+                Text = busy ?? $"{head} for a free robot: build a General robot.",
                 ButtonLabel = "Build robot",
                 ButtonAction = ManufacturingWindow.ShowRobots
             };
+        }
+
+        /// <summary>"All N robots are busy (mining rock, mining iron): ..." when every robot has a task, else null.</summary>
+        static string AllBusyText(IPlanetSimulation sim)
+        {
+            Workforce w = sim.Workforce;
+            if (w == null || w.Robots.Count == 0) return null;
+            var doing = new System.Collections.Generic.List<string>();
+            foreach (Robot r in w.Robots)
+            {
+                if (!r.Task.HasValue) return null;
+                WorkTask t = r.Task.Value;
+                string what = t.Kind == TaskKind.Mine ? $"mining {Lower((Material)t.Slot)}" : t.Kind.ToString().ToLowerInvariant();
+                if (!doing.Contains(what)) doing.Add(what);
+            }
+            if (doing.Count > 3) doing.RemoveRange(3, doing.Count - 3);
+            return $"All {w.Robots.Count} robots are busy ({string.Join(", ", doing)}): build another robot so orders can start.";
         }
 
         static string ReasonText(IPlanetSimulation sim, Material m, MaterialBill panel) =>

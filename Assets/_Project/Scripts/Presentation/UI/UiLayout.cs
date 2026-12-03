@@ -89,7 +89,10 @@ namespace KardashevAscent.Presentation.UI
                 if (hints != null)
                 {
                     // The centre windows now run down to the build bar, so the hints bar would sit over their foot: hide it while a window is open.
-                    hints.style.display = SystemTabs.AnyOpen ? DisplayStyle.None : StyleKeyword.Null;
+                    // The NEXT STEP card stays (small, bottom-left; the windows are narrowed to clear it below); only the first-steps hint goes.
+                    VisualElement advisor = hints.Q("advisor");
+                    bool advising = advisor != null && !advisor.ClassListContains("hidden");
+                    hints.style.display = SystemTabs.AnyOpen && !advising ? DisplayStyle.None : StyleKeyword.Null;
                     hints.style.bottom = Bottom;
                     if (Shown(hints)) hintsHeight = Mathf.Max(hintsHeight, hints.worldBound.height + 8f);
                 }
@@ -120,6 +123,8 @@ namespace KardashevAscent.Presentation.UI
                     VisualElement otherRoot = other.rootVisualElement;
                     if (otherRoot == null) continue;
                     otherRoot.Query(className: "tile-info").ForEach(r => { if (Shown(r) && r.worldBound.width > 1f) hi = Mathf.Min(hi, r.worldBound.xMin - 8f); });
+                    VisualElement hintsBox = otherRoot.Q("hints");
+                    if (SystemTabs.AnyOpen && hintsBox != null && Shown(hintsBox) && hintsBox.worldBound.width > 1f) lo = Mathf.Max(lo, hintsBox.worldBound.xMax + 8f);
                     VisualElement l = otherRoot.Q("left");
                     if (l != null && Shown(l) && l.worldBound.width > 1f) lo = Mathf.Max(lo, l.worldBound.xMax + 8f);
                 }

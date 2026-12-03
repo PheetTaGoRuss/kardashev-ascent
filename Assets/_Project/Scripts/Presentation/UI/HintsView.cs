@@ -28,6 +28,7 @@ namespace KardashevAscent.Presentation.UI
         // What the last advice button opened, so the next one can close it. Only things the advice itself opened are tracked, and only while they
         // are still as it left them (see PruneAdviceOpened): a window or selection the player opened or changed is never closed.
         readonly System.Collections.Generic.HashSet<string> adviceTabs = new System.Collections.Generic.HashSet<string>();
+        string pressedLabel;   // the button label whose press opened what the advice has up
         bool adviceSky, touchedSky, touchedSlot;
         int adviceSlot = -1;
         int step;
@@ -64,6 +65,7 @@ namespace KardashevAscent.Presentation.UI
                 advisorButton.clicked += () =>
                 {
                     if (advice != null) advice.Result = null;
+                    pressedLabel = advice?.ButtonLabel;
                     RunAdviceAction(advisorAction);
                     advisorNote = advice?.Result;
                     nextAdviceHours = double.NegativeInfinity;   // look again at once
@@ -105,6 +107,8 @@ namespace KardashevAscent.Presentation.UI
             bool play = sim != null && (chooser == null || !chooser.Visible) && GameFlow.IsPlaying && !GameFlow.InSetup;
             bool hintOn = play && !skipped && step < Steps;
             bool adviceOn = play && UpdateAdvice(sim, hintOn);
+            bool windowUp = SystemTabs.AnyOpen;   // only the first-steps hint gives way to a system window; the NEXT STEP card stays
+            hintOn &= !windowUp;
             panelRoot.EnableInClassList("hidden", !(hintOn || adviceOn));
             if (firstSteps != null)
                 firstSteps.EnableInClassList("hidden", !hintOn);
@@ -146,11 +150,16 @@ namespace KardashevAscent.Presentation.UI
                 nextAdviceHours = hours;
                 adviceTile = selected;
                 advice = NextStepAdvisor.Evaluate(sim, selected, picker != null ? picker.Select : (System.Action<int>)null,
-                                                   placer != null ? () => placer.Mode = BuildMode.Battery : (System.Action)null,
+                                                   placer != null ? () => BuildYards() : (System.Action)null,
                                                    placer != null ? () => placer.Mode = BuildMode.SolarPanel : (System.Action)null,
                                                    MeasureLatitude,
                                                    placer != null ? BuildPanels : (System.Action)null,
                                                    placer != null ? () => placer.Mode = BuildMode.Workshop : (System.Action)null);
+                if (pressedLabel != null && (advice == null || advice.ButtonLabel != pressedLabel))
+                {
+                    CloseAdviceOpened();   // the line moved on to a different rule: take down what the old one opened
+                    pressedLabel = null;
+                }
                 if (advice != null)
                 {
                     advisorText.text = advice.Text + (advisorNote != null ? "\n" + advisorNote : "");
@@ -188,6 +197,24 @@ namespace KardashevAscent.Presentation.UI
                 adviceSky = false;
             if (adviceSlot >= 0 && (site == null || site.Site == null || site.SelectedSlot != adviceSlot))
                 adviceSlot = -1;
+        }
+
+        /// <summary>Close what the advice opened (and is still as it left it): its windows, the sky view and the slot it picked.</summary>
+        void CloseAdviceOpened()
+        {
+            SiteView site = FindFirstObjectByType<SiteView>();
+            SkyView sky = FindFirstObjectByType<SkyView>();
+            PruneAdviceOpened(site, sky);
+            foreach (string id in adviceTabs)
+            {
+                SystemTabs.Tab t = FindTab(id);
+                if (t != null && TabOpen(t)) t.SetOpen(false);
+            }
+            adviceTabs.Clear();
+            if (adviceSky && sky != null && sky.Active) sky.Close();
+            if (adviceSlot >= 0 && site != null && site.Site != null && site.SelectedSlot == adviceSlot) site.SetSelected(-1);
+            adviceSky = false;
+            adviceSlot = -1;
         }
 
         /// <summary>
@@ -263,19 +290,24 @@ namespace KardashevAscent.Presentation.UI
         /// The NEXT STEP card's Solar panel button: select the base tile, switch the build bar to Solar panel and select the first free slot there
         /// that takes a panel (the same mode switch the setup tutorial uses), so the next click or key places it.
         /// </summary>
-        void BuildPanels()
+        void BuildPanels() => BuildAt(BuildMode.SolarPanel, BuildingType.SolarPanel);
+
+        /// <summary>The Storage button: the same for a battery yard (it takes two slots; CanPlace is what Place() asks for the whole footprint).</summary>
+        void BuildYards() => BuildAt(BuildMode.Battery, BuildingType.Battery);
+
+        void BuildAt(BuildMode mode, BuildingType type)
         {
             IPlanetSimulation sim = runner != null ? runner.Simulation : null;
             if (sim == null || picker == null || placer == null || sim.BaseTileId < 0)
                 return;
             int home = sim.BaseTileId;
             picker.Select(home);
-            placer.Mode = BuildMode.SolarPanel;
+            placer.Mode = mode;
             SiteView site = FindFirstObjectByType<SiteView>();
             if (site == null || site.Site == null)
                 return;
             for (int s = 0; s < sim.SlotCount(home); s++)
-                if (sim.GetBuilding(home, s) == BuildingType.None && sim.CanPlace(BuildingType.SolarPanel, home, s))
+                if (sim.GetBuilding(home, s) == BuildingType.None && sim.CanPlace(type, home, s))
                 {
                     touchedSlot = true;
                     site.SetSelected(s);
