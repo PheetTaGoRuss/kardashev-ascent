@@ -68,7 +68,7 @@ namespace KardashevAscent.Simulation.Tests.Game
             Assert.AreEqual(0.0, sim.HeatMarginC);
             Assert.Greater(sim.WinterColdShare(), winter, "the same hour, replanned with the measurement");
             Assert.GreaterOrEqual(sim.FissionReactorPowerAtW(sim.BaseTileId), reactor);
-            Assert.AreNotEqual(d[0].Before, d[0].After, d[0].What);
+            Assert.AreNotEqual(d[1].Before, d[1].After, d[1].What);
             Assert.Greater(d[2].After, d[2].Before, d[2].What);
             var cold = Colony(-45.0);
             Dividend heater = Learn(cold, ExperimentKind.SurfaceTemperature)[3];
