@@ -221,7 +221,7 @@ namespace KardashevAscent.Simulation.Tests.Game
             finally { KardashevAscent.Simulation.Robots.Workforce.SelfCheckMemos = false; }
         }
 
-        // Two-year baseline (2026-12-04): Viridia M1 46 / M2 235; Mars M1 17 / M2 108, 675 panels. Limits: Viridia M1 <= 56, M2 <= 288; Mars M1 <= 42, M2 <= 558.
+        // Two-year baseline (2026-12-04): Viridia M1 46 / M2 235; Mars M1 17 / M2 106, 677 panels. Limits: Viridia M1 <= 56, M2 <= 288; Mars M1 <= 42, M2 <= 558.
         // It moved from 42/218 and 29/164 because the bot worlds got their planet ids (estimate skews, Mars's MOLA relief) and Mars its own gravity: the old
         // Mars figures came from a Mars with Earth gravity. Worlds built from the whole planet records do not reach these limits (not yet looked into).
         [Test, Explicit("Balance tool: Mars-like for two game years with a yearly table")]
