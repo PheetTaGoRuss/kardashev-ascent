@@ -1059,6 +1059,7 @@ namespace KardashevAscent.Simulation.Game
         bool PlaceWaveConverter(int tileId, int slot);
 
         /// <summary>Put a wind turbine on a land tile (one per tile).</summary>
+        DailyHistory Records { get; }
         bool PlaceFissionReactor(int tileId, int slot);
         string FissionReactorStatus(int tileId, int slot);
         double FissionReactorPowerAtW(int tileId);

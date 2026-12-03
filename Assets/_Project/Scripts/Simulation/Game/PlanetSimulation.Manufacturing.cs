@@ -179,6 +179,7 @@ namespace KardashevAscent.Simulation.Game
 
         void FinishJob(ManufacturingJob j)
         {
+            if (j.Kind == JobKind.Upgrade || j.Kind == JobKind.Fit) recUpgrades++;
             switch (j.Kind)
             {
                 case JobKind.Robot:

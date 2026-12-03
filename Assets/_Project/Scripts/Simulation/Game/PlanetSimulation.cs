@@ -174,6 +174,7 @@ namespace KardashevAscent.Simulation.Game
             Upkeep.SplitDockOverflow(Workforce, Grid.RtgPowerW(TimeHours / Rtg.HoursPerYear));   // what the RTGs cannot give the landing-tile dock is asked of the grid (D6 split)
             long ptg = SimProfile.Start();
             double generated = ComputeGeneration();
+            RecordMade(dt);
             StepReactors(dt);
             loadCriticalW = Upkeep.CriticalRequestW; loadNetworkW = Network.PowerW; loadComputingW = ComputingLoadW(); loadWorkshopW = WorkshopPowerW; loadCircuitW = CircuitLoadW;
             loadDockW = Upkeep.DockRequestW; loadTopUpW = Upkeep.TopUpRequestW;
@@ -224,6 +225,7 @@ namespace KardashevAscent.Simulation.Game
             BatteryLossW = grid.ChargeW * (1.0 - eta) + grid.DischargeW * (1.0 / eta - 1.0);
             BatteryStoredRateW = grid.ChargeW * eta - grid.DischargeW / eta;
             KardashevPowerW = grid.ServedW + BatteryLossW + RobotChargingW + networkServedW + industrialServedW;
+            RecordStep(dt, grid);
             // Milestones are judged on a whole day's average, so a sunny noon doesn't count.
             dayEnergyWh += KardashevPowerW * dt;
             dayHours += dt;
@@ -240,6 +242,7 @@ namespace KardashevAscent.Simulation.Game
                 dayEnergyWh = 0.0;
                 dayHours = 0.0;
                 CheckMilestones();
+                CloseRecordDay();
             }
             { long pt = SimProfile.Start(); Colony.Step(dt, grid.GenerationW, grid.ServedW, grid.IsBrownout); SimProfile.Stop("ColonyStep", pt); }
             Grid.DemandW = Colony.DemandW;
