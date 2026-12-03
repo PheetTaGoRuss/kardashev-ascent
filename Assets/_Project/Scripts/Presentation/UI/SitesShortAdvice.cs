@@ -755,17 +755,21 @@ namespace KardashevAscent.Presentation.UI
                 }
                 else if (b.Days > BacklogDays)
                 {
-                    string head = $"Sodium backlog: {(b.Days > 999.0 ? ">999" : b.Days.ToString("0"))} days with {b.Cells} cell{(b.Cells == 1 ? "" : "s")}.";
+                    // the backlog wins over "batch running / queued", and says both
+                    string status = left >= 0.0 ? $"{sod}; batch running, {DaysLeft(left)}. " : queued ? $"{sod}; batch queued. " : "";
+                    string days = b.Days > 999.0 ? ">999" : b.Days.ToString("0");
+                    string cellsText = $"{b.Cells} cell{(b.Cells == 1 ? "" : "s")}";
+                    string head = status.Length > 0 ? $"Backlog {days} days with {cellsText}:" : $"Sodium backlog: {days} days with {cellsText}.";
                     RefineRecipe rr = Refining.Of(b.Process);
-                    tip += $" Backlog: need {b.NeedKg:#,0.#} kg minus {b.HaveKg:#,0.#} kg in stock; {rr.Name} makes {rr.OutputKg:0.#} kg in {rr.Hours:0.#} h per cell ({b.KgPerHourPerCell:0.##} kg/h), {b.Cells} cell{(b.Cells == 1 ? "" : "s")}.";
+                    tip += $" Backlog: need {b.NeedKg:#,0.#} kg minus {b.HaveKg:#,0.#} kg in stock; {rr.Name} makes {rr.OutputKg:0.#} kg in {rr.Hours:0.#} h per cell ({b.KgPerHourPerCell:0.###} kg/h), {cellsText}.";
                     if (WorkshopWithoutCell(sim, out int wt, out int ws))
                     {
-                        step = head + " Build an electrolysis cell touching the new Workshop.";
+                        step = status + head + (status.Length > 0 ? " build an electrolysis cell touching the new Workshop." : " Build an electrolysis cell touching the new Workshop.");
                         label = cellLabel; action = () => PlaceCellNextTo(sim, wt, ws, advice);
                     }
                     else
                     {
-                        step = head + " Build another Robot Workshop and an electrolysis cell touching it.";
+                        step = status + head + (status.Length > 0 ? " build another Robot Workshop and an electrolysis cell touching it." : " Build another Robot Workshop and an electrolysis cell touching it.");
                         label = "Build Workshop"; action = () => PlaceWorkshopSpot(sim, home, advice);
                     }
                 }
