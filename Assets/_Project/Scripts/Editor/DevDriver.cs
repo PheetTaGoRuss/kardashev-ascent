@@ -521,6 +521,25 @@ namespace KardashevAscent.EditorTools
                     if (sim != null) Log($"minerock base tile {sim.BaseTileId}: ordered={sim.OrderMining(sim.BaseTileId, KardashevAscent.Simulation.Resources.Material.Rock)}");
                     return true;
                 }
+                case "solvesurvey":
+                {
+                    // solvesurvey: answer every open survey puzzle the way a careful player would (each material's mean of the core assays), for advice-only replays.
+                    var sim = Runner()?.Simulation;
+                    if (sim == null) return true;
+                    var open = new List<KardashevAscent.Simulation.Resources.SurveyPuzzle>(sim.SurveyPuzzles);
+                    foreach (var p in open)
+                        for (int m = 0; m < p.Materials.Count; m++)
+                        {
+                            if (p.IsSolved(m)) continue;
+                            double sum = 0.0; int n = 0;
+                            foreach (var row in p.Rows) if (row.Grades != null && m < row.Grades.Length) { sum += row.Grades[m]; n++; }
+                            double mean = n > 0 ? sum / n : 0.0;
+                            string why = sim.AnswerSurveyMaterial(p.Tile, m, mean, out var grade);
+                            Log($"solvesurvey tile={p.Tile} {p.Materials[m]} estimate={mean:0.###} -> {(why ?? grade.ToString())}");
+                        }
+                    if (open.Count == 0) Log("solvesurvey: no open puzzles");
+                    return true;
+                }
                 case "wireall":
                 {
                     // wireall: wire every building built so far (what Skip setup does), so DevDriver-built colonies make power; logs what is still unwired.
