@@ -157,7 +157,7 @@ Basis abbreviations: **V** = the director's vision statement of 2026-11-12; **PR
 | CO-06 | Milestones every 0.1 of planet K on a day's average | CONFIRMED | PR #44 | Tested | `Kardashev.cs`, orchestrator |
 | CO-07 | Milestones as the unlock mechanism ("energy quotas") | CONFIRMED | WF D7, D8 | Tested | `PanelTiers`, `RobotTech` |
 | CO-08 | Save and load, versioned | CONFIRMED | PR #37 | Tested | `Game/SimulationState.cs` |
-| CO-09 | Knowledge dividends: measuring tightens planning margins; research gives no flat bonus and never feeds unlocks (OQ-5) | CONFIRMED (delegated 2026-12-03) | directing session; `docs/design/research-station.md` | v1 built and tested outside Unity; no UI yet | `Game/PlanetSimulation.Dividends.cs` |
+| CO-09 | Knowledge dividends: measuring tightens planning margins; research gives no flat bonus and never feeds unlocks (OQ-5) | CONFIRMED (delegated 2026-12-03) | directing session; `docs/design/research-station.md` | v1 built and tested outside Unity; no UI yet. IEC 60364-5-52 ambient correction (30 C reference, 90 C conductor): TBD: verify against the standard's table | `Game/PlanetSimulation.Dividends.cs` |
 | CO-10 | Several colonies, several planets, interplanetary transport | FUTURE | V | Not started | — |
 | CO-11 | Orbital engineering and megastructures | FUTURE | V | Not started | — |
 
@@ -228,7 +228,7 @@ Basis abbreviations: **V** = the director's vision statement of 2026-11-12; **PR
 | IN-13 | Before landing: a rough brief from orbit (mean temperature, robot survival verdict, gravity, air pressure, water) with error bars (TBD) | CONFIRMED (director 2026-11-14); error bars PROPOSED | `docs/design/research-station.md` | Implemented | `UI/PlanetChooserView.cs`, `Planet/Experiments.cs` |
 | IN-07 | Scientist consultation | FUTURE | V | Not started | — |
 | IN-08 | Local AI scientific assistant; optional online references | FUTURE | V | Not started | — |
-| IN-09 | Events: v1 is small meteorite impacts (Mars flux: new craters of at least 3.9 m, 1.65e-6 per km2 per year, Daubar et al. 2013, Icarus 225, 506; other worlds the same, reduced by 600 Pa over their pressure [rule]; a hit on a tile with buildings damages one, repaired for 10 % of its bill and 4 robot hours [rule]) and survey discoveries that only reveal richer pockets the deposit map holds | CONFIRMED (delegated 2026-12-04) | directing session | v1 built and tested outside Unity; no UI yet; anomalies and disasters beyond storms not built | `Game/PlanetSimulation.Events.cs` |
+| IN-09 | Events: v1 is small meteorite impacts (Mars flux: new craters of at least 3.9 m, 1.65e-6 per km2 per year, Daubar et al. 2013, Icarus 225, 506; other worlds the same, reduced by 600 Pa over their pressure [rule]; a hit on a tile with buildings damages one, repaired for 10 % of its bill and 4 robot hours [rule]; the impact damage rule is game scale, TBD: verify against the standard's table or a cratering source) and survey discoveries that only reveal richer pockets the deposit map holds | CONFIRMED (delegated 2026-12-04) | directing session | v1 built and tested outside Unity; no UI yet; anomalies and disasters beyond storms not built | `Game/PlanetSimulation.Events.cs` |
 
 ### 2.7 Interface
 

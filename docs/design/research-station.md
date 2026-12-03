@@ -90,7 +90,7 @@ of the `KnowledgeEstimate`. The gain from measuring is the margin removed: `Divi
 | Robot reserve to drive home; cold warnings | the robot's own sensor; cautious end | unchanged | |
 | Battery capacity in use | 80 % until measured | unchanged | Surface temperature: capacity in use, % |
 | Cable corona and voltage rating | true pressure less the spread | the pressure estimate's low end | Air pressure: plain line rating, MW |
-| Cable thermal rating | no margin | ambient correction sqrt((90 - Ta)/(90 - 30)), Ta the warmest month at the warm end of the estimate; 1 below the 30 C reference (`CableThermalShare`) | Surface temperature: plain line rating, heating, MW |
+| Cable thermal rating | no margin | ambient correction sqrt((90 - Ta)/(90 - 30)), Ta the warmest month at the warm end of the estimate; 1 below the 30 C reference (`CableThermalShare`); TBD: verify against the standard's table | Surface temperature: plain line rating, heating, MW |
 | Tide, wave and wind output | no preview: the building is refused until measured | unchanged | none |
 | Ore grade in depot advice and best-deposit order | true grade (advice); estimate centre (order) | advice: the low end; order unchanged (the shown value) | Ore assay: mining rate planned, kg/h |
 | Reactor output preview (radiator sink) | live air | live air plus `HeatMarginC`; real output unchanged | none listed (small except on warm worlds) |
