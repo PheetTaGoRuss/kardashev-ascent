@@ -561,6 +561,25 @@ namespace KardashevAscent.EditorTools
                     if (open.Count == 0) Log("solvesurvey: no open puzzles");
                     return true;
                 }
+                case "nbrs":
+                {
+                    // nbrs <tile>: each neighbour of the tile, why a charging station can or cannot go there (the checks of CanPlace, in its order).
+                    var sim = Runner()?.Simulation;
+                    if (sim == null || !int.TryParse(argument, out int centre)) { Log("nbrs: needs a tile"); return true; }
+                    var type = KardashevAscent.Simulation.Game.BuildingType.ChargingStation;
+                    foreach (int v in sim.Sphere.Neighbors[centre])
+                    {
+                        var t = sim.GetTile(v);
+                        int slots = sim.SlotCount(v), used = 0, canPlace = 0;
+                        for (int s = 0; s < slots; s++)
+                        {
+                            if (sim.GetBuilding(v, s) != KardashevAscent.Simulation.Game.BuildingType.None) used++;
+                            if (sim.CanPlace(type, v, s)) canPlace++;
+                        }
+                        Log($"NBR {centre}->{v} terrain={t.Terrain} water={t.IsWater} open={sim.IsOpenGround(v)} powered={sim.IsPowered(v)} knowledge={sim.KnowledgeBlocker(type) ?? "ok"} slots={slots} used={used} canPlaceCharger={canPlace}");
+                    }
+                    return true;
+                }
                 case "wireall":
                 {
                     // wireall: wire every building built so far (what Skip setup does), so DevDriver-built colonies make power; logs what is still unwired.
