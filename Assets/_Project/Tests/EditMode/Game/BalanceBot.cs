@@ -300,6 +300,15 @@ namespace KardashevAscent.Simulation.Tests.Game
             return $" | LITHIUM mined: {(from.Length > 0 ? from : "none")}; buildings with sodium cells {sodium}";
         }
 
+        /// <summary>The report once counted deaths from the operations log, which drops old entries: a loss on Mars day 795 read as "destroyed 0" after five years (2026-12-04).</summary>
+        [Test]
+        public void TheReport_CountsDeadRobots_FromTheSimulationsCounter_NotTheLog()
+        {
+            string text = System.IO.File.ReadAllText(SourcePath());
+            StringAssert.Contains("robots destroyed {sim.RobotsDestroyed}", text);
+            StringAssert.DoesNotContain("robots destroyed {sim." + "OperationsLog", text);
+        }
+
         static string Run(string name, PlanetSolarParams planet, int days, bool full)
         {
             KardashevAscent.Simulation.Robots.RobotUpkeep.DockSplit = Environment.GetEnvironmentVariable("KA_DOCK") != "0";
@@ -649,7 +658,7 @@ namespace KardashevAscent.Simulation.Tests.Game
             { int hv = sim.WireLinks().Count(q => q.HighVoltage && q.Built); summary += $" HV TRUNK: {hvPlaced} ordered, {hvSalvaged} panels taken down for posts ({(hvProblem.Length > 0 ? "last refusal: " + hvProblem : "none refused")}; thin tile {sim.ThinLinesTile}, thin share {sim.ThinLinesShare:0.00}), {hv} built (each one tile of conductor: {KardashevAscent.Simulation.Resources.BuildCosts.CableCopperKg:0} kg copper or {KardashevAscent.Simulation.Resources.BuildCosts.CableCopperKg * KardashevAscent.Simulation.Resources.StandIns.AluminiumPerCopperKg:0} kg aluminium, plus iron and rock); copper in stock {sim.Materials[Material.Copper]:0} kg, aluminium {sim.Materials[Material.Aluminium]:0} kg."; }
             if (peakNote.Length > 0) summary += " GENERATION CHECK: " + peakNote + ".";
             { string ledger = MassLedgerTests.Reconcile(sim, Materials.All.ToDictionary(m => m, m => 0.0)); summary += " LEDGER: " + (ledger.Length == 0 ? "reconciled." : ledger) + $" SCRAP held: iron {sim.MassHeldKg(Material.IronScrap):0} kg, copper {sim.MassHeldKg(Material.CopperScrap):0} kg, aluminium {sim.MassHeldKg(Material.AluminiumScrap):0} kg."; }
-            summary += $" REACH: {Enumerable.Range(0, sim.TileCount).Count(t => t != home && !sim.GetTile(t).IsWater && sim.IsOpenGround(t) && sim.Routes != null && !double.IsInfinity(sim.Routes.HoursBetween(home, t)) && sim.FeasiblePayloadKg(home, t, PlanetSimulation.BasePayloadKg) >= PlanetSimulation.MinHaulLoadKg)} tiles take a load from the base, robots destroyed {sim.OperationsLog.Count(o2 => o2.Quantity == "Robot destroyed")}, upgraded haulers {sim.Workforce.Robots.Count(r => r.Has(RobotModule.BigBattery) && r.Has(RobotModule.ThermalInsulation))}, stand-in restarts {sim.StandInRestarts} [{string.Join("; ", sim.StandInRestartNotes)}].";
+            summary += $" REACH: {Enumerable.Range(0, sim.TileCount).Count(t => t != home && !sim.GetTile(t).IsWater && sim.IsOpenGround(t) && sim.Routes != null && !double.IsInfinity(sim.Routes.HoursBetween(home, t)) && sim.FeasiblePayloadKg(home, t, PlanetSimulation.BasePayloadKg) >= PlanetSimulation.MinHaulLoadKg)} tiles take a load from the base, robots destroyed {sim.RobotsDestroyed}, upgraded haulers {sim.Workforce.Robots.Count(r => r.Has(RobotModule.BigBattery) && r.Has(RobotModule.ThermalInsulation))}, stand-in restarts {sim.StandInRestarts} [{string.Join("; ", sim.StandInRestartNotes)}].";
             if (accN > 0) summary += $" GRID SPLIT (MW): served colony {accServed / accN / 1e6:0.0} of which baseline {accBase / accN / 1e6:0.0}; dock/critical {accDock / accN / 1e6:0.00}; priority {accPri / accN / 1e6:0.00}; top-up {accTop / accN / 1e6:0.00}; battery charge {accChg / accN / 1e6:0.0}."
                 + $" DEMAND TABLE (last 30 days, means, MW): generation {accGen / accN / 1e6:0.0}, curtailed {accCurt / accN / 1e6:0.0}, colony demand {accDemand / accN / 1e6:0.0} (baseline {sim.BaseDemandW / 1e6:0.00} now; target {sim.DemandTargetW / 1e6:0.0}), battery charging {accBattChg / accN / 1e6:0.0}, robot charging {accRobot / accN / 1e6:0.00}, workshop+refinery+crushing {accShop / accN / 1e6:0.00}, counted as used by the milestone {accKard / accN / 1e6:0.0}; battery at dawn {(dawnSoc.Count > 0 ? dawnSoc.Average() * 100.0 : double.NaN):0} % of {sim.BatteryCapacityWh / 1e6:0} MWh.";
             if (outpostNotes.Count > 0) summary += " Outpost candidates tried: " + string.Join(" | ", outpostNotes.Take(4)) + ".";
