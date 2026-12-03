@@ -178,6 +178,7 @@ namespace KardashevAscent.Simulation.Game
                 research.Known.Add(o.Kind);
                 OnExperimentFinished(o.Kind);
                 if (o.Kind == ExperimentKind.SeismicSurvey) Deposits.DeepScanned = true;
+                if (o.Kind == ExperimentKind.OreAssay) RollDiscovery(o.Tile);
                 ExperimentDone?.Invoke(o.Kind);
             }
         }

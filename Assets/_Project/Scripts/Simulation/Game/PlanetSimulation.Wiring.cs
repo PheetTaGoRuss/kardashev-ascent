@@ -78,7 +78,7 @@ namespace KardashevAscent.Simulation.Game
         /// <summary>This building has been wired to the grid (true for everything when the wired grid is off).</summary>
         public bool IsBuildingWired(int tileId, int slot) => !WiredGrid || wiredBuildings.Contains((tileId, A(tileId, slot)));
 
-        bool WiredOrOff((int Tile, int Slot) key) => !WiredGrid || wiredBuildings.Contains(key);
+        bool WiredOrOff((int Tile, int Slot) key) => (damaged.Count == 0 || !damaged.Contains(key)) && (!WiredGrid || wiredBuildings.Contains(key));   // a damaged building does no work
 
         /// <summary>Wire the building on this slot to the grid: a drop cable, instant (a power line dragged onto it). Game rule, TBD.</summary>
         public bool PlaceBuildingWire(int tileId, int slot)
