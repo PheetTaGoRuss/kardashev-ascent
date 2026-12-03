@@ -61,6 +61,26 @@ namespace KardashevAscent.Simulation.Tests.Robots
             Assert.AreEqual(0, sim.RobotsDestroyed);
         }
 
+        /// <summary>A robot that ran dry on the way to the repair shop, on a tile with a charger, leaves Maintenance, plugs in, gets repaired and goes back to work (found 2026-12-03 on Mars: two sat there for over a year).</summary>
+        [Test]
+        public void ARobotThatRanDryOnTheWayToTheRepairShop_BesideACharger_PlugsIn_AndIsRepaired()
+        {
+            var sim = Colony(15.0, out int tile);
+            sim.Materials.Add(KardashevAscent.Simulation.Resources.Material.Iron, 500.0);
+            sim.Debug.FreeBuilding = true;
+            Assert.IsTrue(Enumerable.Range(0, sim.SlotCount(tile)).Any(sl => sim.PlaceChargingStation(tile, sl)), "a station on the robot's tile");
+            sim.Debug.FreeBuilding = false;
+            var s = Strand(sim, tile);
+            s.Condition = 0.2;
+            s.Activity = RobotActivity.Maintenance;
+            s.Facility = (sim.BaseTileId, -1);   // the lander is the repair shop
+            s.Route.Clear();
+            for (int h = 0; h < 400 && !(sim.Workforce.GetRobot(s.Id).Condition > 0.99 && sim.Workforce.GetRobot(s.Id).Activity != RobotActivity.Maintenance); h++) sim.Tick(0.5);
+            Robot after = sim.Workforce.GetRobot(s.Id);
+            Assert.Greater(after.Condition, 0.99, $"repaired: {after.Activity} on {after.Tile}, charge {after.Battery.StateOfCharge:0.00}, condition {after.Condition:0.00}");
+            Assert.AreNotEqual(RobotActivity.Maintenance, after.Activity, "and back to work");
+        }
+
         [TestCase(RescueMethod.Jump)] [TestCase(RescueMethod.Tow)]
         public void BothMethodsWork_FromStartToFinish(RescueMethod method)
         {
