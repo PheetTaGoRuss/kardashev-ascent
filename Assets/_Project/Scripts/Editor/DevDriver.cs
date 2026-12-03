@@ -292,6 +292,8 @@ namespace KardashevAscent.EditorTools
                     if (sim == null || !int.TryParse(argument, out int target)) { Log("reachopen: needs a tile id and a running game"); return true; }
                     var (opener, why) = sim.ReachOpener(target);
                     Log($"REACH tile={target} -> opener={opener} why={why ?? "(none)"} supply={sim.SupplyProblem(target) ?? "(none)"}");
+                    var advice = sim.ReachAdviceFor(target);
+                    Log($"REACH kind={advice.Kind} tile={advice.Tile} chargers={advice.Chargers}");
                     return true;
                 }
                 case "land":

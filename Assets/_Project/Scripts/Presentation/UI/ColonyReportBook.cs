@@ -333,6 +333,7 @@ namespace KardashevAscent.Presentation.UI
                     if (line != null) problem.Text += reach.Kind == ReachKind.OneCharger ? " " + line : $" To reach tile {dest}: {line}";
                     if (go >= 0) { problem.ButtonLabel = $"Go to tile {go}"; problem.Go = () => SelectTile(go); }
                     else if (ReachAdviceCache.NeedsUpgrade(reach)) { problem.ButtonLabel = "Upgrade a robot (G)"; problem.Go = ReachAdviceCache.OpenUpgrades; }
+                    else if (ReachAdviceCache.NeedsWire(reach)) { problem.ButtonLabel = ReachAdviceCache.WireLabel(reach); problem.Go = ReachAdviceCache.WireAction(sim, reach); }
                 }
                 list.Add(problem);
             }
@@ -352,6 +353,7 @@ namespace KardashevAscent.Presentation.UI
                         int target = go >= 0 ? go : site.Site;
                         var problem = new Problem { Text = text, ButtonLabel = "Go", Go = () => SelectTile(target) };
                         if (ReachAdviceCache.NeedsUpgrade(reach)) { problem.ButtonLabel = "Upgrade a robot (G)"; problem.Go = ReachAdviceCache.OpenUpgrades; }
+                        else if (ReachAdviceCache.NeedsWire(reach)) { problem.ButtonLabel = ReachAdviceCache.WireLabel(reach); problem.Go = ReachAdviceCache.WireAction(sim, reach); }
                         list.Add(problem);
                     }
             }

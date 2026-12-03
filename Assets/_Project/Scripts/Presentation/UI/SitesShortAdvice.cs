@@ -153,6 +153,11 @@ namespace KardashevAscent.Presentation.UI
                     advice.ButtonLabel = "Upgrade a robot (G)";
                     advice.ButtonAction = ReachAdviceCache.OpenUpgrades;
                 }
+                else if (outOfReach && ReachAdviceCache.NeedsWire(reach))
+                {
+                    advice.ButtonLabel = ReachAdviceCache.WireLabel(reach);
+                    advice.ButtonAction = ReachAdviceCache.WireAction(sim, reach);
+                }
                 else if (select != null)
                 {
                     int target = outOfReach && go >= 0 ? go : t;
@@ -266,6 +271,11 @@ namespace KardashevAscent.Presentation.UI
                 {
                     advice.ButtonLabel = "Upgrade a robot (G)";
                     advice.ButtonAction = ReachAdviceCache.OpenUpgrades;
+                }
+                else if (ReachAdviceCache.NeedsWire(reach))
+                {
+                    advice.ButtonLabel = ReachAdviceCache.WireLabel(reach);
+                    advice.ButtonAction = ReachAdviceCache.WireAction(sim, reach);
                 }
                 else if (select != null)
                 {
@@ -419,6 +429,51 @@ namespace KardashevAscent.Presentation.UI
             return true;
         }
 
+        // ---- "sodium: need X kg, have Y kg" (and aluminium for copper) ----
+
+        /// <summary>The stand-in material for an ore the sites wait on (sodium for lithium, aluminium for copper), or null.</summary>
+        public static Material? StandInOf(Material ore) => ore == Material.Lithium ? Material.Sodium : ore == Material.Copper ? Material.Aluminium : (Material?)null;
+
+        /// <summary>
+        /// The kg of <paramref name="standIn"/> the waiting sites would take if they all switched to it (the sum of <c>PlanetSimulation.StandInNeedKg</c> over the sites that still wait on
+        /// <paramref name="ore"/>), or -1 when this simulation cannot say (StandInNeedKg is on the concrete simulation, not on <see cref="IPlanetSimulation"/>). <paramref name="sites"/> is the count that
+        /// has a figure. With <paramref name="tile"/> &gt;= 0 only that slot counts.
+        /// </summary>
+        public static double StandInNeed(IPlanetSimulation sim, Material ore, Material standIn, int tile, int slot, out int sites)
+        {
+            sites = 0;
+            var real = sim as PlanetSimulation;
+            if (real == null) return -1.0;
+            double sum = 0.0;
+            foreach (BuildingRecord r in sim.CaptureState().Buildings)
+            {
+                if (!r.UnderConstruction || sim.ConstructionRemainingAt(r.Tile, r.Slot)[ore] <= 1e-9) continue;
+                if (tile >= 0 && (r.Tile != tile || r.Slot != slot)) continue;
+                double kg = real.StandInNeedKg(r.Tile, r.Slot, standIn);
+                if (kg <= 0.0) continue;
+                sum += kg; sites++;
+            }
+            return sum;
+        }
+
+        /// <summary>
+        /// "Sodium: need X kg, have Y kg." plus, once the stock covers it, what happens next. The rule is the one in <c>ReconsiderStandIns</c>: a site nothing has been paid into yet
+        /// switches to the stand-in as soon as the stock covers it and the ore does not; a part-paid site switches (and starts over) after 7 days with no payment, when the ore it still owes
+        /// is not in stock, the stock holds the whole stand-in amount and no load of the ore is on its way. Null when there is nothing to say.
+        /// </summary>
+        public static string StandInNeedText(IPlanetSimulation sim, Material ore, int tile = -1, int slot = -1)
+        {
+            Material? sub = StandInOf(ore);
+            if (!sub.HasValue) return null;
+            double need = StandInNeed(sim, ore, sub.Value, tile, slot, out int sites);
+            if (need <= 1e-9) return null;
+            double have = sim.Materials[sub.Value];
+            string name = NextStepAdvisor.Lower(sub.Value);
+            string head = $"{Cap(name)}: need {need:#,0.#} kg, have {have:#,0.#} kg.";
+            if (have + 1e-9 < need) return head;
+            return head + $" Enough {name}: the sites will switch to it after 7 days stuck (or at once when nothing is paid in yet).";
+        }
+
         static void StandInStep(IPlanetSimulation sim, Material m, double shortKg, Action<BuildingType> showBuild, NextStepAdvisor.Advice advice, Far far)
         {
             BuildingType[] chain = m == Material.Copper ? new[] { BuildingType.AluminaPlant, BuildingType.Electrolyser }
@@ -434,11 +489,15 @@ namespace KardashevAscent.Presentation.UI
                     next = t;
             }
             Material standIn = m == Material.Copper ? Material.Aluminium : Material.Sodium;
+            string needLine = StandInNeedText(sim, m);
             if (!next.HasValue)
             {
                 // the refinery stands: make the stand-in material when the colony lacks it
                 double ratio = m == Material.Copper ? StandIns.AluminiumPerCopperKg : StandIns.SodiumPerLithiumKg;
-                RefineStep(sim, standIn, Math.Max(0.0, shortKg) * ratio - sim.Materials[standIn], advice);
+                // keep queuing until the stock covers the whole stand-in need of the waiting sites, not only the part still unpaid
+                double wholeNeed = Math.Max(0.0, StandInNeed(sim, m, standIn, -1, -1, out _));
+                RefineStep(sim, standIn, Math.Max(Math.Max(0.0, shortKg) * ratio, wholeNeed) - sim.Materials[standIn], advice);
+                if (needLine != null) advice.Text += " " + needLine;
                 return;
             }
             BuildingType build = next.Value;
@@ -448,7 +507,7 @@ namespace KardashevAscent.Presentation.UI
                 // the ore cannot be reached: the stand-in becomes the main advice, the reach advice and the camera move to the second button
                 string what2 = m == Material.Copper ? "an alumina plant + electrolyser" : "an electrolysis cell";
                 advice.Text = far.Head + $" {Cap(NextStepAdvisor.Lower(m))} is out of reach for now ({far.Where}). Build {what2}: {NextStepAdvisor.Lower(standIn)} stands in for {NextStepAdvisor.Lower(m)}."
-                              + (string.IsNullOrEmpty(far.Line) ? "" : " " + far.Line);
+                              + (string.IsNullOrEmpty(far.Line) ? "" : " " + far.Line) + (needLine != null ? " " + needLine : "");
                 advice.SecondaryLabel = advice.ButtonLabel;
                 advice.SecondaryAction = advice.ButtonAction;
                 advice.ButtonLabel = buildLabel;
@@ -456,7 +515,7 @@ namespace KardashevAscent.Presentation.UI
                 return;
             }
             string what = m == Material.Copper ? "an alumina plant + electrolyser (aluminium stands in for copper)" : "an electrolysis cell (sodium stands in for lithium)";
-            advice.Text += $" Or build {what}.";
+            advice.Text += $" Or build {what}." + (needLine != null ? " " + needLine : "");
             advice.SecondaryLabel = buildLabel;
             advice.SecondaryAction = () => showBuild(build);
         }

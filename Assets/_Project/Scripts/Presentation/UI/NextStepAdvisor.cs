@@ -510,6 +510,8 @@ namespace KardashevAscent.Presentation.UI
                         return new Advice { Text = text, ButtonLabel = $"Go to tile {go}", ButtonAction = () => select(go) };
                     if (ReachAdviceCache.NeedsUpgrade(reach))
                         return new Advice { Text = text, ButtonLabel = "Upgrade a robot (G)", ButtonAction = ReachAdviceCache.OpenUpgrades };
+                    if (ReachAdviceCache.NeedsWire(reach))
+                        return new Advice { Text = text, ButtonLabel = ReachAdviceCache.WireLabel(reach), ButtonAction = ReachAdviceCache.WireAction(sim, reach) };
                 }
                 return new Advice { Text = text, ButtonLabel = "Show", ButtonAction = WorkforceView.ShowTasks };
             }
@@ -528,6 +530,8 @@ namespace KardashevAscent.Presentation.UI
                 if (reach.Kind != ReachKind.OneCharger && line != null) text += $" ({line})";
                 if (ReachAdviceCache.NeedsUpgrade(reach))
                     return new Advice { Text = text, ButtonLabel = "Upgrade a robot (G)", ButtonAction = ReachAdviceCache.OpenUpgrades };
+                if (ReachAdviceCache.NeedsWire(reach))
+                    return new Advice { Text = text, ButtonLabel = ReachAdviceCache.WireLabel(reach), ButtonAction = ReachAdviceCache.WireAction(sim, reach) };
                 int target = go >= 0 ? go : tile;
                 return new Advice
                 {
