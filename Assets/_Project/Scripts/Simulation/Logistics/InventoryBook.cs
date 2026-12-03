@@ -43,10 +43,19 @@ namespace KardashevAscent.Simulation.Logistics
         /// <summary>Kg a place can hold of one storage class (bulk solid, sealed liquid, gas, hazardous), or null for no limit: piles, yards, stores and tanks decide this.</summary>
         public Func<PlaceId, StorageClass, double?> ClassCapacity { get; set; }
 
+        MassLedger ledger;
+        /// <summary>The mass book the stocks of every place are written in.</summary>
+        public MassLedger Ledger
+        {
+            get => ledger;
+            set { ledger = value; foreach (MaterialStock s in stocks.Values) s.Ledger = value; }
+        }
+
         /// <summary>Use an existing stock as this place (the lander depot is the colony's old single stock).</summary>
         public MaterialStock Adopt(PlaceId place, MaterialStock stock)
         {
             stocks[place] = stock ?? throw new ArgumentNullException(nameof(stock));
+            stock.Ledger = ledger;
             return stock;
         }
 
@@ -54,7 +63,7 @@ namespace KardashevAscent.Simulation.Logistics
         public MaterialStock StockOf(PlaceId place)
         {
             if (!stocks.TryGetValue(place, out MaterialStock s))
-                stocks[place] = s = new MaterialStock();
+                stocks[place] = s = new MaterialStock { Ledger = ledger };
             return s;
         }
 
@@ -63,7 +72,11 @@ namespace KardashevAscent.Simulation.Logistics
         public IEnumerable<PlaceId> Places => stocks.Keys;
 
         /// <summary>Forget a place (a robot is gone, a building taken down); its stock should be empty or moved first.</summary>
-        public bool Remove(PlaceId place) => stocks.Remove(place);
+        public bool Remove(PlaceId place)
+        {
+            if (stocks.TryGetValue(place, out MaterialStock gone)) gone.Clear();   // whatever is still in it leaves the books under the caller's reason
+            return stocks.Remove(place);
+        }
 
         /// <summary>Every place's holding of one material, kg.</summary>
         public double Total(Material m)
@@ -136,8 +149,8 @@ namespace KardashevAscent.Simulation.Logistics
             if (!stocks.TryGetValue(from, out MaterialStock src)) return 0.0;
             double moved = Math.Min(Math.Min(kg, src[m]), FreeFor(to, m));
             if (moved <= 0.0) return 0.0;
-            src.Take(m, moved);
-            StockOf(to).Add(m, moved);
+            MaterialStock target = StockOf(to);
+            using (src.Because(MassReason.Transfer)) { src.Take(m, moved); target.Add(m, moved); }
             return moved;
         }
 

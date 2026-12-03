@@ -14,6 +14,22 @@ namespace KardashevAscent.Simulation.Game
     public sealed partial class PlanetSimulation
     {
         readonly InventoryBook inventories = new InventoryBook();
+
+        /// <summary>The colony's mass book: every change to a stock, under its reason (bookkeeping only; starts again on load).</summary>
+        public Resources.MassLedger MassBook { get; } = new Resources.MassLedger();
+
+        /// <summary>What the colony holds of a material in every stock: the base, tile depots, plant buffers, cargo aboard robots and wreck piles, kg.</summary>
+        public double MassHeldKg(Resources.Material m)
+        {
+            var seen = new System.Collections.Generic.HashSet<Resources.MaterialStock> { Materials };
+            double t = Materials[m];
+            foreach (PlaceId p in inventories.Places)
+            {
+                Resources.MaterialStock s = inventories.StockOf(p);
+                if (seen.Add(s)) t += s[m];
+            }
+            return t;
+        }
         readonly LogisticsLedger haulLedger = new LogisticsLedger();
 
         /// <summary>
@@ -37,7 +53,7 @@ namespace KardashevAscent.Simulation.Game
         public void PutMaterials(int tileId, Material material, double kg)
         {
             if (kg <= 0.0) return;
-            StockAt(tileId).Add(material, kg);
+            using (StockAt(tileId).Because(Resources.MassReason.Debug)) { StockAt(tileId).Add(material, kg); }
             Settle(null);   // a site that was waiting for it can start
         }
 

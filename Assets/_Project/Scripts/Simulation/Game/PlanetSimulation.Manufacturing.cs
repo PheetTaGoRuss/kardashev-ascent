@@ -69,7 +69,7 @@ namespace KardashevAscent.Simulation.Game
             if (missing.Length > 0)
                 return "Missing " + missing + ".";
             foreach (var kv in need)
-                Materials.TryTake(kv.Key, kv.Value);
+                using (Materials.Because(Resources.MassReason.RobotParts)) { Materials.TryTake(kv.Key, kv.Value); }
             return null;
         }
 
@@ -158,8 +158,9 @@ namespace KardashevAscent.Simulation.Game
                 return false;
             ManufacturingJob j = jobs[index];
             jobs.RemoveAt(index);
-            foreach (var (m, kg) in j.Recipe.Inputs)
-                Materials.Add(m, kg);
+            using (Materials.Because(Resources.MassReason.JobRefund))
+                foreach (var (m, kg) in j.Recipe.Inputs)
+                    Materials.Add(m, kg);
             if (j.Kind == JobKind.Assemble || j.Kind == JobKind.Fit)
                 foreach (ComponentKind part in j.Held) componentStock[(int)part]++;   // the parts held for it go back to stock
             Settle(null);
@@ -222,8 +223,8 @@ namespace KardashevAscent.Simulation.Game
                     foreach (var input in j.Recipe.Inputs)
                         if (input.Material == Material.Rock) rockInKg += input.Kg;
                     double slagKg = Math.Max(0.0, rockInKg - j.OutputKg);
-                    Materials.Add(j.Output, j.OutputKg);
-                    if (slagKg > 0.0) Materials.Add(Material.Slag, slagKg);
+                    using (Materials.Because(Resources.MassReason.Refined)) { Materials.Add(j.Output, j.OutputKg); }
+                    using (Materials.Because(Resources.MassReason.Refined)) { if (slagKg > 0.0) Materials.Add(Material.Slag, slagKg); }
                     ReportIndustry(IndustrialBlocker.None, $"Refining completed: {j.OutputKg:0} kg {Resources.Materials.Name(j.Output).ToLowerInvariant()} is available" +
                                    (slagKg > 0.0 ? $", with {slagKg:0} kg of slag." : "."));
                     break;
@@ -241,12 +242,14 @@ namespace KardashevAscent.Simulation.Game
             tileAreaM2 = 4.0 * Math.PI * planetRadiusM * planetRadiusM / sphere.TileCount;
             BaseTileId = baseTileId >= 0 ? baseTileId : PickBaseTile();
             Workforce.Reset(BaseTileId);
+            inventories.Ledger = MassBook;
             inventories.Adopt(PlaceId.Depot(BaseTileId), Materials);   // the lander depot is the colony's old single stock
             inventories.ClassCapacity = ClassCapacityKg;
             Upkeep.CargoKgOf = r => inventories.MassAt(PlaceId.Cargo(r.Id)) + TowedKgBy(r.Id);   // cargo loads the drive
             // The lander's cargo: materials for the first buildings (game rule, TBD).
-            foreach (var (m, kg) in BuildCosts.LanderCargo.Items())
-                Materials.Add(m, kg);
+            using (Materials.Because(Resources.MassReason.Starting))
+                foreach (var (m, kg) in BuildCosts.LanderCargo.Items())
+                    Materials.Add(m, kg);
             Workforce.CapacityOf = t => FacilityStaffing.CapacityFor(t.Kind);
             Network = new ColonyNetwork(sphere, BaseTileId);
             Workforce.Network = Network;

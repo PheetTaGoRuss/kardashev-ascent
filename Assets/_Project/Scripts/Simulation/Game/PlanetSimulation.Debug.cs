@@ -17,7 +17,7 @@ namespace KardashevAscent.Simulation.Game
             if (Debug.InfiniteMaterials)
                 foreach (Material m in Resources.Materials.All)
                     if (Materials[m] < DebugOptions.MaterialFloorKg)
-                        Materials.Set(m, DebugOptions.MaterialFloorKg);
+                        using (Materials.Because(Resources.MassReason.Debug)) { Materials.Set(m, DebugOptions.MaterialFloorKg); }
             if (Debug.FullBattery && Grid.Battery.CapacityWh > 0.0)
                 Grid.Battery.SetStored(Grid.Battery.CapacityWh);
         }
@@ -30,7 +30,7 @@ namespace KardashevAscent.Simulation.Game
             if (kg <= 0.0) return;
             Debug.EverUsedTouch();
             foreach (Material m in Resources.Materials.All)
-                Materials.Add(m, kg);
+                using (Materials.Because(Resources.MassReason.Debug)) { Materials.Add(m, kg); }
         }
 
         public bool DebugAddRobot(RobotKind kind)

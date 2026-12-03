@@ -112,14 +112,17 @@ namespace KardashevAscent.Simulation.Game
             double have = inventories.StockOf(inP)[r.Input];
             if (have < r.InputKg - 1e-9)
             {
-                double take = depot.Take(r.Input, r.InputKg - have);
-                if (take > 0.0) inventories.StockOf(inP).Add(r.Input, take);
+                using (depot.Because(Resources.MassReason.Transfer))
+                {
+                    double take = depot.Take(r.Input, r.InputKg - have);
+                    if (take > 0.0) inventories.StockOf(inP).Add(r.Input, take);
+                }
             }
             bool store = ByproductPolicyOf(m.Tile, m.Slot) == ByproductPolicy.Store;
             var ports = new ProcessPorts
             {
                 Available = mat => inventories.StockOf(inP)[mat],
-                Take = (mat, kg) => inventories.StockOf(inP).TryTake(mat, kg),
+                Take = (mat, kg) => { MaterialStock buffer = inventories.StockOf(inP); using (buffer.Because(Resources.MassReason.PlantIn)) return buffer.TryTake(mat, kg); },
                 CanStoreAll = outputs => OutputsFit(outP, outputs, r.Byproduct, store),
                 Store = (mat, kg) => { },   // the outputs are made when the batch ends
             };
@@ -197,6 +200,7 @@ namespace KardashevAscent.Simulation.Game
         void FinishBatch((int Tile, int Slot) m, RefineRecipe r)
         {
             PlaceId outP = OutputOf(m);
+            using var booked = MassBook.Because(Resources.MassReason.PlantOut);
             inventories.Add(outP, r.Output, r.OutputKg);
             Know(Knowledge.Subject.Building(m.Tile, m.Slot), Knowledge.Quantity.PlantOutput, r.OutputKg, 0.0, Knowledge.Confidence.High, new Knowledge.Source(Knowledge.SourceKind.Telemetry));
             flows.Add(TimeHours, FlowStage.PlantIn, (int)r.Process, r.Input, r.InputKg);   // counted with its outputs, when the batch is done, so the closure reads exactly

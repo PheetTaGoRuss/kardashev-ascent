@@ -43,7 +43,7 @@ namespace KardashevAscent.Simulation.Game
             w.BillKg = WreckModel.BillOf(r.Kind, r.Has(RobotModule.FastDrive));
             var place = PlaceId.Wreck(w.Id);
             var stock = inventories.StockOf(place);
-            foreach (var kv in WreckModel.Residue(w.BillKg, w.PeakC)) inventories.Add(place, kv.Key, kv.Value);
+            using (MassBook.Because(Resources.MassReason.Wreck)) foreach (var kv in WreckModel.Residue(w.BillKg, w.PeakC)) inventories.Add(place, kv.Key, kv.Value);
             // the cargo it carried lies in the same pile
             var cargo = PlaceId.Cargo(r.Id);
             if (inventories.Has(cargo))
@@ -93,11 +93,11 @@ namespace KardashevAscent.Simulation.Game
                     double was = oldRes.TryGetValue(m, out double a) ? a : 0.0, now = newRes.TryGetValue(m, out double b) ? b : 0.0;
                     double lose = Math.Min(was - now, WreckStockKg(w, m));
                     if (lose <= 1e-12) continue;
-                    inventories.StockOf(place).Take(m, lose);
+                    using (MassBook.Because(Resources.MassReason.Wreck)) inventories.StockOf(place).Take(m, lose);
                 }
                 // slag in the model is a total: bring the stock's slag to the new residue's, never below what it holds
                 double slagWas = oldRes.TryGetValue(Material.Slag, out double sa) ? sa : 0.0, slagNow = newRes.TryGetValue(Material.Slag, out double sn) ? sn : 0.0;
-                if (slagNow > slagWas) inventories.Add(place, Material.Slag, slagNow - slagWas);
+                if (slagNow > slagWas) using (MassBook.Because(Resources.MassReason.Wreck)) inventories.Add(place, Material.Slag, slagNow - slagWas);
             }
         }
 
@@ -111,7 +111,7 @@ namespace KardashevAscent.Simulation.Game
                 foreach (HeldFinding f in w.Findings) { Deliver(f); }
                 if (w.Findings.Count > 0) KnowledgeStore.Sync(w.RobotId, TimeHours);
                 if (w.Findings.Count > 0) Log($"Wreck {w.Id}", "Findings recovered", w.Findings.Count, "", $"W{w.Id}", $"{w.Findings.Count} unsynced finding(s) read back from the wreck of robot {w.RobotId}.", -1);
-                inventories.Remove(PlaceId.Wreck(w.Id));
+                using (MassBook.Because(Resources.MassReason.Wreck)) inventories.Remove(PlaceId.Wreck(w.Id));
                 if (w.Rebuildable) { w.Recovered = true; w.Findings.Clear(); continue; }   // the chassis can be rebuilt at the Workshop
                 wrecks.RemoveAt(i--);
             }

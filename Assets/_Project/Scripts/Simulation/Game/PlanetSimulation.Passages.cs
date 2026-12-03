@@ -81,7 +81,7 @@ namespace KardashevAscent.Simulation.Game
             string why = PassageBlocker(tileId, kind);
             if (why != null) return why;
             foreach (var (m, kg) in PassageBill(tileId, kind).Items())
-                Materials.Take(m, kg);
+                using (Materials.Because(Resources.MassReason.Excavated)) { Materials.Take(m, kg); }
             passageOrders.Add((tileId, kind));
             Settle(null);
             return null;
@@ -98,7 +98,7 @@ namespace KardashevAscent.Simulation.Game
             Workforce.Tasks.MarkCancelled(t);
             fieldWork.Remove(t);
             foreach (var (m, kg) in PassageBill(o.Tile, o.Kind).Items())
-                Materials.Add(m, kg);
+                using (Materials.Because(Resources.MassReason.Excavated)) { Materials.Add(m, kg); }
             Settle(null);
             return true;
         }
@@ -117,7 +117,7 @@ namespace KardashevAscent.Simulation.Game
                 WorkTask t = PassageTask(o.Tile, o.Kind);
                 if (!fieldWork.TryGetValue(t, out double h) || h < PassageHours(o.Tile, o.Kind) - 1e-9)
                     continue;
-                Materials.Add(Material.Rock, Passages.MuckKg(o.Kind, CaveAt(o.Tile)));
+                using (Materials.Because(Resources.MassReason.Excavated)) { Materials.Add(Material.Rock, Passages.MuckKg(o.Kind, CaveAt(o.Tile))); }
                 fieldWork.Remove(t);
                 passageOrders.Remove(o);
                 Workforce.Release(t);
