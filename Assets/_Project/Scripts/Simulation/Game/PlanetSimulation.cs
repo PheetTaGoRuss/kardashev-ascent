@@ -174,6 +174,7 @@ namespace KardashevAscent.Simulation.Game
             Upkeep.SplitDockOverflow(Workforce, Grid.RtgPowerW(TimeHours / Rtg.HoursPerYear));   // what the RTGs cannot give the landing-tile dock is asked of the grid (D6 split)
             long ptg = SimProfile.Start();
             double generated = ComputeGeneration();
+            StepReactors(dt);
             loadCriticalW = Upkeep.CriticalRequestW; loadNetworkW = Network.PowerW; loadComputingW = ComputingLoadW(); loadWorkshopW = WorkshopPowerW; loadCircuitW = CircuitLoadW;
             loadDockW = Upkeep.DockRequestW; loadTopUpW = Upkeep.TopUpRequestW;
             GridStep grid = Grid.Step(generated, dt, TimeHours / Rtg.HoursPerYear,

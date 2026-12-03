@@ -6,7 +6,7 @@ namespace KardashevAscent.Simulation.Planet
     /// The experiments a Research Station runs to learn what is safe and doable on this planet (director 2026-11-14).
     /// Saved as integers: append new members at the end only.
     /// </summary>
-    public enum ExperimentKind { AirPressure, BoilingPoint, SurfaceTemperature, Gravity, SeismicSurvey, TideGauge, WaveBuoy, BasinSurvey, ReliefSurvey, OreAssay, WindMast }
+    public enum ExperimentKind { AirPressure, BoilingPoint, SurfaceTemperature, Gravity, SeismicSurvey, TideGauge, WaveBuoy, BasinSurvey, ReliefSurvey, OreAssay, WindMast, ReactorLicence }
 
     /// <summary>
     /// The physics behind each experiment, and what each one needs. Sources are in
@@ -15,7 +15,7 @@ namespace KardashevAscent.Simulation.Planet
     public static class Experiments
     {
         public static readonly ExperimentKind[] All =
-            { ExperimentKind.AirPressure, ExperimentKind.BoilingPoint, ExperimentKind.SurfaceTemperature, ExperimentKind.Gravity, ExperimentKind.SeismicSurvey, ExperimentKind.TideGauge, ExperimentKind.WaveBuoy, ExperimentKind.BasinSurvey, ExperimentKind.ReliefSurvey, ExperimentKind.OreAssay, ExperimentKind.WindMast };
+            { ExperimentKind.AirPressure, ExperimentKind.BoilingPoint, ExperimentKind.SurfaceTemperature, ExperimentKind.Gravity, ExperimentKind.SeismicSurvey, ExperimentKind.TideGauge, ExperimentKind.WaveBuoy, ExperimentKind.BasinSurvey, ExperimentKind.ReliefSurvey, ExperimentKind.OreAssay, ExperimentKind.WindMast, ExperimentKind.ReactorLicence };
 
         /// <summary>Standard atmosphere at sea level, Pa (ISO 2533 / US Standard Atmosphere 1976).</summary>
         public const double StandardPressurePa = 101_325.0;
@@ -46,6 +46,7 @@ namespace KardashevAscent.Simulation.Planet
                 case ExperimentKind.ReliefSurvey: return "Terrain relief survey";
                 case ExperimentKind.OreAssay: return "Ore assay";
                 case ExperimentKind.WindMast: return "Wind mast";
+                case ExperimentKind.ReactorLicence: return "Reactor licence";
                 default: return "Gravity";
             }
         }
@@ -59,6 +60,7 @@ namespace KardashevAscent.Simulation.Planet
                 case ExperimentKind.BoilingPoint: return "Heat water in the lab at this air pressure. Says whether water stays liquid here: floating builds, cooling, steam.";
                 case ExperimentKind.SurfaceTemperature: return "Log the ground's coldest and warmest months. Says whether batteries and machines are safe here.";
                 case ExperimentKind.ReliefSurvey: return "Map the heights with a laser altimeter, the way MOLA mapped Mars. Says how high the mountains and how deep the basins really are, so what a climb costs a robot.";
+                case ExperimentKind.ReactorLicence: return "Prove a radiator panel on the bench: heat it and measure what it sheds. Qualifies the colony to run a fission reactor, which must get rid of three times as much heat as the power it gives. Needs the surface temperature, and milestone 2. Needed before fission reactors.";
                 case ExperimentKind.OreAssay: return "Assay samples from the surveyed tiles. Says the true grade of every ore you have surveyed, so what a mine will really give.";
                 case ExperimentKind.WindMast: return "Raise an anemometer mast and log the wind through calm and gale. Says how hard the wind blows here at turbine height, and how much a turbine would make. The station's region then counts as measured for forecasts. Needed before wind turbines.";
                 case ExperimentKind.BasinSurvey: return "Sound a bay: its depth, shape and how the tide piles up in it. Says which bays can hold a barrage and how much the dam would give. Needs the tide gauge. Needed before a tidal barrage.";
@@ -84,6 +86,7 @@ namespace KardashevAscent.Simulation.Planet
                 case ExperimentKind.ReliefSurvey: return 12.0;
                 case ExperimentKind.OreAssay: return 16.0;
                 case ExperimentKind.WindMast: return 20.0;
+                case ExperimentKind.ReactorLicence: return 40.0;
                 default: return 4.0;
             }
         }
@@ -101,6 +104,7 @@ namespace KardashevAscent.Simulation.Planet
             : k == ExperimentKind.BasinSurvey ? ExperimentKind.TideGauge
             : k == ExperimentKind.ReliefSurvey ? ExperimentKind.Gravity
             : k == ExperimentKind.WindMast ? ExperimentKind.AirPressure
+            : k == ExperimentKind.ReactorLicence ? ExperimentKind.SurfaceTemperature
             : (ExperimentKind?)null;
 
         /// <summary>

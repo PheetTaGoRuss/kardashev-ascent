@@ -32,7 +32,7 @@ namespace KardashevAscent.Simulation.Tests.Game
                 double used = e.Where(x => x.Kind == GridEntryKind.Load).Sum(x => x.W);
                 Assert.AreEqual(made, used, 1e-6 * Math.Max(1.0, made), "hour " + h);
             }
-            Assert.AreEqual(7, sim.EnergySources.Count);
+            Assert.AreEqual(8, sim.EnergySources.Count);
             CollectionAssert.AllItemsAreUnique(sim.EnergySources.Select(s => s.Id));
             Assert.AreEqual(1, sim.EnergySources.Single(s => s.Kind == EnergySourceKind.Solar).State.Units);
         }

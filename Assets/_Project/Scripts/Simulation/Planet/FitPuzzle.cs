@@ -150,6 +150,10 @@ namespace KardashevAscent.Simulation.Planet
                         "wind speed, m/s", "share of time per m/s", Range(1.0, 20.0, 20), new[] { m }, new[] { "mean wind m, m/s" }, new[] { 1.0 }, new[] { 25.0 }, new[] { m * 0.6 },
                         (p, x) => Math.PI * x / (2.0 * p[0] * p[0]) * Math.Exp(-Math.PI * x * x / (4.0 * p[0] * p[0])), 0.002, seed);
                 }
+                case ExperimentKind.ReactorLicence:
+                    return Curve1(kind, "q = e s T^4: a hot panel sheds heat by radiation in step with the fourth power of its temperature; the emissivity e says how close it comes to a perfect radiator.",
+                        "panel temperature, K", "heat shed, W/m2", Range(300.0, 450.0, 11), new[] { Reactor.Emissivity }, new[] { "emissivity e" }, new[] { 0.1 }, new[] { 1.0 }, new[] { 0.4 },
+                        (p, x) => p[0] * Reactor.StefanBoltzmann * x * x * x * x, 15.0, seed);
                 case ExperimentKind.BasinSurvey:
                 {
                     double d = Math.Max(1.0, t.BasinDepthM);

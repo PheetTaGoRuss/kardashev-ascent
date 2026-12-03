@@ -70,7 +70,7 @@ namespace KardashevAscent.Simulation.Game
         /// <summary>Makes power (panels, turbines, wave lines, barrages): it must be wired to give any.</summary>
         public static bool IsWireOutput(BuildingType type) =>
             type == BuildingType.SolarPanel || type == BuildingType.FloatingSolar || type == BuildingType.TidalTurbine
-            || type == BuildingType.WaveConverter || type == BuildingType.TidalBarrage || type == BuildingType.WindTurbine;
+            || type == BuildingType.WaveConverter || type == BuildingType.TidalBarrage || type == BuildingType.WindTurbine || type == BuildingType.FissionReactor;
 
         /// <summary>Takes power (storage, stations, refinery modules): it must be wired to work as a robot facility.</summary>
         public static bool IsWireInput(BuildingType type) => NeedsPower(type);
@@ -114,6 +114,7 @@ namespace KardashevAscent.Simulation.Game
             foreach (var k in tidalTurbines) yield return (k.Tile, k.Slot, BuildingType.TidalTurbine);
             foreach (var k in waveConverters) yield return (k.Tile, k.Slot, BuildingType.WaveConverter);
             foreach (var k in windTurbines) yield return (k.Tile, k.Slot, BuildingType.WindTurbine);
+            foreach (var k in reactors.Keys) yield return (k.Tile, k.Slot, BuildingType.FissionReactor);
             foreach (var k in barrages) yield return (k.Tile, k.Slot, BuildingType.TidalBarrage);
             foreach (var k in batteries) yield return (k.Tile, k.Slot, BuildingType.Battery);
             foreach (var k in workshops) yield return (k.Tile, k.Slot, BuildingType.Workshop);
@@ -414,6 +415,7 @@ namespace KardashevAscent.Simulation.Game
                 foreach (var key in tidalTurbines) if (!IsPowered(key.Tile)) n++;
                 foreach (var key in waveConverters) if (!IsPowered(key.Tile)) n++;
                 foreach (var key in windTurbines) if (!IsPowered(key.Tile)) n++;
+                foreach (var key in reactors.Keys) if (!IsPowered(key.Tile)) n++;
                 foreach (var key in barrages) if (!IsPowered(key.Tile)) n++;
                 return n;
             }

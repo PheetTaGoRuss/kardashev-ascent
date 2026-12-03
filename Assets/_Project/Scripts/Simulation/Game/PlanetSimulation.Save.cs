@@ -119,6 +119,8 @@ namespace KardashevAscent.Simulation.Game
                 state.Buildings.Add(new BuildingRecord { Tile = c.Tile, Slot = c.Slot, Type = BuildingType.TidalBarrage });
             foreach (var c in waveConverters)
                 state.Buildings.Add(new BuildingRecord { Tile = c.Tile, Slot = c.Slot, Type = BuildingType.WaveConverter });
+            foreach (var c in reactors)
+                state.Buildings.Add(new BuildingRecord { Tile = c.Key.Tile, Slot = c.Key.Slot, Type = BuildingType.FissionReactor, ReactorUsedHours = c.Value });
             foreach (var c in windTurbines)
                 state.Buildings.Add(new BuildingRecord { Tile = c.Tile, Slot = c.Slot, Type = BuildingType.WindTurbine });
             foreach (var c in tidalTurbines)
@@ -214,6 +216,8 @@ namespace KardashevAscent.Simulation.Game
             foreach (var key in new List<(int Tile, int Slot)>(barrages))
                 RemoveBuilding(key.Tile, key.Slot);
             foreach (var key in new List<(int Tile, int Slot)>(waveConverters))
+                RemoveBuilding(key.Tile, key.Slot);
+            foreach (var key in new List<(int Tile, int Slot)>(reactors.Keys))
                 RemoveBuilding(key.Tile, key.Slot);
             foreach (var key in new List<(int Tile, int Slot)>(windTurbines))
                 RemoveBuilding(key.Tile, key.Slot);
@@ -516,6 +520,13 @@ namespace KardashevAscent.Simulation.Game
                     return;
                 if (site) Build.RestoreSite(r.Tile, r.Slot, WithStandIns(BuildBill(BuildingType.TidalBarrage), r.Tile, r.Slot), PaidShareOf(r, 0.0), WorkOf(r), BuildTimes.Hours(BuildingType.TidalBarrage));
                 barrages.Add((r.Tile, r.Slot));
+            }
+            else if (r.Type == BuildingType.FissionReactor)
+            {
+                if (r.Tile < 0 || r.Tile >= TileCount || r.Slot < 0 || r.Slot >= SlotCount(r.Tile) || GetBuilding(r.Tile, r.Slot) != BuildingType.None)
+                    return;
+                if (site) Build.RestoreSite(r.Tile, r.Slot, WithStandIns(BuildBill(BuildingType.FissionReactor), r.Tile, r.Slot), PaidShareOf(r, 0.0), WorkOf(r), BuildTimes.Hours(BuildingType.FissionReactor));
+                reactors[(r.Tile, r.Slot)] = Math.Max(0.0, Math.Min(CoreLifeHours, r.ReactorUsedHours));
             }
             else if (r.Type == BuildingType.WindTurbine)
             {
