@@ -265,16 +265,29 @@ namespace KardashevAscent.Simulation.Robots
             ((int)r.Kind, (int)r.Modules, r.Tile, BitConverter.DoubleToInt64Bits(r.BodyTempC), BitConverter.DoubleToInt64Bits(r.Battery.CapacityWh),
              BitConverter.DoubleToInt64Bits(r.Battery.ColdFactor), BitConverter.DoubleToInt64Bits(r.Battery.UsableWh));
 
-        Dictionary<((int, int, int, long, long, long, long), WorkTask), bool> roundTripMemo;
-        Dictionary<((int, int, int, long, long, long, long), WorkTask), double> tripChargeMemo;
+        /// <summary>A signature is remembered only when at least this many robots share it: with fewer, the table costs more than the answers it saves (measured: 500 robots with 2-3 alike made a step twice as slow).</summary>
+        const int MinSharedSignature = 2;
+
+        /// <summary>One key for the pass's range answers: the signature number and the task (one table for the whole pass, not one per signature).</summary>
+        readonly struct MemoKey : IEquatable<MemoKey>
+        {
+            readonly int sig; readonly WorkTask task;
+            public MemoKey(int sig, WorkTask task) { this.sig = sig; this.task = task; }
+            public bool Equals(MemoKey o) => sig == o.sig && task.Equals(o.task);
+            public override bool Equals(object o) => o is MemoKey k && Equals(k);
+            public override int GetHashCode() => sig * 7919 ^ task.GetHashCode();
+        }
+
+        Dictionary<MemoKey, bool> roundTripMemo;
+        Dictionary<MemoKey, double> tripChargeMemo;
 
         /// <summary>Can it get to a task's tile and back to a charger, keeping 20 %? (Always true without movement.)</summary>
         bool InRange(Robot r, WorkTask t)
         {
             if (Movement == null)
                 return true;
-            if (roundTripMemo == null) return InRangeUncached(r, t);
-            var key = (RangeSignature(r), t);
+            if (roundTripMemo == null || r.RangeSigId < 0 || !Movement.HasCharger) return InRangeUncached(r, t);   // with no charger the check is a few operations: not worth a table
+            var key = new MemoKey(r.RangeSigId, t);
             if (!roundTripMemo.TryGetValue(key, out bool roundTrip)) roundTripMemo[key] = roundTrip = InRangeUncached(r, t, true);
             if (roundTrip) return true;
             // the only exception to the round-trip rule: a one-way trip to an outpost whose own panels will charge the robot (see PlanetSimulation.Outposts)
@@ -790,8 +803,19 @@ namespace KardashevAscent.Simulation.Robots
         /// <summary>Hand out the open tasks, with the colony's needs for the Demand program.</summary>
         public void Assign(IReadOnlyList<WorkTask> tasks, ColonyNeeds needs)
         {
-            roundTripMemo = new Dictionary<((int, int, int, long, long, long, long), WorkTask), bool>();
-            tripChargeMemo = new Dictionary<((int, int, int, long, long, long, long), WorkTask), double>();
+            // only robots that share their signature with another are remembered (a lone robot would only pay for the dictionary); each shared signature gets a number
+            var sigCounts = new Dictionary<(int, int, int, long, long, long, long), int>(robots.Count);
+            foreach (Robot r in robots) { var sig = RangeSignature(r); sigCounts[sig] = sigCounts.TryGetValue(sig, out int n) ? n + 1 : 1; }
+            var sigIds = new Dictionary<(int, int, int, long, long, long, long), int>();
+            foreach (Robot r in robots)
+            {
+                var sig = RangeSignature(r);
+                if (sigCounts[sig] < MinSharedSignature) { r.RangeSigId = -1; continue; }
+                if (!sigIds.TryGetValue(sig, out int id)) sigIds[sig] = id = sigIds.Count;
+                r.RangeSigId = id;
+            }
+            roundTripMemo = new Dictionary<MemoKey, bool>();
+            tripChargeMemo = new Dictionary<MemoKey, double>();
             try { AssignCore(tasks, needs); }
             finally { roundTripMemo = null; tripChargeMemo = null; }
         }
@@ -1380,8 +1404,8 @@ namespace KardashevAscent.Simulation.Robots
         {
             if (Movement == null || !Movement.HasCharger)
                 return 0.0;
-            if (tripChargeMemo == null) return TripChargeUncached(r, t);
-            var key = (RangeSignature(r), t);
+            if (tripChargeMemo == null || r.RangeSigId < 0) return TripChargeUncached(r, t);
+            var key = new MemoKey(r.RangeSigId, t);
             if (!tripChargeMemo.TryGetValue(key, out double c)) tripChargeMemo[key] = c = TripChargeUncached(r, t);
             return c;
         }

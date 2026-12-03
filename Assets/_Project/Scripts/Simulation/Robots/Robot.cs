@@ -38,6 +38,9 @@ namespace KardashevAscent.Simulation.Robots
         /// <summary>Counts every change of any robot's modules: what a plan that depends on the crew's upgrades is kept against.</summary>
         internal static int ModulesVersion;
 
+        /// <summary>The number of the range signature this robot shares with others in this pass (a lookup, so the memo needs no tuple hashing), or -1.</summary>
+        internal int RangeSigId = -1;
+
         /// <summary>True if it was built with a Na-ion battery (less capacity: <see cref="RobotTech.SodiumCapacityRatio"/>).</summary>
         public bool SodiumBattery { get; internal set; }
 
