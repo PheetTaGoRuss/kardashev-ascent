@@ -32,9 +32,18 @@ namespace KardashevAscent.Presentation.UI
         Label problemsHead;
         VisualElement problemsList;
         VisualElement[] sections;
+        bool historyTab;
+        Button daysTabButton, historyTabButton;
+        HistoryPanel history;
+        readonly System.Collections.Generic.List<VisualElement> dayElements = new System.Collections.Generic.List<VisualElement>();
 
         protected override void BuildBody()
         {
+            var tabRow = new VisualElement { style = { flexDirection = FlexDirection.Row, marginBottom = 6 } };
+            daysTabButton = MakeButton("Days", () => SetTab(false));
+            historyTabButton = MakeButton("History", () => SetTab(true));
+            tabRow.Add(daysTabButton); tabRow.Add(historyTabButton);
+            Body.Add(tabRow);
             var nav = new VisualElement { style = { flexDirection = FlexDirection.Row, alignItems = Align.Center, marginBottom = 6 } };
             older = MakeButton("◀", () => Step(-1));
             older.tooltip = "Older report";
@@ -66,6 +75,20 @@ namespace KardashevAscent.Presentation.UI
             Body.Add(problemsList);
             sections = new VisualElement[] { energyHead, energyMade, energyUsed, energyCurtailed, energyStored, builtHead, built, builtDetail, materialsHead, materialsNote,
                                              materialsList, robotsHead, robots, upgrades, lost, milestoneHead, milestone, problemsHead, problemsList, span };
+            dayElements.Clear();
+            for (int i = 1; i < Body.childCount; i++) dayElements.Add(Body[i]);   // everything after the tab row belongs to the Days tab
+            history = new HistoryPanel();
+            Body.Add(history.Root);
+            SetTab(false);
+        }
+
+        void SetTab(bool showHistory)
+        {
+            historyTab = showHistory;
+            daysTabButton.EnableInClassList("selected", !showHistory);
+            historyTabButton.EnableInClassList("selected", showHistory);
+            foreach (VisualElement e in dayElements) e.style.display = showHistory ? DisplayStyle.None : StyleKeyword.Null;
+            history.Root.style.display = showHistory ? StyleKeyword.Null : DisplayStyle.None;
         }
 
         void Step(int by)
@@ -105,6 +128,12 @@ namespace KardashevAscent.Presentation.UI
 
         protected override void RefreshBody(IPlanetSimulation sim)
         {
+            if (historyTab)
+            {
+                TitleLabel.text = "Reports · History";
+                history.Refresh(sim);
+                return;
+            }
             ColonyReportBook book = ColonyReportBook.Instance;
             bool any = book != null && book.Pages.Count > 0;
             empty.EnableInClassList("hidden", any);
