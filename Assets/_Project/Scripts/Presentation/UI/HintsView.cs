@@ -134,7 +134,8 @@ namespace KardashevAscent.Presentation.UI
                 adviceTile = selected;
                 advice = NextStepAdvisor.Evaluate(sim, selected, picker != null ? picker.Select : (System.Action<int>)null,
                                                    placer != null ? () => placer.Mode = BuildMode.Battery : (System.Action)null,
-                                                   placer != null ? () => placer.Mode = BuildMode.SolarPanel : (System.Action)null);
+                                                   placer != null ? () => placer.Mode = BuildMode.SolarPanel : (System.Action)null,
+                                                   MeasureLatitude);
                 if (advice != null)
                 {
                     advisorText.text = advice.Text + (advisorNote != null ? "\n" + advisorNote : "");
@@ -145,6 +146,25 @@ namespace KardashevAscent.Presentation.UI
                 }
             }
             return advice != null;
+        }
+
+        /// <summary>
+        /// What V does on a selected base slot: select the base tile (its site opens), select a slot (the one already selected, else the first),
+        /// and open the sky view over it, where the noon sun is measured. The NEXT STEP card's "Measure latitude (V)" button runs this.
+        /// </summary>
+        void MeasureLatitude()
+        {
+            IPlanetSimulation sim = runner != null ? runner.Simulation : null;
+            if (sim == null || picker == null || sim.BaseTileId < 0)
+                return;
+            picker.Select(sim.BaseTileId);
+            SiteView site = FindFirstObjectByType<SiteView>();
+            SkyView sky = FindFirstObjectByType<SkyView>();
+            if (site == null || site.Site == null || sky == null)
+                return;
+            int slot = site.SelectedSlot >= 0 ? site.SelectedSlot : 0;
+            site.SetSelected(slot);
+            sky.Open(slot);
         }
 
         bool Done(int i, IPlanetSimulation sim)
