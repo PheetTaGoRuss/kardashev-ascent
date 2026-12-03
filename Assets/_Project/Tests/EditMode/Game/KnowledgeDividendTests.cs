@@ -78,7 +78,8 @@ namespace KardashevAscent.Simulation.Tests.Game
         [Test]
         public void TheHeatingRatingOfLines_CarriesAMargin_UntilTheSurfaceTemperatureIsMeasured()
         {
-            var sim = Colony();
+            Assert.AreEqual(1.0, Colony(-45.0).CableThermalShare, "cold air stays under the rating's 30 C reference");
+            var sim = Colony(30.0);
             Assert.Less(sim.CableThermalShare, 1.0);
             Assert.Greater(sim.CableThermalShare, 0.5);
             sim.LearnExperimentForTests(ExperimentKind.SurfaceTemperature);
