@@ -144,6 +144,10 @@ namespace KardashevAscent.Simulation.Robots
                 // rescued. Found 2026-11-30: a Viridia robot sat "charging" at 0 Wh two tiles from its station for four years, holding the copper haul for the next power line.
                 if (r.Activity == RobotActivity.Charging && movement != null && r.Facility.HasValue && !r.IsTravelling && r.Tile != r.Facility.Value.Tile)
                     Leave(r);
+                // The same for a workshop (found 2026-12-03, Mars: two robots ran dry on the way and sat "in maintenance" at 0 Wh one tile short for over a year: never repaired, and not shown as
+                // shut down while in maintenance, so never rescued).
+                if (r.Activity == RobotActivity.Maintenance && movement != null && r.Facility.HasValue && !r.IsTravelling && r.Tile != r.Facility.Value.Tile)
+                    Leave(r);
                 // Charged to 80 %, or to what a long trip needs (TripCharge).
                 if (r.Activity == RobotActivity.Charging
                     && r.Battery.StateOfCharge >= Math.Max(RobotSpecs.ResumeWorkFraction, Math.Max(r.TripCharge, r.RelocateCharge - 1e-3)) - 1e-6)
