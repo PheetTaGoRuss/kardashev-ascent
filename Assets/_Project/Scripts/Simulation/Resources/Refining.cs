@@ -122,17 +122,17 @@ namespace KardashevAscent.Simulation.Resources
 
         // ---- recycling (RS-09, 2026-12-03). Energy per kg of scrap in; the metal share is the yield, the rest is slag. Figures recalled from the sources named, to verify. ----
 
-        /// <summary>Electric arc furnace on scrap: about 0.4 to 0.5 kWh per kg [src: IEA, Iron and Steel Technology Roadmap, 2020: scrap-based EAF electricity]; 0.45 used.</summary>
-        public const double SteelRemeltWhPerKg = 450.0;
-        /// <summary>Metallic yield of an arc furnace on scrap, about 90 to 95 % [src: Fruehan (ed.), The Making, Shaping and Treating of Steel, steelmaking volume]; 0.92 used.</summary>
+        /// <summary>Electric arc furnace on scrap: about 440 kWh per tonne for US furnaces [src: MDPI Metals 15(1):13, 2025, https://www.mdpi.com/2075-4701/15/1/13, a secondary citation].</summary>
+        public const double SteelRemeltWhPerKg = 440.0;
+        /// <summary>Metallic yield of an arc furnace on scrap ([rule] TBD: source).</summary>
         public const double SteelRemeltYield = 0.92;
-        /// <summary>Remelting aluminium takes about 5 % of the energy of primary metal [src: International Aluminium Institute, recycling fact sheets]: about 0.7 kWh per kg against about 14 to 15.</summary>
+        /// <summary>Derived: remelting takes about 5 % of primary energy [src: Hydro, remelting page] of about 14 kWh per kg [src: JOM 2021, s11837-021-04802-y]: about 0.7 kWh per kg.</summary>
         public const double AluminiumRemeltWhPerKg = 700.0;
-        /// <summary>Metal recovered when clean aluminium scrap is remelted, melt loss a few per cent [src: International Aluminium Institute, global recycling data]; 0.95 used.</summary>
+        /// <summary>Metal recovered when aluminium scrap is remelted ([rule] TBD: source).</summary>
         public const double AluminiumRemeltYield = 0.95;
-        /// <summary>Induction melting of copper, about 0.35 to 0.45 kWh per kg (theoretical 0.18) [src: US Department of Energy, metal casting energy studies]; 0.40 used.</summary>
-        public const double CopperRemeltWhPerKg = 400.0;
-        /// <summary>Metal recovered from clean copper scrap ([rule] TBD: no source in hand for a small furnace).</summary>
+        /// <summary>Secondary copper from scrap, refining included: 20 to 25 MJ per kg, 5.6 to 6.9 kWh [src: Techniques de l'Ingénieur, "Recycling copper scrap", m2243]; the low end. [assumption] the total energy is treated as electric.</summary>
+        public const double CopperRemeltWhPerKg = 5600.0;
+        /// <summary>Metal recovered from copper scrap ([rule] TBD: source).</summary>
         public const double CopperRemeltYield = 0.95;
         /// <summary>Scrap per batch, kg, and hours per batch ([rule] TBD).</summary>
         public const double ScrapBatchKg = 100.0, ScrapBatchHours = 48.0;
