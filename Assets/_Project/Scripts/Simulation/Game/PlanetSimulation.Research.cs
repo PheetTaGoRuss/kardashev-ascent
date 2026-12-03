@@ -27,6 +27,17 @@ namespace KardashevAscent.Simulation.Game
         /// <summary>Surface gravity, m/s² (from planets.json; Earth's standard gravity otherwise).</summary>
         public double SurfaceGravityMs2 { get; private set; } = StandardGravityMs2;
 
+        /// <summary>For a world built from parameters alone (the balance bot): gives it the gravity its planet record would, for climbing and routes. Set before play; not above 0 changes nothing.</summary>
+        public double InitialGravityMs2
+        {
+            set
+            {
+                if (value <= 0.0) return;
+                SurfaceGravityMs2 = value;
+                Routes = new RouteFinder(Sphere, surface, value);
+            }
+        }
+
         /// <summary>Usable share of battery capacity until the surface temperature range is known (game rule, TBD):
         /// cells are kept away from their full and empty ends while nobody knows how cold or hot they get.</summary>
         public const double BatteryUnknownTemperatureShare = 0.8;
