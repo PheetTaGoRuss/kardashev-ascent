@@ -105,7 +105,7 @@ namespace KardashevAscent.Simulation.Logistics
                 if (o.ToTile != tile || o.Material != m || o.Stage != 0 || o.RobotId >= 0 || o.WreckId != 0 || o.CountsAsOnTheWay) continue;
                 double cut = Math.Min(left, o.Kg);
                 o.Kg -= cut; left -= cut;
-                if (o.Kg <= 1e-6) { orders.RemoveAt(i); byId.Remove(o.Id); }
+                if (o.Kg <= HaulPlanner.DustKg) { orders.RemoveAt(i); byId.Remove(o.Id); }
             }
         }
 
