@@ -62,6 +62,19 @@ namespace KardashevAscent.Simulation.Tests.Game
         }
 
         [Test]
+        public void OnAWiredGrid_FreeGroundWithoutPower_AsksForAPowerLine_NotCalledFull()
+        {
+            var sim = Colony();
+            sim.WiredGrid = true;
+            int target = OutOfReach(sim);
+            if (target < 0) Assert.Ignore("the whole map is within one charge of the base");
+            ReachAdvice a = sim.ReachAdviceFor(target);
+            Assert.AreEqual(ReachKind.NeedsPowerLine, a.Kind, a.Text);
+            CollectionAssert.Contains(Sphere.Neighbors[sim.BaseTileId], a.Tile);
+            Assert.AreEqual($"run a power line to tile {a.Tile} first", a.Text);
+        }
+
+        [Test]
         public void ReachOpener_OnColdFarLand_GivesAChainOfChargers_ToFollowUpToSix()
         {
             double au = SolarConstants.AstronomicalUnit, lum = SolarConstants.SolarLuminosity;
