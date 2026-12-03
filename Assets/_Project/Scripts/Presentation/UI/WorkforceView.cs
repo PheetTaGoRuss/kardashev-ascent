@@ -126,6 +126,33 @@ namespace KardashevAscent.Presentation.UI
             SystemTabs.Open("robots");
         }
 
+        static TaskKind? pendingPriorityKind;
+        VisualElement priorityRowToShow;
+
+        /// <summary>
+        /// Open the Robots window with the group settings folded open at the priority row of every group that has this kind of order disabled
+        /// (the NEXT STEP card's button for "nobody is allowed to do ... orders").
+        /// </summary>
+        public static void ShowPriority(TaskKind kind)
+        {
+            pendingPriorityKind = kind;
+            SystemTabs.Open("robots");
+        }
+
+        void ScrollToPriority(IPlanetSimulation sim)
+        {
+            Workforce w = sim.Workforce;
+            if (w == null) return;
+            foreach (RobotGroup g in w.Groups)
+                if (g.PriorityOf(pendingPriorityKind.Value) == TaskPriority.Disabled)
+                    openGroups.Add(g.Id);
+            shownShape = null;   // rebuild with the settings open
+            pendingPriorityKind = null;
+            nextRefresh = 0f;
+            scrollToPriorityRow = true;
+        }
+        bool scrollToPriorityRow;
+
         void ScrollToTasks()
         {
             ScrollView sv = panelRoot?.Q<ScrollView>("scroll");
@@ -150,8 +177,17 @@ namespace KardashevAscent.Presentation.UI
                 return;
             nextRefresh = Time.unscaledTime + refreshInterval;
             IPlanetSimulation sim = runner != null ? runner.Simulation : null;
+            if (sim != null && pendingPriorityKind.HasValue)
+                ScrollToPriority(sim);
             if (sim != null)
                 Refresh(sim);
+            if (scrollToPriorityRow && priorityRowToShow != null)
+            {
+                scrollToPriorityRow = false;
+                ScrollView sv = panelRoot?.Q<ScrollView>("scroll");
+                VisualElement row = priorityRowToShow;
+                if (sv != null) sv.schedule.Execute(() => sv.ScrollTo(row)).ExecuteLater(80);   // after the foldout has laid out
+            }
             if (pendingTaskFocus) { pendingTaskFocus = false; ScrollToTasks(); }
         }
 
@@ -334,6 +370,7 @@ namespace KardashevAscent.Presentation.UI
                     priorities.Add(chip);
                 }
                 settings.Add(priorities);
+                if (scrollToPriorityRow) priorityRowToShow = priorities;
                 settings.Add(MakeProgramRow(sim, w, g));
                 double below = g.MaintenanceBelow;
                 double nextBelow = below < 0.25 ? 0.30 : below < 0.4 ? 0.50 : 0.20;

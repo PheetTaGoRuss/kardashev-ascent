@@ -135,7 +135,9 @@ namespace KardashevAscent.Presentation.UI
                 advice = NextStepAdvisor.Evaluate(sim, selected, picker != null ? picker.Select : (System.Action<int>)null,
                                                    placer != null ? () => placer.Mode = BuildMode.Battery : (System.Action)null,
                                                    placer != null ? () => placer.Mode = BuildMode.SolarPanel : (System.Action)null,
-                                                   MeasureLatitude);
+                                                   MeasureLatitude,
+                                                   placer != null ? BuildPanels : (System.Action)null,
+                                                   placer != null ? () => placer.Mode = BuildMode.Workshop : (System.Action)null);
                 if (advice != null)
                 {
                     advisorText.text = advice.Text + (advisorNote != null ? "\n" + advisorNote : "");
@@ -146,6 +148,29 @@ namespace KardashevAscent.Presentation.UI
                 }
             }
             return advice != null;
+        }
+
+        /// <summary>
+        /// The NEXT STEP card's Solar panel button: select the base tile, switch the build bar to Solar panel and select the first free slot there
+        /// that takes a panel (the same mode switch the setup tutorial uses), so the next click or key places it.
+        /// </summary>
+        void BuildPanels()
+        {
+            IPlanetSimulation sim = runner != null ? runner.Simulation : null;
+            if (sim == null || picker == null || placer == null || sim.BaseTileId < 0)
+                return;
+            int home = sim.BaseTileId;
+            picker.Select(home);
+            placer.Mode = BuildMode.SolarPanel;
+            SiteView site = FindFirstObjectByType<SiteView>();
+            if (site == null || site.Site == null)
+                return;
+            for (int s = 0; s < sim.SlotCount(home); s++)
+                if (sim.GetBuilding(home, s) == BuildingType.None && sim.CanPlace(BuildingType.SolarPanel, home, s))
+                {
+                    site.SetSelected(s);
+                    return;
+                }
         }
 
         /// <summary>
