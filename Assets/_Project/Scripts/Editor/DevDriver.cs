@@ -928,6 +928,21 @@ namespace KardashevAscent.EditorTools
                     Log("JOB parts in stock: " + string.Join(", ", System.Linq.Enumerable.Select((KardashevAscent.Simulation.Robots.ComponentKind[])Enum.GetValues(typeof(KardashevAscent.Simulation.Robots.ComponentKind)), c => $"{c} {sim.ComponentCount(c)}")));
                     return true;
                 }
+                case "buildjobs":
+                {
+                    // buildjobs: press the Build button of the General robot card on the Manufacturing window's Robots tab (a player who clicks Build after the NEXT STEP card's "Build robot").
+                    foreach (var doc in UnityEngine.Object.FindObjectsByType<UnityEngine.UIElements.UIDocument>(FindObjectsSortMode.None))
+                    {
+                        var root = doc.rootVisualElement; if (root == null) continue;
+                        var build = root.Q<UnityEngine.UIElements.Button>("build-robot-General");
+                        if (build == null || build.resolvedStyle.display == UnityEngine.UIElements.DisplayStyle.None || build.worldBound.width <= 0f) continue;
+                        using (var e = UnityEngine.UIElements.NavigationSubmitEvent.GetPooled()) { e.target = build; build.SendEvent(e); }
+                        Log("BUILDJOBS pressed Build on the General robot card");
+                        return true;
+                    }
+                    Log("BUILDJOBS no Build button: open Manufacturing on its Robots tab first (nextstep \"Build robot\")");
+                    return true;
+                }
                 case "select":
                     UnityEngine.Object.FindFirstObjectByType<Presentation.Planet.SiteView>()?.SetSelected(int.Parse(argument));
                     return true;
