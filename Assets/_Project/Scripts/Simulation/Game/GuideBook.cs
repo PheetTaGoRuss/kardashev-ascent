@@ -208,6 +208,12 @@ namespace KardashevAscent.Simulation.Game
                              "Mountains and canyons must be opened (tunnel, blasting, bridge) before robots can mine there.");
                     page.Add("Used for", $"Faster drive: {RobotTech.RareEarthPerDriveKg:0} kg for its NdFeB magnets (neodymium-iron-boron, the strongest permanent magnets).");
                     break;
+                case Material.IronScrap:
+                case Material.CopperScrap:
+                case Material.AluminiumScrap:
+                    page.Add("Where", "Left on the spot when a building is taken down (what salvage does not give back whole), and in robot wrecks.");
+                    page.Add("Used for", "A Recycler remelts it into metal; a few per cent is lost as slag.");
+                    break;
                 default:
                     page.Add("Where", "What is left of rock after refining.");
                     break;
@@ -265,6 +271,9 @@ namespace KardashevAscent.Simulation.Game
                 case Material.Alumina: return "White powder: step 1 of aluminium.";
                 case Material.PureAluminium: return "99.99 % aluminium for chips.";
                 case Material.RareEarth: return "Deep ore for strong magnets.";
+                case Material.IronScrap: return "Steel from taken-down buildings and wrecks.";
+                case Material.CopperScrap: return "Wiring scrap from buildings and wrecks.";
+                case Material.AluminiumScrap: return "Aluminium from taken-down buildings.";
                 default: return "Waste rock left by refining.";
             }
         }
@@ -317,6 +326,7 @@ namespace KardashevAscent.Simulation.Game
                 { "Storage yard", "Holds bulk solids (ore, rock, metals) on a tile. A tile outside the lander keeps stock in its own depot; robots haul between depots." },
                 { "Sealed store", "Holds liquids and hazardous solids such as sodium and lithium. Without one, a tile cannot keep them." },
                 { "Gas tank", "Holds pressurised gas such as oxygen. The capacity is the ideal gas law with a compressibility factor: mass = p V M / (Z R T)." },
+                { "Recycler", "Refinery module next to a Workshop: iron, copper and aluminium scrap back into metal, about 0.4 to 0.7 kWh a kilogram." },
                 { "Alumina plant", "Refinery module next to a Workshop: rock or anorthosite to alumina (3–4 days a batch)." },
                 { "Electrolysis cell", "Refinery module next to a Workshop: alumina to aluminium, salt to sodium (days to a week a batch)." },
                 { "Charging station", "Robots can only recharge at a charger (or a battery yard): build one first. On the landing tile the lander's RTG feeds it." },

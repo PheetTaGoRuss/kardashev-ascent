@@ -207,7 +207,9 @@ namespace KardashevAscent.Simulation.Tests.Robots
             var wreck = sim.Wrecks.Single();
             Assert.AreEqual(tile, wreck.Tile);
             // the 50 kg of cargo and the robot's own 400 kg of iron lie in the wreck (an open pile), and it is cold: structure intact, electronics are waste
-            Assert.AreEqual(450.0, sim.WreckStockKg(wreck, KardashevAscent.Simulation.Resources.Material.Iron), 1e-6);
+            // the cargo is whole; of the robot's own iron only the salvaged share is, the rest is scrap in the same pile (RS-09)
+            Assert.AreEqual(450.0, sim.WreckStockKg(wreck, KardashevAscent.Simulation.Resources.Material.Iron) + sim.WreckStockKg(wreck, KardashevAscent.Simulation.Resources.Material.IronScrap), 1e-6);
+            Assert.Greater(sim.WreckStockKg(wreck, KardashevAscent.Simulation.Resources.Material.IronScrap), 0.0);
             Assert.Greater(sim.WreckStockKg(wreck, KardashevAscent.Simulation.Resources.Material.ElectronicWaste), 0.0);
             StringAssert.Contains("wreck", sim.OperationsLog.Last(o => o.Quantity == "Robot destroyed").Text);
         }

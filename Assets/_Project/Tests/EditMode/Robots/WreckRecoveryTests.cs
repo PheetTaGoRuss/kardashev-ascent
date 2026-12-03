@@ -36,11 +36,11 @@ namespace KardashevAscent.Simulation.Tests.Robots
             var sim = Colony(out int tile);
             var dead = sim.Workforce.AddRobot(RobotKind.General, tile);
             Wreck w = sim.DestroyForTests(dead.Id, -40.0);
-            Assert.Greater(sim.WreckStockKg(w, Material.Iron), 300.0);
+            Assert.Greater(sim.WreckStockKg(w, Material.Iron) + sim.WreckStockKg(w, Material.IronScrap), 300.0);
             double ironBefore = sim.KgAt(sim.BaseTileId, Material.Iron);
             for (int h = 0; h < 24 * 20 && sim.Wrecks.Count > 0; h++) sim.Tick(1.0);
             Assert.IsTrue(sim.Wrecks.All(x => x.Recovered), "recovered: kept only as a chassis to rebuild");
-            Assert.Greater(sim.KgAt(sim.BaseTileId, Material.Iron), ironBefore + 300.0, "the iron is in the base depot");
+            Assert.Greater(sim.KgAt(sim.BaseTileId, Material.Iron) + sim.KgAt(sim.BaseTileId, Material.IronScrap), ironBefore + 300.0, "the iron, whole and scrap, is in the base depot");
             Assert.Greater(sim.KgAt(sim.BaseTileId, Material.ElectronicWaste), 0.0, "the waste came too");
         }
 

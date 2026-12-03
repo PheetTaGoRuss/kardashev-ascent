@@ -43,7 +43,9 @@ namespace KardashevAscent.Simulation.Game
             MaterialBill made = (type == BuildingType.SolarPanel || type == BuildingType.FloatingSolar) && panels.TryGetValue((tileId, slot), out var p)
                 ? PanelCost(p.Area).Times(wasFloating ? FloatingCostFactor : 1.0) : BuildBill(type);
             // It gives back what it was made of: aluminium if it was wired with aluminium.
-            Build.Salvage(WithStandIns(made, tileId, slot), StockAt(tileId));
+            MaterialBill madeOf = WithStandIns(made, tileId, slot);
+            Build.Salvage(madeOf, StockAt(tileId));
+            LeaveScrap(madeOf, StockAt(tileId));
             standIns.Remove((tileId, slot));
             if (type == BuildingType.Battery)
             {

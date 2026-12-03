@@ -160,6 +160,10 @@ namespace KardashevAscent.Simulation.Resources
         public static readonly MaterialBill GasTank = new MaterialBill()
             .Add(Material.Iron, 400.0).Add(Material.Rock, 50.0).Add(Material.Copper, 15.0);
 
+        /// <summary>Recycler: a small electric furnace, a crucible and casting moulds, lighter than an alumina plant ([rule] TBD).</summary>
+        public static readonly MaterialBill Recycler = new MaterialBill()
+            .Add(Material.Iron, 300.0).Add(Material.Rock, 150.0).Add(Material.Copper, 30.0);
+
         /// <summary>Alumina plant: a kiln, leaching tanks and a precipitator (game rule, TBD).</summary>
         public static readonly MaterialBill AluminaPlant = new MaterialBill()
             .Add(Material.Iron, 400.0).Add(Material.Rock, 200.0).Add(Material.Copper, 15.0);

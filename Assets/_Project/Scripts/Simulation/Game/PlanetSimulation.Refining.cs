@@ -25,11 +25,14 @@ namespace KardashevAscent.Simulation.Game
         /// <summary>Grid power the running batches draw, W.</summary>
         public double RefineryPowerW { get; private set; }
 
-        public static bool IsRefinery(BuildingType t) => t == BuildingType.AluminaPlant || t == BuildingType.Electrolyser;
+        public static bool IsRefinery(BuildingType t) => t == BuildingType.AluminaPlant || t == BuildingType.Electrolyser || t == BuildingType.Recycler;
 
-        public static RefineryKind KindOf(BuildingType t) => t == BuildingType.AluminaPlant ? RefineryKind.AluminaPlant : RefineryKind.Electrolyser;
+        /// <summary>The milestone at which the Recycler can be built ([rule] TBD).</summary>
+        public const int RecyclerMilestone = 2;
 
-        public static BuildingType BuildingOf(RefineryKind k) => k == RefineryKind.AluminaPlant ? BuildingType.AluminaPlant : BuildingType.Electrolyser;
+        public static RefineryKind KindOf(BuildingType t) => t == BuildingType.AluminaPlant ? RefineryKind.AluminaPlant : t == BuildingType.Recycler ? RefineryKind.Recycler : RefineryKind.Electrolyser;
+
+        public static BuildingType BuildingOf(RefineryKind k) => k == RefineryKind.AluminaPlant ? BuildingType.AluminaPlant : k == RefineryKind.Recycler ? BuildingType.Recycler : BuildingType.Electrolyser;
 
         /// <summary>True when some slot of this footprint touches a slot of a Workshop on the same tile.</summary>
         bool TouchesWorkshop(int tileId, List<int> footprint)
@@ -51,6 +54,7 @@ namespace KardashevAscent.Simulation.Game
         public string RefineryBlocker(BuildingType type, int tileId, int slot)
         {
             if (!IsRefinery(type)) return null;
+            if (type == BuildingType.Recycler && UnlockLevel < RecyclerMilestone) return $"The Recycler unlocks at milestone {RecyclerMilestone}.";
             if (tileId < 0 || tileId >= TileCount || slot < 0 || slot >= SlotCount(tileId)) return "No such slot.";
             if (!TouchesWorkshop(tileId, FootprintFor(type, tileId, slot)))
                 return "A refinery module must touch a Robot Workshop (a slot next to it).";
@@ -59,7 +63,7 @@ namespace KardashevAscent.Simulation.Game
 
         public bool PlaceRefinery(BuildingType type, int tileId, int slot)
         {
-            if (!IsRefinery(type) || !CanPlace(type, tileId, slot))
+            if (!IsRefinery(type) || !CanPlace(type, tileId, slot) || (type == BuildingType.Recycler && UnlockLevel < RecyclerMilestone))
                 return false;
             StartSite(tileId, slot, BuildBill(type), BuildTimes.Hours(type));
             refineryModules[(tileId, slot)] = type;
@@ -176,7 +180,7 @@ namespace KardashevAscent.Simulation.Game
         /// </summary>
         void StartBatches()
         {
-            foreach (RefineryKind kind in new[] { RefineryKind.AluminaPlant, RefineryKind.Electrolyser })
+            foreach (RefineryKind kind in new[] { RefineryKind.AluminaPlant, RefineryKind.Electrolyser, RefineryKind.Recycler })
                 foreach (var m in FinishedModules(kind))
                 {
                     if (batches.ContainsKey(m) || pausedPlants.Contains(m)) continue;   // a paused plant starts nothing

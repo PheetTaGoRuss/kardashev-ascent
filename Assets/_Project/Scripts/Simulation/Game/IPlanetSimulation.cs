@@ -67,6 +67,8 @@ namespace KardashevAscent.Simulation.Game
         Rectifier,
         /// <summary>Wind turbine (T2, 2026-11-25): a 100 kW class machine on land; power follows the wind and the air density. Append-only enum.</summary>
         WindTurbine,
+        /// <summary>Recycler (RS-09, 2026-12-03): a refinery module that remelts iron, copper and aluminium scrap. Append-only enum.</summary>
+        Recycler,
     }
 
     /// <summary>Static facts about one tile.</summary>

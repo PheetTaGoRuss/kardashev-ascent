@@ -44,6 +44,7 @@ namespace KardashevAscent.Simulation.Game
             { BuildingType.Relay, new BuildingDefinition(BuildingType.Relay, "relay", BuildingFootprints.Relay, BuildCosts.Relay) },
             { BuildingType.FloatingSolar, new BuildingDefinition(BuildingType.FloatingSolar, "floating solar", 1) },
             { BuildingType.ResearchStation, new BuildingDefinition(BuildingType.ResearchStation, "Research Station", BuildingFootprints.ResearchStation, BuildCosts.ResearchStation) },
+            { BuildingType.Recycler, new BuildingDefinition(BuildingType.Recycler, "Recycler", BuildingFootprints.RefineryModule, BuildCosts.Recycler) },
             { BuildingType.AluminaPlant, new BuildingDefinition(BuildingType.AluminaPlant, "Alumina plant", BuildingFootprints.RefineryModule, BuildCosts.AluminaPlant) },
             { BuildingType.HighVoltageLine, new BuildingDefinition(BuildingType.HighVoltageLine, "high-voltage line", BuildingFootprints.HighVoltageLine, BuildCosts.HighVoltageLine) },
             { BuildingType.PowerLine, new BuildingDefinition(BuildingType.PowerLine, "power line", BuildingFootprints.PowerLine, BuildCosts.PowerLine) },
