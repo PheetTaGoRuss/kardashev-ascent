@@ -6,7 +6,7 @@ using KardashevAscent.Simulation.Robots;
 namespace KardashevAscent.Simulation.Game
 {
     /// <summary>What kind of answer <see cref="ReachAdviceFor"/> gives, for a UI that acts on it (Workshop or a tile) instead of parsing text.</summary>
-    public enum ReachKind { Nothing, InReach, OneCharger, ChargerChain, NoRoute, NoSpot, NeedsUpgrade }
+    public enum ReachKind { Nothing, InReach, OneCharger, ChargerChain, NoRoute, NoSpot, NeedsUpgrade, NeedsPowerLine }
 
     /// <summary>The structured form of <see cref="ReachOpener"/>: the kind, the tile to act on (-1 when none), the chargers the chain needs, and for an upgrade the energy figures (computed from the leg).</summary>
     public readonly struct ReachAdvice
@@ -98,14 +98,25 @@ namespace KardashevAscent.Simulation.Game
         /// <summary>The specific reason no charger can be put on the way: what is around the stop nearest the target, and when the ground is fine but one charge is too short, the figures.</summary>
         ReachAdvice WhyNoStep(List<int> stops, int nearest, int targetTile)
         {
-            int water = 0, closed = 0, noSlot = 0, total = 0;
+            int water = 0, closed = 0, noSlot = 0, unpowered = 0, total = 0;
+            int toPower = -1; double toPowerHours = Routes.HoursBetween(nearest, targetTile);
             int nearestOpen = -1; double nearestOpenHours = double.PositiveInfinity;
             foreach (int v in Sphere.Neighbors[nearest])
             {
                 total++;
                 if (GetTile(v).IsWater) water++;
                 else if (!IsOpenGround(v)) closed++;
-                else if (!Enumerable.Range(0, SlotCount(v)).Any(sl => CanPlace(BuildingType.ChargingStation, v, sl))) noSlot++;
+                else if (!Enumerable.Range(0, SlotCount(v)).Any(sl => CanPlace(BuildingType.ChargingStation, v, sl)))
+                {
+                    // free ground the wired grid does not reach is not "full" (2026-12-04): a power line is what it lacks
+                    if (WiredGrid && !IsPowered(v) && !IslandHasSource(v, true) && Enumerable.Range(0, SlotCount(v)).Any(sl => FootprintFor(BuildingType.ChargingStation, v, sl).All(f => GetBuilding(v, f) == BuildingType.None)))
+                    {
+                        unpowered++;
+                        double h = Routes.HoursBetween(v, targetTile);
+                        if ((h < toPowerHours - 1e-12 || (toPower >= 0 && Math.Abs(h - toPowerHours) <= 1e-12 && v < toPower)) && LegFits(nearest, v, 0.0) && LegFits(v, nearest, 0.0)) { toPower = v; toPowerHours = h; }
+                    }
+                    else noSlot++;
+                }
                 else
                 {
                     // the open neighbour that leads toward the target (one that fits but points away is no answer; found 2026-12-01 on Mars: "needs 384 Wh, one charge gives 1368")
@@ -113,15 +124,16 @@ namespace KardashevAscent.Simulation.Game
                     if (h < nearestOpenHours - 1e-12 || (Math.Abs(h - nearestOpenHours) <= 1e-12 && v < nearestOpen)) { nearestOpen = v; nearestOpenHours = h; }
                 }
             }
+            if (toPower >= 0) return new ReachAdvice(ReachKind.NeedsPowerLine, toPower, $"run a power line to tile {toPower} first");
             if (water == total) return new ReachAdvice(ReachKind.NoSpot, -1, $"the tiles next to charger {nearest} are all water");
-            if (nearestOpen < 0) return new ReachAdvice(ReachKind.NoSpot, -1, $"the tiles next to charger {nearest} cannot take a charger ({water} water, {closed} blocked, {noSlot} full)");
+            if (nearestOpen < 0) return new ReachAdvice(ReachKind.NoSpot, -1, $"the tiles next to charger {nearest} cannot take a charger ({water} water, {closed} blocked, {noSlot} full, {unpowered} without power)");
             // the ground is fine; the nearest tile that could take a charger is still more than one charge away and back: the figures of its tighter direction
             HaulLeg legOut = HaulLegCost(nearest, nearestOpen, 0.0), legBack = HaulLegCost(nearestOpen, nearest, 0.0);
             HaulLeg leg = legOut.TotalWh >= legBack.TotalWh ? legOut : legBack;
             double oneCharge = LegBudgetFor(leg);
             // every open tile next to the charger points away from the target, or the one toward it fits after all: not a battery problem
             if (nearestOpenHours >= Routes.HoursBetween(nearest, targetTile) - 1e-9 || (legOut.TotalWh <= LegBudgetFor(legOut) && legBack.TotalWh <= LegBudgetFor(legBack)))
-                return new ReachAdvice(ReachKind.NoSpot, -1, $"no tile toward it next to charger {nearest} can take a charger ({water} water, {closed} blocked, {noSlot} full)");
+                return new ReachAdvice(ReachKind.NoSpot, -1, $"no tile toward it next to charger {nearest} can take a charger ({water} water, {closed} blocked, {noSlot} full, {unpowered} without power)");
             Robot planner = PlanningHauler();
             double capacity = planner != null ? planner.Battery.CapacityWh : RobotSpecs.BatteryCapacityWh;
             // a robot with a bigger battery and an insulation wrap: the same rule with its capacity and the warmer body (the leg's lowest body temperature, never under the insulated floor)
