@@ -1264,7 +1264,15 @@ namespace KardashevAscent.Simulation.Robots
             if (!anyEnabled) { reason = "disabled in the priorities of every robot that could do it"; return TaskState.Blocked; }
             if (!anyInRange) { tooFar.Add(t); reason = "too far: no robot can drive there and back to a charger"; return TaskState.Blocked; }
             if (!anyRunning) { reason = "every robot that could do it is paused"; return TaskState.Paused; }
-            reason = "waiting for a free robot";
+            // robots with nothing to do that the dispatch check rejects for their present charge (many of them are about to charge up for it) are not busy: say so
+            bool anyFree = false, anyFreeInRange = false;
+            foreach (Robot r in who.Enabled)
+            {
+                if (r.Task.HasValue || r.OnTemporaryTask || r.ReservedTask.HasValue || r.IsShutDown || r.ManualTarget.HasValue || Paused(r)) continue;
+                anyFree = true;
+                if (InRange(r, t)) { anyFreeInRange = true; break; }
+            }
+            reason = anyFree && !anyFreeInRange ? "free robots can't reach it on one charge" : "waiting for a free robot";
             return TaskState.Available;
         }
 

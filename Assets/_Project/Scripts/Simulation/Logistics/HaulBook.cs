@@ -193,6 +193,9 @@ namespace KardashevAscent.Simulation.Logistics
     /// </summary>
     public static class HaulPlanner
     {
+        /// <summary>The smallest load worth a trip, kg (the simulation's MinHaulLoadKg) and the least a haul order may ask for, kg: under a gram there is nothing to carry.</summary>
+        public const double SmallestLoadKg = 5.0, DustKg = 1e-3;
+
         /// <param name="demands">What tiles lack, in the order to serve them.</param>
         /// <param name="sourceTiles">Tiles with a depot, in id order.</param>
         /// <param name="availableKg">Kg of a material a tile can give away (its stock less what it keeps and has promised).</param>
@@ -209,7 +212,7 @@ namespace KardashevAscent.Simulation.Logistics
             foreach (HaulDemand d in demands)
             {
                 double remaining = d.Kg;
-                for (int k = 0; k < maxPerDemand && remaining > 1e-6; k++)
+                for (int k = 0; k < maxPerDemand && remaining > DustKg; k++)
                 {
                     int best = -1;
                     double bestHours = double.PositiveInfinity, bestAvail = 0.0;
@@ -226,6 +229,9 @@ namespace KardashevAscent.Simulation.Logistics
                     double pairPayload = payloadBetween != null ? Math.Min(payloadKg, payloadBetween(best, d.Tile)) : payloadKg;
                     if (pairPayload <= 1e-9) break;
                     double kg = Math.Min(Math.Min(remaining, pairPayload), bestAvail);
+                    // a load under the smallest worth a trip is made only when it is all that is left to bring; a source with just a few kilos is passed over (orders of 0.0 kg tied up haulers)
+                    if (kg < SmallestLoadKg - 1e-9 && kg < remaining - 1e-9) { taken[(best, d.Material)] = (taken.TryGetValue((best, d.Material), out double ts) ? ts : 0.0) + bestAvail; k--; continue; }
+                    if (kg <= DustKg) break;
                     plan.Add(new PlannedHaul(best, d.Tile, d.Material, kg));
                     taken[(best, d.Material)] = (taken.TryGetValue((best, d.Material), out double t0) ? t0 : 0.0) + kg;
                     remaining -= kg;
