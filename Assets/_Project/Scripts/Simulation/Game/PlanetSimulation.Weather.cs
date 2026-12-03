@@ -130,8 +130,16 @@ namespace KardashevAscent.Simulation.Game
             Upkeep.LegChargeNeed ??= LegChargeShareFor;
             Workforce.OneWayOutpostOk ??= (r, tile) => OneWayVerdict(r, tile).Allowed;
             Upkeep.WindFactorAt ??= tile => HasWeather ? Robots.RobotThermal.WindFactor(AnomalyAt(tile).WindMs, planet.SurfacePressureEarth) : 1.0;
-            return DiurnalAirTemperatureAt(tileId, TimeHours) + AnomalyAt(tileId).TemperatureK;
+            // the same answer for the same game time: remembered per tile (a colony with hundreds of idle robots asked it for every robot and every task of every step)
+            if (liveAirTime != TimeHours || liveAirWeather != HasWeather) { liveAirCache.Clear(); liveAirTime = TimeHours; liveAirWeather = HasWeather; }
+            if (tileId >= 0 && liveAirCache.TryGetValue(tileId, out double known)) return known;
+            double air = DiurnalAirTemperatureAt(tileId, TimeHours) + AnomalyAt(tileId).TemperatureK;
+            if (tileId >= 0) liveAirCache[tileId] = air;
+            return air;
         }
+
+        readonly Dictionary<int, double> liveAirCache = new Dictionary<int, double>();
+        double liveAirTime = double.NaN; bool liveAirWeather;
 
         /// <summary>The planet's solar (areocentric) longitude Ls at a time, degrees: 0 at the northern spring equinox.</summary>
         public double SolarLongitudeDegAt(double timeHours)

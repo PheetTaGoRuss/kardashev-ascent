@@ -93,35 +93,51 @@ namespace KardashevAscent.Simulation.Tests.Game
             Assert.AreEqual(plain, watched);
         }
 
-        [Test, Category("Performance"), Explicit("Takes about two minutes: 500 robots for 48 game hours")]
-        public void AColonyOf500RobotsAnd300Buildings_RunsInsideItsBudget()
+        [Test, Category("Performance"), Explicit("500 robots, no open work, for 48 game hours")]
+        public void AColonyOf500RobotsWithNoWork_RunsInsideItsBudget() => MeasureColony(false, IdleBudgetMsPerHour);
+
+        [Test, Category("Performance"), Explicit("500 robots with chargers, waiting sites and mining orders, for 48 game hours")]
+        public void AWorkingColonyOf500Robots_RunsInsideItsBudget() => MeasureColony(true, WorkingBudgetMsPerHour);
+
+        void MeasureColony(bool working, double budgetMsPerHour)
         {
             var sim = new PlanetSimulation(Sphere, Surface, Earthlike) { ConstructionTimeEnabled = false };
             sim.Debug.UnlockAll = true;
             sim.Debug.InfiniteMaterials = true;
+            // a colony that is working, not stuck: chargers for the crew, a hundred waiting construction sites and mining orders, so robots take work, charge and queue
+            if (working) for (int c = 0; c < 6; c++) KardashevAscent.Simulation.Tests.TestColony.AddCharger(sim);
             for (int i = 0; i < 500; i++) sim.DebugAddRobot(i % 5 == 0 ? RobotKind.Mining : RobotKind.General);
             int built = 0;
-            for (int t = 0; t < sim.TileCount && built < 300; t++)
-                for (int s = 0; s < 3 && built < 300; s++)
+            for (int t = 0; t < sim.TileCount && built < (working ? 200 : 300); t++)
+                for (int s = 0; s < 3 && built < (working ? 200 : 300); s++)
                     if (sim.PlacePanel(t, s, 0.5, 0.0)) built++;
+            if (working)
+            {
+                sim.ConstructionTimeEnabled = true;
+                for (int t = 0; t < sim.TileCount && built < 300; t++)
+                    for (int s = 0; s < 3 && built < 300; s++)
+                        if (sim.PlacePanel(t, s, 0.5, 0.0)) built++;   // these wait for robots
+                for (int k = 0; k < 20; k++) sim.OrderMining(sim.BaseTileId, KardashevAscent.Simulation.Resources.Material.Rock);
+            }
             Assert.GreaterOrEqual(built, 300, "300 buildings placed");
             sim.Tick(1.0);   // let the first assignments settle
             SimProfile.Reset();
             SimProfile.On = true;
             var watch = Stopwatch.StartNew();
-            int hours = int.Parse(Environment.GetEnvironmentVariable("KA_PERFHOURS") ?? "48");   // longer to attach a profiler
+            int hours = int.Parse(Environment.GetEnvironmentVariable("KA_PERFHOURS") ?? "48");   // shorter or longer, to measure quickly or to attach a profiler
             for (int h = 0; h < hours; h++) sim.Tick(1.0);
             watch.Stop();
             SimProfile.On = false;
             double msPerHour = watch.Elapsed.TotalMilliseconds / hours;
             var top = SimProfile.Seconds();
-            var sb = new StringBuilder($"500 robots, {built} buildings, 48 game hours: {msPerHour:0.0} ms per game hour. Top sections:");
+            var sb = new StringBuilder($"{(working ? "Working colony" : "Colony with no work")}: 500 robots, {built} buildings, {hours} game hours: {msPerHour:0.0} ms per game hour. Top sections:");
             for (int i = 0; i < Math.Min(12, top.Count); i++) sb.Append($"\n  {top[i].Key}: {top[i].Value:0.00} s");
             TestContext.WriteLine(sb.ToString());
-            Assert.Less(msPerHour, BudgetMsPerHour, sb.ToString());
+            Assert.Less(msPerHour, budgetMsPerHour, sb.ToString());
         }
 
         /// <summary>2 x the time measured on the author's machine on 2026-12-01 ([rule] TBD): a regression guard, not a target.</summary>
-        const double BudgetMsPerHour = 110.0;   // 2 x about 52 ms per game hour measured on 2026-12-02 after the speed-ups (2134 at the start)
+        const double IdleBudgetMsPerHour = 110.0;   // 2 x about 52 ms per game hour measured on 2026-12-02 after the speed-ups (2134 at the start)
+        const double WorkingBudgetMsPerHour = 700.0;   // 2 x about 332 ms per game hour measured on 2026-12-02 (10,527 before the range memo)
     }
 }

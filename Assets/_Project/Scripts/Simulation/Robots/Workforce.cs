@@ -257,11 +257,46 @@ namespace KardashevAscent.Simulation.Robots
             return $"go {go:0.0} h, back {back:0.0} h, drive {Movement.EnergyWh(go + back):0} Wh, heater {heater:0} W, climb {Movement.TripClimbWh(r, r.Tile, tile):0} Wh, have {r.Battery.UsableWh:0} Wh, cap {r.Battery.CapacityWh:0}, cold {r.Battery.ColdFactor:0.00}, speed {speed:0.00}";
         }
 
+        /// <summary>
+        /// Everything about a robot that <see cref="InRange"/> and <see cref="TripChargeFor"/> read apart from its identity: robots with the same signature get the same answer for the same task, so the answer is
+        /// worked out once per pass of <see cref="Assign"/> (a colony has hundreds of idle robots on the same tile with the same battery: the pairs of robots and tasks were the whole cost of a step).
+        /// </summary>
+        static (int, int, int, long, long, long, long) RangeSignature(Robot r) =>
+            ((int)r.Kind, (int)r.Modules, r.Tile, BitConverter.DoubleToInt64Bits(r.BodyTempC), BitConverter.DoubleToInt64Bits(r.Battery.CapacityWh),
+             BitConverter.DoubleToInt64Bits(r.Battery.ColdFactor), BitConverter.DoubleToInt64Bits(r.Battery.UsableWh));
+
+        /// <summary>A signature is remembered only when at least this many robots share it: with fewer, the table costs more than the answers it saves (measured: 500 robots with 2-3 alike made a step twice as slow).</summary>
+        const int MinSharedSignature = 2;
+
+        /// <summary>One key for the pass's range answers: the signature number and the task (one table for the whole pass, not one per signature).</summary>
+        readonly struct MemoKey : IEquatable<MemoKey>
+        {
+            readonly int sig; readonly WorkTask task;
+            public MemoKey(int sig, WorkTask task) { this.sig = sig; this.task = task; }
+            public bool Equals(MemoKey o) => sig == o.sig && task.Equals(o.task);
+            public override bool Equals(object o) => o is MemoKey k && Equals(k);
+            public override int GetHashCode() => sig * 7919 ^ task.GetHashCode();
+        }
+
+        Dictionary<MemoKey, bool> roundTripMemo;
+        Dictionary<MemoKey, double> tripChargeMemo;
+
         /// <summary>Can it get to a task's tile and back to a charger, keeping 20 %? (Always true without movement.)</summary>
         bool InRange(Robot r, WorkTask t)
         {
             if (Movement == null)
                 return true;
+            if (roundTripMemo == null || r.RangeSigId < 0 || !Movement.HasCharger) return InRangeUncached(r, t);   // with no charger the check is a few operations: not worth a table
+            var key = new MemoKey(r.RangeSigId, t);
+            if (!roundTripMemo.TryGetValue(key, out bool roundTrip)) roundTripMemo[key] = roundTrip = InRangeUncached(r, t, true);
+            if (roundTrip) return true;
+            // the only exception to the round-trip rule: a one-way trip to an outpost whose own panels will charge the robot (see PlanetSimulation.Outposts)
+            return t.Kind == TaskKind.Build && OneWayOutpostOk != null && OneWayOutpostOk(r, t.Tile);
+        }
+
+        /// <summary>The round-trip rule alone, or (not <paramref name="roundTripOnly"/>) with the one-way outpost exception.</summary>
+        bool InRangeUncached(Robot r, WorkTask t, bool roundTripOnly = false)
+        {
             // KI-46 at dispatch (decided 2026-11-26): a haul not yet picked up needs the battery for the whole first segment from where the robot is now: the empty leg to the pickup, the loaded leg
             // to the next charger or shelter (or the drop and the way back when there is none), at the robot's current charge and the body temperature on the way
             if (t.Kind == TaskKind.Haul && HaulSegmentNeed != null && Movement.HasCharger)   // with no charger anywhere there is nothing to keep charge for (as for other tasks)
@@ -291,7 +326,7 @@ namespace KardashevAscent.Simulation.Robots
             if (Movement.EnergyWh(go + back) / r.Attribute(RobotAttribute.EnergyEfficiency) + Movement.TripClimbWh(r, r.Tile, t.Tile) + heaterWh <= spare + 1e-9)
                 return true;
             // the only exception to the round-trip rule: a one-way trip to an outpost whose own panels will charge the robot (see PlanetSimulation.Outposts)
-            return t.Kind == TaskKind.Build && OneWayOutpostOk != null && OneWayOutpostOk(r, t.Tile);
+            return !roundTripOnly && t.Kind == TaskKind.Build && OneWayOutpostOk != null && OneWayOutpostOk(r, t.Tile);
         }
 
         // ---- Phase 4 settings ----
@@ -767,6 +802,25 @@ namespace KardashevAscent.Simulation.Robots
 
         /// <summary>Hand out the open tasks, with the colony's needs for the Demand program.</summary>
         public void Assign(IReadOnlyList<WorkTask> tasks, ColonyNeeds needs)
+        {
+            // only robots that share their signature with another are remembered (a lone robot would only pay for the dictionary); each shared signature gets a number
+            var sigCounts = new Dictionary<(int, int, int, long, long, long, long), int>(robots.Count);
+            foreach (Robot r in robots) { var sig = RangeSignature(r); sigCounts[sig] = sigCounts.TryGetValue(sig, out int n) ? n + 1 : 1; }
+            var sigIds = new Dictionary<(int, int, int, long, long, long, long), int>();
+            foreach (Robot r in robots)
+            {
+                var sig = RangeSignature(r);
+                if (sigCounts[sig] < MinSharedSignature) { r.RangeSigId = -1; continue; }
+                if (!sigIds.TryGetValue(sig, out int id)) sigIds[sig] = id = sigIds.Count;
+                r.RangeSigId = id;
+            }
+            roundTripMemo = new Dictionary<MemoKey, bool>();
+            tripChargeMemo = new Dictionary<MemoKey, double>();
+            try { AssignCore(tasks, needs); }
+            finally { roundTripMemo = null; tripChargeMemo = null; }
+        }
+
+        void AssignCore(IReadOnlyList<WorkTask> tasks, ColonyNeeds needs)
         {
             Needs = needs;
             var open = new Dictionary<WorkTask, WorkTask>();
@@ -1295,6 +1349,7 @@ namespace KardashevAscent.Simulation.Robots
             var first = new Dictionary<int, int>();
             var depth = new Dictionary<int, int> { [home] = 0 };
             var queue = new Queue<int>(); queue.Enqueue(home);
+            int signature = r.RangeSigId; r.RangeSigId = -1;   // the robot is moved about to ask the question from other tiles: its remembered answers are for the tile it stands on
             try
             {
                 while (queue.Count > 0)
@@ -1313,7 +1368,7 @@ namespace KardashevAscent.Simulation.Robots
                     }
                 }
             }
-            finally { r.Tile = home; }
+            finally { r.Tile = home; r.RangeSigId = signature; }
             return (-1, 0);
         }
 
@@ -1350,6 +1405,14 @@ namespace KardashevAscent.Simulation.Robots
         {
             if (Movement == null || !Movement.HasCharger)
                 return 0.0;
+            if (tripChargeMemo == null || r.RangeSigId < 0) return TripChargeUncached(r, t);
+            var key = new MemoKey(r.RangeSigId, t);
+            if (!tripChargeMemo.TryGetValue(key, out double c)) tripChargeMemo[key] = c = TripChargeUncached(r, t);
+            return c;
+        }
+
+        double TripChargeUncached(Robot r, WorkTask t)
+        {
             if (t.Kind == TaskKind.Haul && HaulSegmentNeed != null)
             {
                 var need = HaulSegmentNeed(r, t);

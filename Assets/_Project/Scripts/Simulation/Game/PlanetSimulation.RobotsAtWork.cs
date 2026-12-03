@@ -83,7 +83,7 @@ namespace KardashevAscent.Simulation.Game
                 Workforce.NowHours = TimeHours;
                 stagingStopsMemoOn = true; stagingStopsMemo = null;
                 try { long ptOpen = SimProfile.Start(); var openTasks = OpenTasks(); SimProfile.Stop("Settle:OpenTasks", ptOpen); long ptAssign = SimProfile.Start(); Workforce.Assign(openTasks, Needs()); SimProfile.Stop("Settle:Assign", ptAssign); }
-                finally { stagingStopsMemoOn = false; stagingStopsMemo = null; legCostMemo.Clear(); planEfficiencyMemo = null; climbScaleMemo = null; }
+                finally { stagingStopsMemoOn = false; stagingStopsMemo = null; legCostMemo.Clear(); planEfficiencyMemo = null; climbScaleMemo = null; slotsUsedMemo.Clear(); }
                 bool any = false;
                 // A site takes materials from stock while a robot works on it.
                 foreach (var done in Build.Pay(key => StockAt(key.Tile), key => Workforce.IsWorkedOnSite(new WorkTask(TaskKind.Build, key.Tile, key.Slot))))
