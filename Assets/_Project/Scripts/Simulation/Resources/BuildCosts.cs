@@ -106,6 +106,10 @@ namespace KardashevAscent.Simulation.Resources
         public static readonly MaterialBill WindTurbine = new MaterialBill()
             .Add(Material.Iron, 16000.0 * OnSiteShare).Add(Material.Copper, 900.0 * OnSiteShare).Add(Material.Aluminium, 1600.0 * OnSiteShare);
 
+        /// <summary>Fission reactor: the 6 000 kg of the NASA FSP requirement times OnSiteShare; the split of iron and copper is a game rule (TBD). The core and fuel come built in; no separate control board (components go into robots only).</summary>
+        public static readonly MaterialBill FissionReactor = new MaterialBill()
+            .Add(Material.Iron, 5000.0 * OnSiteShare).Add(Material.Copper, 1000.0 * OnSiteShare);
+
         /// <summary>Tidal barrage: a long dam of rock and steel with gates and turbines (game rule, TBD; about ten turbines' worth).</summary>
         public static readonly MaterialBill TidalBarrage = new MaterialBill()
             .Add(Material.Iron, 12000.0).Add(Material.Rock, 20000.0).Add(Material.Copper, 800.0);

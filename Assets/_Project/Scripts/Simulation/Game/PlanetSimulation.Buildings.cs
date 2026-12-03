@@ -110,6 +110,7 @@ namespace KardashevAscent.Simulation.Game
             : tidalTurbines.Contains((tileId, slot)) ? BuildingType.TidalTurbine
             : waveConverters.Contains((tileId, slot)) ? BuildingType.WaveConverter
             : windTurbines.Contains((tileId, slot)) ? BuildingType.WindTurbine
+            : reactors.ContainsKey((tileId, slot)) ? BuildingType.FissionReactor
             : barrages.Contains((tileId, slot)) ? BuildingType.TidalBarrage
             : powerLines.Contains((tileId, slot)) ? BuildingType.PowerLine
             : highVoltageLines.Contains((tileId, slot)) ? BuildingType.HighVoltageLine
@@ -202,6 +203,13 @@ namespace KardashevAscent.Simulation.Game
                 barrages.Remove((tileId, slot));
                 Vacate(tileId, slot);
                 RefreshBarrageBlocks();
+                return true;
+            }
+            if (reactors.ContainsKey((tileId, slot)))
+            {
+                Dismantle(tileId, slot, BuildingType.FissionReactor);
+                reactors.Remove((tileId, slot));
+                Vacate(tileId, slot);
                 return true;
             }
             if (windTurbines.Contains((tileId, slot)))

@@ -40,7 +40,7 @@ namespace KardashevAscent.Simulation.Game
             if (!ThinCo2Air) return new DustSizing(false, 1.0, 0.0, 0.0, 0.0, 0);
             double share = ExpectedSolarShareInDust(globalStorm);
             double days = globalStorm ? ThinAirClimate.RiseDays + ThinAirClimate.DecayDays : 10.0;
-            double other = TidalPowerW() + WavePowerW() + BarragePowerW() + WindPowerW() + RtgW;
+            double other = TidalPowerW() + WavePowerW() + BarragePowerW() + WindPowerW() + FissionPowerW() + RtgW;
             double mean = 0.0; int n = History != null ? History.Count : 0;
             for (int i = 0; i < n; i++) mean += History[i].GenerationW;
             double meanGen = n > 0 ? mean / n : GenerationW;

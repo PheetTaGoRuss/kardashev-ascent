@@ -69,6 +69,7 @@ namespace KardashevAscent.Simulation.Game
         WindTurbine,
         /// <summary>Recycler (RS-09, 2026-12-03): a refinery module that remelts iron, copper and aluminium scrap. Append-only enum.</summary>
         Recycler,
+        FissionReactor,
     }
 
     /// <summary>Static facts about one tile.</summary>
