@@ -111,7 +111,7 @@ namespace KardashevAscent.Presentation.UI
             if (g == 0)
             {
                 bool anyKind = false;
-                foreach (EnergySourceKind k in Enum.GetValues(typeof(EnergySourceKind))) anyKind |= Has(names, PlanetSimulation.MadeSeries(k));
+                foreach (EnergySourceKind k in Enum.GetValues(typeof(EnergySourceKind))) anyKind |= IsGenerator(k) && Has(names, PlanetSimulation.MadeSeries(k));
                 if (anyKind) list.Add(new Entry { Label = "Made", Series = "energy.made", Unit = Kwh, Divisor = 1000.0, Stacked = true });
                 Add("Made (total)", "energy.made", Kwh, 1000.0, false, UiPalette.Accent);
                 Add("Used", "energy.used", Kwh, 1000.0, false, UiPalette.Cool);
@@ -119,7 +119,7 @@ namespace KardashevAscent.Presentation.UI
                 Add("Stored", "energy.stored", "kWh", 1000.0, false, UiPalette.Good);
                 Add("Balance", "energy.balance", Kwh, 1000.0, false, UiPalette.Cool);
                 foreach (EnergySourceKind k in Enum.GetValues(typeof(EnergySourceKind)))
-                    Add("By " + KindName(k).ToLowerInvariant(), PlanetSimulation.MadeSeries(k), Kwh, 1000.0, false, KindColors[(int)k % KindColors.Length]);
+                    Add(k == EnergySourceKind.Battery ? "Battery out" : "By " + KindName(k).ToLowerInvariant(), PlanetSimulation.MadeSeries(k), Kwh, 1000.0, false, KindColors[(int)k % KindColors.Length]);
             }
             else if (g == 2)
             {
@@ -135,6 +135,9 @@ namespace KardashevAscent.Presentation.UI
             }
             return list;
         }
+
+        /// <summary>Battery is a store: its discharge was already counted when a generator made it, so it is never a layer of the stack.</summary>
+        static bool IsGenerator(EnergySourceKind k) => k != EnergySourceKind.Battery;
 
         static string KindName(EnergySourceKind k) => k == EnergySourceKind.Rtg ? "RTG" : k.ToString();
 
@@ -249,6 +252,7 @@ namespace KardashevAscent.Presentation.UI
             {
                 foreach (EnergySourceKind k in Enum.GetValues(typeof(EnergySourceKind)))
                 {
+                    if (!IsGenerator(k)) continue;
                     double[] v = Slice(rec.Series(PlanetSimulation.MadeSeries(k)), from, entry.Divisor);
                     if (!Any(v)) continue;
                     layers.Add(new HistoryChart.Layer { Name = KindName(k), Color = KindColors[(int)k % KindColors.Length], Values = v });
