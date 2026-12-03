@@ -43,7 +43,8 @@ namespace KardashevAscent.Presentation.UI
         string plannerCostShape, siteNeedsShape, buildInfoShape;
         Slider tilt, facing;
         Button bestButton, placeButton, removeAllButton, reangleButton, modePanel, modeBattery, modeWorkshop, modeStation, modeRelay, modeFloating, modeTidal, modeWave, modeWind, modeBarrage, modeLine, modeHv, modeResearch,
-               modeAlumina, modeElectrolyser, modeRecycler;
+               modeAlumina, modeElectrolyser, modeRecycler, modeReactor;
+        ReactorPanel reactorPanel;     // made on first use, like the recycler panel
         RecyclerPanel recyclerPanel;   // made on first use: UI elements cannot be created in a MonoBehaviour field initializer
         // Build bar categories and the (i) descriptions.
         readonly System.Collections.Generic.Dictionary<BuildMode, (VisualElement Item, Button Info)> buildItems =
@@ -115,6 +116,10 @@ namespace KardashevAscent.Presentation.UI
             if (modeRecycler != null)
                 modeRecycler.clicked += () => { if (placer != null) placer.Mode = BuildMode.Recycler; };
             DragFrom(modeRecycler, BuildMode.Recycler);
+            modeReactor = root.Q<Button>("mode-reactor");
+            if (modeReactor != null)
+                modeReactor.clicked += () => { if (placer != null && placer.ReactorLock == null) placer.Mode = BuildMode.FissionReactor; };
+            DragFrom(modeReactor, BuildMode.FissionReactor);
             VisualElement tabsRow = root.Q(className: "build-tabs");
             if (tabsRow != null)
             {
@@ -152,7 +157,7 @@ namespace KardashevAscent.Presentation.UI
             foreach (var (mode, key) in new[] { (BuildMode.SolarPanel, "panel"), (BuildMode.FloatingSolar, "floating"), (BuildMode.Battery, "battery"),
                                                 (BuildMode.Workshop, "workshop"), (BuildMode.ChargingStation, "station"), (BuildMode.Relay, "relay"),
                                                 (BuildMode.ResearchStation, "research"), (BuildMode.AluminaPlant, "alumina"),
-                                                (BuildMode.Electrolyser, "electrolyser"), (BuildMode.Recycler, "recycler"), (BuildMode.TidalTurbine, "tidal"), (BuildMode.WaveConverter, "wave"), (BuildMode.WindTurbine, "wind"), (BuildMode.TidalBarrage, "barrage"), (BuildMode.PowerLine, "line"), (BuildMode.HighVoltageLine, "hv") })
+                                                (BuildMode.Electrolyser, "electrolyser"), (BuildMode.Recycler, "recycler"), (BuildMode.TidalTurbine, "tidal"), (BuildMode.WaveConverter, "wave"), (BuildMode.WindTurbine, "wind"), (BuildMode.FissionReactor, "reactor"), (BuildMode.TidalBarrage, "barrage"), (BuildMode.PowerLine, "line"), (BuildMode.HighVoltageLine, "hv") })
             {
                 VisualElement item = root.Q("item-" + key);
                 Button info = root.Q<Button>("info-" + key);
@@ -402,6 +407,19 @@ namespace KardashevAscent.Presentation.UI
                 NameButton(modeAlumina, "Alumina plant", BuildMode.AluminaPlant);
                 NameButton(modeElectrolyser, "Electrolysis cell", BuildMode.Electrolyser);
                 NameButton(modeRecycler, "Recycler", BuildMode.Recycler);
+                NameButton(modeReactor, "Fission reactor", BuildMode.FissionReactor);
+                // locked until the licence experiment is done: greyed, reason in the label and the tooltip (no drag while locked)
+                string reactorLock = placer.ReactorLock;
+                if (modeReactor != null)
+                {
+                    modeReactor.SetEnabled(reactorLock == null);
+                    if (reactorLock != null)
+                    {
+                        modeReactor.text = "Fission reactor · " + reactorLock.ToLowerInvariant();
+                        modeReactor.tooltip = reactorLock;
+                    }
+                    else modeReactor.tooltip = "Drag onto the site to build";
+                }
                 // locked until its milestone: greyed, with the reason in the label and the tooltip (no drag while locked)
                 string recyclerLock = placer.RecyclerLock;
                 if (modeRecycler != null)
@@ -447,6 +465,7 @@ namespace KardashevAscent.Presentation.UI
             modeAlumina?.EnableInClassList("selected", siteOpen && placer.Mode == BuildMode.AluminaPlant);
             modeElectrolyser?.EnableInClassList("selected", siteOpen && placer.Mode == BuildMode.Electrolyser);
             modeRecycler?.EnableInClassList("selected", siteOpen && placer.Mode == BuildMode.Recycler);
+            modeReactor?.EnableInClassList("selected", siteOpen && placer.Mode == BuildMode.FissionReactor);
 
             // Keep the sliders on the planned angles (keys and "best angle" move them too).
             if (siteOpen)
@@ -544,6 +563,21 @@ namespace KardashevAscent.Presentation.UI
                 recyclerPanel.Refresh(placer.Sim);
                 return;
             }
+            // The fission reactor: kWe now, core years left and the radiator line, in warning colour when derated.
+            bool reactorSelected = hasPanel && placer.SelectedBuilding == BuildingType.FissionReactor;
+            reactorPanel ??= new ReactorPanel();
+            if (reactorPanel.Root.parent == null && placedNumbers != null)
+                placedNumbers.parent.Insert(placedNumbers.parent.IndexOf(placedNumbers) + 1, reactorPanel.Root);
+            Show(reactorPanel.Root, reactorSelected && !isSite);
+            if (reactorSelected)
+            {
+                placedTitle.text = isSite ? $"Fission reactor site · slot {slot}" : $"Fission reactor · slot {slot}";
+                placedAngles.text = "Heat-limited power · finite core";
+                placedNumbers.text = siteLine.TrimEnd('\n');
+                Show(placedBonus, false);
+                if (!isSite) reactorPanel.Refresh(placer.Sim, tile, slot);
+                return;
+            }
             if (hasPanel && placer.SelectedBuilding == BuildingType.ResearchStation)
             {
                 placedTitle.text = isSite ? $"Research Station site · slot {slot}" : $"Research Station · slot {slot}";
@@ -614,7 +648,7 @@ namespace KardashevAscent.Presentation.UI
             bool moduleMode = placer.Mode == BuildMode.AluminaPlant || placer.Mode == BuildMode.Electrolyser || placer.Mode == BuildMode.Recycler;
             string thing = panelMode ? "panel" : workshopMode ? "Workshop" : stationMode ? "charging station" : relayMode ? "relay"
                          : researchMode ? "Research Station" : placer.Mode == BuildMode.AluminaPlant ? "Alumina plant"
-                         : placer.Mode == BuildMode.Electrolyser ? "Electrolysis cell" : placer.Mode == BuildMode.Recycler ? "Recycler" : placer.Mode == BuildMode.TidalTurbine ? "tidal turbine" : placer.Mode == BuildMode.WaveConverter ? "wave converter" : placer.Mode == BuildMode.WindTurbine ? "wind turbine" : placer.Mode == BuildMode.TidalBarrage ? "tidal barrage" : placer.Mode == BuildMode.PowerLine ? "power line" : placer.Mode == BuildMode.HighVoltageLine ? "high-voltage line" : PanelPlacer.IsStorageMode(placer.Mode) ? BuildInfo.Title(placer.Mode).ToLowerInvariant() : "battery yard";
+                         : placer.Mode == BuildMode.Electrolyser ? "Electrolysis cell" : placer.Mode == BuildMode.Recycler ? "Recycler" : placer.Mode == BuildMode.TidalTurbine ? "tidal turbine" : placer.Mode == BuildMode.WaveConverter ? "wave converter" : placer.Mode == BuildMode.WindTurbine ? "wind turbine" : placer.Mode == BuildMode.FissionReactor ? "fission reactor" : placer.Mode == BuildMode.TidalBarrage ? "tidal barrage" : placer.Mode == BuildMode.PowerLine ? "power line" : placer.Mode == BuildMode.HighVoltageLine ? "high-voltage line" : PanelPlacer.IsStorageMode(placer.Mode) ? BuildInfo.Title(placer.Mode).ToLowerInvariant() : "battery yard";
             int selected = 0, empty = 0, withPanels = 0, withBatteries = 0;
             if (multi)
             {
@@ -645,6 +679,7 @@ namespace KardashevAscent.Presentation.UI
                 : placer.Mode == BuildMode.HighVoltageLine ? "50 times the capacity of a power line · opens at milestone 1"
                 : placer.Mode == BuildMode.PowerLine ? "Wires this tile into the grid · chains reach out from the lander tile"
                 : placer.Mode == BuildMode.TidalBarrage ? "A dam across a bay · power once a tide · weakens the tide, stops boats · needs the basin survey"
+                : placer.Mode == BuildMode.FissionReactor ? "40 kWe from a built-in core · heat-limited, derates in warm air · about ten full-power years · needs the reactor licence"
                 : placer.Mode == BuildMode.WindTurbine ? "Power from the wind · none in a calm or above 25 m/s · one a tile · needs the wind mast"
                 : placer.Mode == BuildMode.WaveConverter ? "Power from the waves · none in a calm, shut down in a storm · needs the wave buoy"
                 : placer.Mode == BuildMode.TidalTurbine ? "Power from the tide · none at slack water · needs the tide gauge"

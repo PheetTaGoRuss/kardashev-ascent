@@ -61,6 +61,7 @@ namespace KardashevAscent.Presentation.Planet
                 case BuildingType.TidalTurbine: return "Tidal turbine";
                 case BuildingType.WaveConverter: return "Wave converter";
                 case BuildingType.WindTurbine: return "Wind turbine";
+                case BuildingType.FissionReactor: return "Fission reactor";
                 case BuildingType.TidalBarrage: return "Tidal barrage";
                 case BuildingType.Battery: return "Battery yard";
                 case BuildingType.Workshop: return "Workshop";

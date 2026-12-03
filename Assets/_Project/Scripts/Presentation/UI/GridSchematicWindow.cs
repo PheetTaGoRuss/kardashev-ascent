@@ -339,6 +339,7 @@ namespace KardashevAscent.Presentation.UI
                     case BuildingType.TidalTurbine: return "Tidal";
                     case BuildingType.WaveConverter: return "Wave";
                     case BuildingType.WindTurbine: return "Wind";
+                    case BuildingType.FissionReactor: return "Reactor";
                     case BuildingType.TidalBarrage: return "Barrage";
                     case BuildingType.ChargingStation: return "Charger";
                     case BuildingType.ResearchStation: return "Research";

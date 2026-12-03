@@ -13,7 +13,7 @@ namespace KardashevAscent.Presentation.UI
         public enum Category { Solar, Sea, Storage, Stations, Industry, Grid }
 
         public static Category CategoryOf(BuildMode m) =>
-            m == BuildMode.SolarPanel || m == BuildMode.FloatingSolar || m == BuildMode.WindTurbine ? Category.Solar
+            m == BuildMode.SolarPanel || m == BuildMode.FloatingSolar || m == BuildMode.WindTurbine || m == BuildMode.FissionReactor ? Category.Solar
             : m == BuildMode.TidalTurbine || m == BuildMode.WaveConverter || m == BuildMode.TidalBarrage ? Category.Sea
             : m == BuildMode.Battery ? Category.Storage
             : m == BuildMode.PowerLine || m == BuildMode.HighVoltageLine || PanelPlacer.IsConverterMode(m) ? Category.Grid
@@ -26,7 +26,7 @@ namespace KardashevAscent.Presentation.UI
         {
             switch (c)
             {
-                case Category.Solar: return "☀ Solar";
+                case Category.Solar: return "☀ Power";
                 case Category.Sea: return "≋ Sea";
                 case Category.Storage: return "▣ Storage";
                 case Category.Stations: return "⌖ Stations";
@@ -51,6 +51,7 @@ namespace KardashevAscent.Presentation.UI
                 case BuildMode.TidalTurbine: return "Tidal turbine";
                 case BuildMode.WaveConverter: return "Wave converter";
                 case BuildMode.WindTurbine: return "Wind turbine";
+                case BuildMode.FissionReactor: return "Fission reactor";
                 case BuildMode.TidalBarrage: return "Tidal barrage";
                 case BuildMode.PowerLine: return "Power line";
                 case BuildMode.HighVoltageLine: return "High-voltage line";
@@ -86,6 +87,9 @@ namespace KardashevAscent.Presentation.UI
                     break;
                 case BuildMode.WindTurbine:
                     what = Short(BuildingType.WindTurbine);
+                    break;
+                case BuildMode.FissionReactor:
+                    what = Short(BuildingType.FissionReactor);
                     break;
                 case BuildMode.TidalBarrage:
                     what = Short(BuildingType.TidalBarrage);
@@ -162,6 +166,7 @@ namespace KardashevAscent.Presentation.UI
                 case BuildingType.PowerLine: return "Wires a tile into the grid. Chains of tiles with lines carry power from the lander tile; generators off the grid make nothing, and stations and storage go where the grid reaches.";
                 case BuildingType.TidalBarrage: return "A dam across a bay with 4 m or more of tide: the tide fills the basin and runs out through turbines once a tide. Big power, a late big build; it weakens the tide behind it and stops boats crossing.";
                 case BuildingType.WindTurbine: return "A 100 kW class turbine (the Northern Power NPS 100C-21: 20.7 m rotor on a 37 m tower, cut-in 3, rated 15, cut-out 25 m/s) on open land, one to a tile. Power follows the day's wind and the air density: none in a calm or above cut-out, almost none on a thin-air world. Needs the wind mast experiment.";
+                case BuildingType.FissionReactor: return "A 40 kWe fission surface power unit with a built-in core that lasts about ten full-power years. It must shed three times its power as heat through a radiator, so warm air derates it. Needs the reactor licence experiment (after milestone 2). One slot, open land.";
                 case BuildingType.WaveConverter: return "A floating line of hinged floats on shallow sea. Power follows the waves: none in a calm, a cap in a good sea, shut down in a storm. Built by a boat robot.";
                 case BuildingType.TidalTurbine: return "A free-flow rotor on shallow sea. Power follows the tide: none at slack water. Coasts with land around them give the strongest stream. Built by a boat robot.";
                 case BuildingType.ResearchStation: return "Measurements and experiments (Research, T).";

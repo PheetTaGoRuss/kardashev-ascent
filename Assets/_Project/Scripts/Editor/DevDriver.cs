@@ -756,10 +756,27 @@ namespace KardashevAscent.EditorTools
                                 : w[0] == "workshop" ? sim.PlaceWorkshop(tile, slot)
                                 : w[0] == "charger" ? sim.PlaceChargingStation(tile, slot)
                                 : w[0] == "recycler" ? sim.PlaceRefinery(Simulation.Game.BuildingType.Recycler, tile, slot)
+                                : w[0] == "reactor" ? sim.PlaceFissionReactor(tile, slot)
                                 : sim.PlacePanel(tile, slot, 0.35, Math.PI);
                         if (ok) done++;
                     }
                     Log($"built {done} {w[0]}");
+                    return true;
+                }
+                case "reactor":
+                {
+                    // reactor: one line per fission reactor (tile, slot, power now, core years left, status)
+                    var sim = Runner()?.Simulation;
+                    if (sim == null) return true;
+                    int found = 0;
+                    foreach (int tile in sim.FissionReactorTiles())
+                        for (int slot = 0; slot < sim.SlotCount(tile); slot++)
+                        {
+                            if (sim.GetBuilding(tile, slot) != Simulation.Game.BuildingType.FissionReactor || sim.AnchorOf(tile, slot) != slot) continue;
+                            found++;
+                            Log($"REACTOR tile={tile} slot={slot} W={sim.FissionReactorPowerAtW(tile):0} years={sim.ReactorCoreYearsLeft(tile, slot):0.00} status={sim.FissionReactorStatus(tile, slot)}");
+                        }
+                    if (found == 0) Log("REACTOR none");
                     return true;
                 }
                 case "status":
