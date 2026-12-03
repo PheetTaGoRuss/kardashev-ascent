@@ -127,6 +127,77 @@ namespace KardashevAscent.Simulation.Tests.Game
             Assert.AreEqual(0, sim.StandInRestarts);
         }
 
+        /// <summary>The other way round: a panel site on a copper bill, part paid, then the copper is gone and aluminium is in stock (a share of the whole stand-in amount).</summary>
+        static (PlanetSimulation Sim, int Slot, double WholeAl) PartPaidCopperSite(double aluminiumShareOfNeed)
+        {
+            var sim = new PlanetSimulation(Sphere, Surface, Earthlike) { ConstructionTimeEnabled = false };
+            sim.Materials.Clear();
+            foreach (Material m in Materials.All) sim.Materials.Add(m, 5000.0);
+            int slot = Enumerable.Range(0, sim.SlotCount(sim.BaseTileId)).First(s => sim.CanPlace(BuildingType.SolarPanel, sim.BaseTileId, s));
+            foreach (var r in sim.Workforce.Robots) sim.Workforce.Pause(r.GroupId);
+            Assert.IsTrue(sim.PlacePanel(sim.BaseTileId, slot, 0.35, Math.PI));
+            double needCu = sim.Build.RemainingAt(sim.BaseTileId, slot)[Material.Copper];
+            Assert.Greater(needCu, 0.0, "the panel is wired with copper");
+            double wholeAl = sim.StandInNeedKg(sim.BaseTileId, slot, Material.Aluminium);
+            Assert.AreEqual(needCu * StandIns.AluminiumPerCopperKg, wholeAl, 1e-9);
+            sim.Materials.Take(Material.Copper, sim.Materials[Material.Copper] - 0.6 * needCu);
+            sim.Materials.Take(Material.Aluminium, sim.Materials[Material.Aluminium]);
+            sim.Build.Pay(sim.Materials, null);
+            Assert.Greater(sim.Build.MaterialShare(sim.BaseTileId, slot), 0.3);
+            Assert.Less(sim.Build.MaterialShare(sim.BaseTileId, slot), 1.0);
+            sim.Materials.Take(Material.Copper, sim.Materials[Material.Copper]);
+            sim.Materials.Add(Material.Aluminium, aluminiumShareOfNeed * wholeAl);
+            return (sim, slot, wholeAl);
+        }
+
+        [Test]
+        public void APartPaidCopperSite_IsRebilledToAluminium_KeepsItsPlace_AndEveryMaterialIsConserved()
+        {
+            var (sim, slot, wholeAl) = PartPaidCopperSite(1.01);
+            int indexBefore = sim.Build.Sites().ToList().FindIndex(q => q.Tile == sim.BaseTileId && q.Slot == slot);
+            var before = Materials.All.ToDictionary(m => m, m => Total(sim, slot, m));
+            sim.Tick(0.1);
+            var site = sim.Build.Sites().First(q => q.Tile == sim.BaseTileId && q.Slot == slot);
+            Assert.AreEqual(wholeAl, site.Bill[Material.Aluminium], 1e-9, "rebilled to aluminium");
+            Assert.AreEqual(0.0, site.Bill[Material.Copper], 1e-9);
+            Assert.AreEqual(StandIn.AluminiumForCopper, sim.StandInsAt(sim.BaseTileId, slot) & StandIn.AluminiumForCopper);
+            Assert.AreEqual(0.0, sim.StandInNeedKg(sim.BaseTileId, slot, Material.Aluminium), 1e-9, "already uses it");
+            Assert.AreEqual(indexBefore, sim.Build.Sites().ToList().FindIndex(q => q.Tile == sim.BaseTileId && q.Slot == slot), "queue position kept");
+            Assert.AreEqual(1, sim.StandInRestarts);
+            foreach (Material m in Materials.All) Assert.AreEqual(before[m], Total(sim, slot, m), 1e-6, m + " conserved (stock + paid in)");
+        }
+
+        [Test]
+        public void ACopperSite_Waits_WhenTheStockHasLessThanTheWholeStandInAmount()
+        {
+            var (sim, slot, _) = PartPaidCopperSite(0.7);
+            sim.Tick(0.1);
+            Assert.AreEqual(0, sim.StandInRestarts);
+            Assert.AreEqual(StandIn.None, sim.StandInsAt(sim.BaseTileId, slot) & StandIn.AluminiumForCopper);
+        }
+
+        [Test]
+        public void ACopperSite_Waits_AWeekWithoutPaymentFirst()
+        {
+            PlanetSimulation.StandInRestartAfterHours = weekBefore;
+            var (sim, _, _) = PartPaidCopperSite(1.01);
+            sim.Tick(24.0);
+            Assert.AreEqual(0, sim.StandInRestarts);
+            sim.Tick(PlanetSimulation.StandInRestartAfterHours);
+            Assert.GreaterOrEqual(sim.StandInRestarts, 1);
+        }
+
+        [Test]
+        public void ACopperSite_Waits_WhileACopperHaulToItIsInFlight()
+        {
+            var (sim, _, _) = PartPaidCopperSite(1.01);
+            var book = (KardashevAscent.Simulation.Logistics.HaulBook)typeof(PlanetSimulation)
+                .GetField("haulBook", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(sim);
+            book.Add(Sphere.Neighbors[sim.BaseTileId][0], sim.BaseTileId, Material.Copper, 1.0);
+            sim.Tick(0.1);
+            Assert.AreEqual(0, sim.StandInRestarts);
+        }
+
         [Test]
         public void ARestartedSite_SurvivesASaveAndLoad_WithTheNewBillAndNoFlag()
         {
