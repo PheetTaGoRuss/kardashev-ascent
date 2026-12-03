@@ -12,7 +12,7 @@ namespace KardashevAscent.Presentation.UI
     /// that runs an action the game already has (the tile panel's Survey and Mine buttons, the Guide, selecting the base tile). It sends
     /// no new commands. Presentation only; it reads the public simulation API. The hint box asks it at most once per game hour or when
     /// the selection changes (see <see cref="HintsView"/>), never every frame.
-    /// Rules, in order: (S0) a brownout now (storage or panels), (S1) buildings not wired, (S2) orders that can't start, (S3) a building site no load can reach, (S4) a day of mostly wasted solar before the milestone is met; then (a) robots idle and the home ground not surveyed, (b) robots idle and an ore there to mine, (c) a solar panel
+    /// Rules, in order: (S0) a brownout now (storage or panels), (S1) buildings not wired, (S2) orders that can't start, (S3) a building site no load can reach, (S3b) sites short of a material (see <see cref="SitesShortAdvice"/>; it silences S4 and the panel and battery advice while it applies), (S4) a day of mostly wasted solar before the milestone is met; then (a) robots idle and the home ground not surveyed, (b) robots idle and an ore there to mine, (c) a solar panel
     /// can't be afforded, (d) panels stand but the latitude is not measured, (e) build more panels toward the next milestone.
     /// </summary>
     public static class NextStepAdvisor
@@ -37,12 +37,13 @@ namespace KardashevAscent.Presentation.UI
         /// <param name="buildPanels">Selects the base tile and its first free slot with the Solar panel build mode on (null when there is no placer).</param>
         /// <param name="showWorkshop">Switches the build bar to the Workshop mode (null when there is no placer).</param>
         /// <param name="measureLatitude">Does what V does on a selected base slot: selects the base tile and a slot and opens the sky view (null when there is no site view).</param>
+        /// <param name="showBuild">Selects the base tile and a free slot with that building's build mode on (the refinery of a stand-in; null when there is no placer).</param>
         public static Advice Evaluate(IPlanetSimulation sim, int selectedTile, Action<int> select, Action showStorage = null, Action showSolar = null, Action measureLatitude = null,
-                                      Action buildPanels = null, Action showWorkshop = null)
+                                      Action buildPanels = null, Action showWorkshop = null, Action<BuildingType> showBuild = null)
         {
             if (sim == null)
                 return null;
-            Advice a = EvaluateRules(sim, selectedTile, select, showStorage, showSolar, measureLatitude, buildPanels, showWorkshop, out bool afterStall);
+            Advice a = EvaluateRules(sim, selectedTile, select, showStorage, showSolar, measureLatitude, buildPanels, showWorkshop, showBuild, out bool afterStall);
             if (!afterStall)
                 return a;   // a brownout or a stall comes alone
             // Too much of a mined material: the main line when nothing else applies, else one note line under the main line (its button stays the main line's).
@@ -56,7 +57,7 @@ namespace KardashevAscent.Presentation.UI
         }
 
         static Advice EvaluateRules(IPlanetSimulation sim, int selectedTile, Action<int> select, Action showStorage, Action showSolar, Action measureLatitude,
-                                    Action buildPanels, Action showWorkshop, out bool afterStall)
+                                    Action buildPanels, Action showWorkshop, Action<BuildingType> showBuild, out bool afterStall)
         {
             afterStall = false;
             Advice dark = BrownoutAdvice(sim, showStorage, showSolar);
@@ -64,7 +65,7 @@ namespace KardashevAscent.Presentation.UI
                 return dark;
             int home = sim.BaseTileId;
             DepositMap map = sim.Deposits;
-            Advice stall = StallAdvice(sim, select, showStorage);
+            Advice stall = StallAdvice(sim, select, showStorage, showBuild);
             if (stall != null)
             {
                 // Orders that can't start for want of a robot (all busy: "short of workers") are best answered by one more robot, when it can be built now.
@@ -188,7 +189,7 @@ namespace KardashevAscent.Presentation.UI
             return days < LatitudeShowDays;
         }
 
-        static string MassText(double kg) => kg >= 1000.0 ? $"{kg / 1000.0:0.#} t" : kg >= 10.0 ? $"{kg:#,0} kg" : $"{kg:0.#} kg";
+        internal static string MassText(double kg) => kg >= 1000.0 ? $"{kg / 1000.0:0.#} t" : kg >= 10.0 ? $"{kg:#,0} kg" : $"{kg:0.#} kg";
 
         static MaterialBill RobotBill()
         {
@@ -198,10 +199,10 @@ namespace KardashevAscent.Presentation.UI
             return b;
         }
 
-        static string Lower(Material m) => Materials.Name(m).ToLowerInvariant();
+        internal static string Lower(Material m) => Materials.Name(m).ToLowerInvariant();
 
         /// <summary>The tile where this material is being mined: the base tile if it is ordered there, else the tile of an open mining order for it, else -1.</summary>
-        static int MiningTile(IPlanetSimulation sim, int home, Material m)
+        internal static int MiningTile(IPlanetSimulation sim, int home, Material m)
         {
             if (home >= 0 && sim.IsMiningOrdered(home, m))
                 return home;
@@ -233,18 +234,19 @@ namespace KardashevAscent.Presentation.UI
                 if (need[m] <= 0.0 || sim.Materials[m] < 10.0 * need[m] || (flood.HasValue && sim.Materials[m] <= sim.Materials[flood.Value]))
                     continue;
                 int at = MiningTile(sim, home, m);
-                if (at < 0) continue;
+                if (at < 0 || sim.MiningTargetKg(at, m) > 0.0) continue;   // a target is set already: the order pauses itself
                 flood = m; floodTile = at;
             }
             if (flood.HasValue && need.Minus(sim.Materials).IsEmpty)
             {
                 Material f = flood.Value;
                 int at = floodTile;
+                double targetKg = SurplusTargetKg(need[f]);
                 return new Advice
                 {
-                    Text = $"You have plenty of {Lower(f)} ({MassText(sim.Materials[f])}): stop mining it so robots can build" + (at == home ? "." : $" (it is mined on tile {at})."),
-                    ButtonLabel = $"Stop mining {Lower(f)}",
-                    ButtonAction = () => { if (sim.IsMiningOrdered(at, f)) sim.CancelMining(at, f); }
+                    Text = $"You have plenty of {Lower(f)} ({MassText(sim.Materials[f])}): set a target so the mine pauses at {MassText(targetKg)} and robots can build" + (at == home ? "." : $" (it is mined on tile {at})."),
+                    ButtonLabel = $"Mine {Lower(f)} until {MassText(targetKg)}",
+                    ButtonAction = () => { if (sim.IsMiningOrdered(at, f)) sim.SetMiningTarget(at, f, targetKg); }
                 };
             }
             if (!surplus.HasValue)
@@ -267,6 +269,9 @@ namespace KardashevAscent.Presentation.UI
             }
             return null;
         }
+
+        /// <summary>The stock target the surplus advice sets: three times what the next panel and robot need, rounded up to whole tonnes, at least 1 t ([rule]).</summary>
+        public static double SurplusTargetKg(double needKg) => Math.Max(1000.0, Math.Ceiling(3.0 * needKg / 1000.0) * 1000.0);
 
         /// <summary>
         /// Rule c: the panel is short of something. Names the first short material that is not already being mined and the step toward it:
@@ -445,7 +450,7 @@ namespace KardashevAscent.Presentation.UI
         /// The stall rules, before the idle-robot rules: (S1) buildings that are not wired and so do nothing, (S2) orders that cannot start,
         /// (S3) a waiting building site no robot can supply. Null when none applies.
         /// </summary>
-        static Advice StallAdvice(IPlanetSimulation sim, Action<int> select, Action showStorage)
+        static Advice StallAdvice(IPlanetSimulation sim, Action<int> select, Action showStorage, Action<BuildingType> showBuild)
         {
             // S1
             var unwired = new System.Collections.Generic.List<(int Tile, int Slot, BuildingType Type)>(sim.UnwiredBuildings());
@@ -532,8 +537,14 @@ namespace KardashevAscent.Presentation.UI
                 };
             }
 
+            // S3b: sites wait for a material the colony lacks. Before S4 and the panel and battery advice, which stay silent meanwhile (day 306: "build 1 more battery yard" 545 times with 20 sites short of lithium)
+            Advice sites = SitesShortAdvice.For(sim, sim.BaseTileId, select, showBuild);
+            if (sites != null)
+                return sites;
+
             // S4: most of what the panels make goes unused over a whole day, and the milestone is not met (snoozed by "Not now")
-            if (showStorage != null && sim.MilestonesReached >= 1 && sim.MilestonesReached < 10 && DayCurtailShare(sim) > WasteShare && !WasteSnoozed(sim))
+            if (showStorage != null && sim.MilestonesReached >= 1 && sim.MilestonesReached < 10 && DayCurtailShare(sim) > WasteShare && !WasteSnoozed(sim)
+                && (sim.ConstructionShortfall == null || sim.ConstructionShortfall.IsEmpty))
                 return new Advice
                 {
                     Text = WasteText(sim), ButtonLabel = "Storage", ButtonAction = showStorage,

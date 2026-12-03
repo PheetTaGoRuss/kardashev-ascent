@@ -311,6 +311,7 @@ namespace KardashevAscent.Presentation.UI
                 Button go = Action("Build", () => Say(sim, sim.OrderRobot(k), $"{k} robot ordered."), true,
                                    "Queue it at the Workshop. Copper can be aluminium and lithium sodium (stand-ins) if that is what you have.");
                 go.SetEnabled(sim.MilestonesReached >= unlock);
+                go.name = $"build-robot-{kind}";   // the dev driver's buildjobs presses this
                 content.Add(Card(null, $"{kind} robot", RobotInfo(kind), bill, sim.Materials, null,
                                  $"Cost {CostText(r)} · {r.WorkHours:0} h of Workshop work · {r.EnergyWh / 1000.0:0} kWh", blocker, go));
             }

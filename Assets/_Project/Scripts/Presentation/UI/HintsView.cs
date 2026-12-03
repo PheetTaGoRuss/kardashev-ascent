@@ -154,7 +154,8 @@ namespace KardashevAscent.Presentation.UI
                                                    placer != null ? () => placer.Mode = BuildMode.SolarPanel : (System.Action)null,
                                                    MeasureLatitude,
                                                    placer != null ? BuildPanels : (System.Action)null,
-                                                   placer != null ? () => placer.Mode = BuildMode.Workshop : (System.Action)null);
+                                                   placer != null ? () => placer.Mode = BuildMode.Workshop : (System.Action)null,
+                                                   placer != null ? BuildRefinery : (System.Action<BuildingType>)null);
                 if (pressedLabel != null && (advice == null || advice.ButtonLabel != pressedLabel))
                 {
                     CloseAdviceOpened();   // the line moved on to a different rule: take down what the old one opened
@@ -295,6 +296,9 @@ namespace KardashevAscent.Presentation.UI
         /// <summary>The Storage button: the same for a battery yard (it takes two slots; CanPlace is what Place() asks for the whole footprint).</summary>
         void BuildYards() => BuildAt(BuildMode.Battery, BuildingType.Battery);
 
+        /// <summary>The stand-in button: the same for a refinery module (it must touch a Robot Workshop, which RefineryBlocker checks).</summary>
+        void BuildRefinery(BuildingType type) => BuildAt(type == BuildingType.AluminaPlant ? BuildMode.AluminaPlant : BuildMode.Electrolyser, type);
+
         void BuildAt(BuildMode mode, BuildingType type)
         {
             IPlanetSimulation sim = runner != null ? runner.Simulation : null;
@@ -307,7 +311,7 @@ namespace KardashevAscent.Presentation.UI
             if (site == null || site.Site == null)
                 return;
             for (int s = 0; s < sim.SlotCount(home); s++)
-                if (sim.GetBuilding(home, s) == BuildingType.None && sim.CanPlace(type, home, s))
+                if (sim.GetBuilding(home, s) == BuildingType.None && sim.CanPlace(type, home, s) && sim.RefineryBlocker(type, home, s) == null)
                 {
                     touchedSlot = true;
                     site.SetSelected(s);
