@@ -1349,6 +1349,7 @@ namespace KardashevAscent.Simulation.Robots
             var first = new Dictionary<int, int>();
             var depth = new Dictionary<int, int> { [home] = 0 };
             var queue = new Queue<int>(); queue.Enqueue(home);
+            int signature = r.RangeSigId; r.RangeSigId = -1;   // the robot is moved about to ask the question from other tiles: its remembered answers are for the tile it stands on
             try
             {
                 while (queue.Count > 0)
@@ -1367,7 +1368,7 @@ namespace KardashevAscent.Simulation.Robots
                     }
                 }
             }
-            finally { r.Tile = home; }
+            finally { r.Tile = home; r.RangeSigId = signature; }
             return (-1, 0);
         }
 
