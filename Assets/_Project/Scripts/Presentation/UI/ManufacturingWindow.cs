@@ -32,6 +32,14 @@ namespace KardashevAscent.Presentation.UI
         static readonly int[] AutoSteps = { 0, 1, 3, 10 };
 
         Tab tab = Tab.Robots;
+        static bool pendingRobotsTab;
+
+        /// <summary>Open Manufacturing on its Robots tab (the NEXT STEP card's Build robot button). General is the first card there.</summary>
+        public static void ShowRobots()
+        {
+            pendingRobotsTab = true;
+            SystemTabs.Open("manufacturing");
+        }
         Label status, message;
         VisualElement hintBox;
         VisualElement stock, content;
@@ -83,6 +91,7 @@ namespace KardashevAscent.Presentation.UI
         protected override void RefreshBody(IPlanetSimulation sim)
         {
             int modules = sim.RefineryCount(RefineryKind.AluminaPlant) + sim.RefineryCount(RefineryKind.Electrolyser) + sim.RefineryCount(RefineryKind.Recycler);
+            if (pendingRobotsTab) { pendingRobotsTab = false; tab = Tab.Robots; shownShape = null; nextRebuild = 0f; }
             status.text = $"{sim.WorkshopCount} Workshop{(sim.WorkshopCount == 1 ? "" : "s")} · {modules} refinery module{(modules == 1 ? "" : "s")} · " +
                           $"industry {Format.Power(sim.WorkshopPowerW)}";
             foreach (var kv in tabButtons)

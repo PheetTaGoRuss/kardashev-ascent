@@ -521,6 +521,46 @@ namespace KardashevAscent.EditorTools
                     if (sim != null) Log($"minerock base tile {sim.BaseTileId}: ordered={sim.OrderMining(sim.BaseTileId, KardashevAscent.Simulation.Resources.Material.Rock)}");
                     return true;
                 }
+                case "nextstep":
+                {
+                    // nextstep: log the NEXT STEP card's text and button, then press that button only (advice-only replays; never a tile-panel button of the same name).
+                    foreach (var doc in UnityEngine.Object.FindObjectsByType<UnityEngine.UIElements.UIDocument>(FindObjectsSortMode.None))
+                    {
+                        var root = doc.rootVisualElement; if (root == null) continue;
+                        var text = root.Q<UnityEngine.UIElements.Label>("advisor-text");
+                        var button = root.Q<UnityEngine.UIElements.Button>("advisor-button");
+                        if (text == null && button == null) continue;
+                        bool shown = button != null && button.resolvedStyle.display != UnityEngine.UIElements.DisplayStyle.None && button.worldBound.width > 0f;
+                        string adviceText = text != null && text.text != null ? text.text.Replace('\n', ' ') : "";
+                        Log($"NEXTSTEP text=\"{adviceText}\" button=\"{(shown ? button.text : "-")}\"");
+                        var advSim = Runner()?.Simulation;
+                        if (advSim != null) Log(KardashevAscent.Presentation.UI.NextStepAdvisor.DescribeRobotRule(advSim));
+                        if (shown)
+                            using (var e = UnityEngine.UIElements.NavigationSubmitEvent.GetPooled()) { e.target = button; button.SendEvent(e); }
+                        return true;
+                    }
+                    Log("NEXTSTEP none");
+                    return true;
+                }
+                case "solvesurvey":
+                {
+                    // solvesurvey: answer every open survey puzzle the way a careful player would (each material's mean of the core assays), for advice-only replays.
+                    var sim = Runner()?.Simulation;
+                    if (sim == null) return true;
+                    var open = new List<KardashevAscent.Simulation.Resources.SurveyPuzzle>(sim.SurveyPuzzles);
+                    foreach (var p in open)
+                        for (int m = 0; m < p.Materials.Count; m++)
+                        {
+                            if (p.IsSolved(m)) continue;
+                            double sum = 0.0; int n = 0;
+                            foreach (var row in p.Rows) if (row.Grades != null && m < row.Grades.Length) { sum += row.Grades[m]; n++; }
+                            double mean = n > 0 ? sum / n : 0.0;
+                            string why = sim.AnswerSurveyMaterial(p.Tile, m, mean, out var grade);
+                            Log($"solvesurvey tile={p.Tile} {p.Materials[m]} estimate={mean:0.###} -> {(why ?? grade.ToString())}");
+                        }
+                    if (open.Count == 0) Log("solvesurvey: no open puzzles");
+                    return true;
+                }
                 case "wireall":
                 {
                     // wireall: wire every building built so far (what Skip setup does), so DevDriver-built colonies make power; logs what is still unwired.

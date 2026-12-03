@@ -126,12 +126,60 @@ namespace KardashevAscent.Presentation.UI
             SystemTabs.Open("robots");
         }
 
+        static TaskKind? pendingPriorityKind;
+        VisualElement priorityRowToShow;
+
+        /// <summary>
+        /// Open the Robots window with the group settings folded open at the priority row of every group that has this kind of order disabled
+        /// (the NEXT STEP card's button for "nobody is allowed to do ... orders").
+        /// </summary>
+        public static void ShowPriority(TaskKind kind)
+        {
+            pendingPriorityKind = kind;
+            SystemTabs.Open("robots");
+        }
+
+        void ScrollToPriority(IPlanetSimulation sim)
+        {
+            Workforce w = sim.Workforce;
+            if (w == null) return;
+            foreach (RobotGroup g in w.Groups)
+                if (g.PriorityOf(pendingPriorityKind.Value) == TaskPriority.Disabled)
+                    openGroups.Add(g.Id);
+            shownShape = null;   // rebuild with the settings open
+            pendingPriorityKind = null;
+            nextRefresh = 0f;
+            scrollToPriorityRow = true;
+        }
+        bool scrollToPriorityRow;
+
+        /// <summary>
+        /// Scroll to an element once, later (after a layout). Skips quietly unless the element is a descendant of the scroll view's content container
+        /// (a rebuild may have replaced it); a scheduled action that throws would be run again every tick, so this one pauses itself first.
+        /// </summary>
+        static void ScrollOnce(ScrollView sv, VisualElement target, long delayMs)
+        {
+            if (sv == null || target == null) return;
+            IVisualElementScheduledItem item = null;
+            item = sv.schedule.Execute(() =>
+            {
+                item?.Pause();
+                for (VisualElement e = target.parent; e != null; e = e.parent)
+                    if (e == sv.contentContainer)
+                    {
+                        sv.ScrollTo(target);
+                        return;
+                    }
+            });
+            item.ExecuteLater(delayMs);
+        }
+
         void ScrollToTasks()
         {
             ScrollView sv = panelRoot?.Q<ScrollView>("scroll");
             if (sv == null || tasksHolder == null) return;
             if (inspectedRobotId >= 0) CloseInspect();
-            sv.schedule.Execute(() => sv.ScrollTo(tasksHolder)).ExecuteLater(50);   // after the layout of a window that has just opened
+            ScrollOnce(sv, tasksHolder, 50);   // after the layout of a window that has just opened
         }
 
         public void SetVisible(bool visible)
@@ -150,8 +198,17 @@ namespace KardashevAscent.Presentation.UI
                 return;
             nextRefresh = Time.unscaledTime + refreshInterval;
             IPlanetSimulation sim = runner != null ? runner.Simulation : null;
+            if (sim != null && pendingPriorityKind.HasValue)
+                ScrollToPriority(sim);
             if (sim != null)
                 Refresh(sim);
+            if (scrollToPriorityRow && priorityRowToShow != null)
+            {
+                scrollToPriorityRow = false;
+                ScrollView sv = panelRoot?.Q<ScrollView>("scroll");
+                VisualElement row = priorityRowToShow;
+                ScrollOnce(sv, row, 80);   // after the foldout has laid out
+            }
             if (pendingTaskFocus) { pendingTaskFocus = false; ScrollToTasks(); }
         }
 
@@ -334,6 +391,7 @@ namespace KardashevAscent.Presentation.UI
                     priorities.Add(chip);
                 }
                 settings.Add(priorities);
+                if (scrollToPriorityRow) priorityRowToShow = priorities;
                 settings.Add(MakeProgramRow(sim, w, g));
                 double below = g.MaintenanceBelow;
                 double nextBelow = below < 0.25 ? 0.30 : below < 0.4 ? 0.50 : 0.20;
