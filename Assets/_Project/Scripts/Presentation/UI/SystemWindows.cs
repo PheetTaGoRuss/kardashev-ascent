@@ -70,6 +70,9 @@ namespace KardashevAscent.Presentation.UI
             battery = Text();
             InfoTip.After(battery, "Charges from surplus by day, carries the colony through the night. Until the surface " +
                                    "temperature experiment is done, it only charges to 80 % (safety margin).", "Batteries and charging");
+            Heading("SOURCES AND LOADS");
+            gridPanel = new GridSourcesPanel();
+            Body.Add(gridPanel.Build());
             Heading("GRID");
             var wire = MakeButton("⚡  Wire tool (X)", () => KardashevAscent.Presentation.Planet.WireTool.Toggle());
             wire.tooltip = "Click a tile, then the next tile along, to run a wire between them. Generators and stations only work on tiles the wires join to the lander tile.";
@@ -160,11 +163,13 @@ namespace KardashevAscent.Presentation.UI
                 "load order when short: 1 the colony baseline (life support), 2 robots charging below 20 % and the network, 3 other robot charging, 4 construction, 5 the colony's growth: the shortage is shed from the bottom, so growth stops first",
                 "the colony stops growing until a full day passes without a brownout",
             } : null, "Open Overview (C)", () => SystemTabs.Open("overview"));
+            gridPanel?.Refresh(sim);
             RefreshLines(sim);
             RefreshFailed(sim);
             RefreshOrders(sim);
         }
 
+        GridSourcesPanel gridPanel;
         FlowBar flowBar;
         Button corona;
         WhyChain brownoutWhy, stormWhy, windWhy;
