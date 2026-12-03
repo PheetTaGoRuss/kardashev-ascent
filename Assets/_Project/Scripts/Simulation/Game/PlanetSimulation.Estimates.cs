@@ -58,7 +58,8 @@ namespace KardashevAscent.Simulation.Game
                 double believed = assumed && IsExperimentKnown(ExperimentKind.ReliefSurvey) == false && g.Value > 0.0 ? max * SurfaceGravityMs2 / g.Value : max;
                 KnowledgeEstimate e = KnowledgeEstimate.Of(believed, believed * spread * ExperimentRangeShare(ExperimentKind.ReliefSurvey), false, EstimateKey(3));
                 if (!assumed || e.IsExact || g.IsExact || g.Low <= 0.0) return e;
-                return new KnowledgeEstimate(e.Value, e.HalfRange + e.Value * (g.Value / g.Low - 1.0));
+                double gravityDoubt = e.Value * (g.Value / g.Low - 1.0);
+                return new KnowledgeEstimate(e.Value, Math.Sqrt(e.HalfRange * e.HalfRange + gravityDoubt * gravityDoubt));   // two independent doubts
             }
         }
 
