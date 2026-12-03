@@ -80,7 +80,15 @@ namespace KardashevAscent.Simulation.Game
                     StandIn use = was;
                     foreach (var (ore, sub, flag, ratio) in Swaps)
                     {
-                        if ((was & flag) == 0 || bill[sub] <= 0.0) continue;
+                        if ((was & flag) == 0)
+                        {
+                            // The other way round (2026-12-04): the ore owed is not in stock and the stock has the whole stand-in amount, so the site is started over with the stand-in.
+                            bool oreShort = bill[ore] > 0.0 && Materials[ore] - reserved[ore] < bill[ore] * (1.0 - site.Share) - 1e-9;
+                            bool subWhole = Unlocked(sub, UnlockLevel) && Materials[sub] - reserved[sub] >= plain[ore] * ratio - 1e-9;
+                            if (oreShort && subWhole && haulBook.InFlightTo(site.Tile, ore) <= 1e-9) use |= flag;
+                            continue;
+                        }
+                        if (bill[sub] <= 0.0) continue;
                         bool oreCovers = Materials[ore] - reserved[ore] >= plain[ore] - 1e-9;
                         bool subShort = Materials[sub] - reserved[sub] < bill[sub] * (1.0 - site.Share) - 1e-9;
                         if (oreCovers && subShort && haulBook.InFlightTo(site.Tile, sub) <= 1e-9) use &= ~flag;
@@ -121,6 +129,19 @@ namespace KardashevAscent.Simulation.Game
                 if (c.Use != StandIn.None) standIns[(c.Tile, c.Slot)] = c.Use;
                 else standIns.Remove((c.Tile, c.Slot));
             }
+        }
+
+        /// <summary>The kg of a stand-in (aluminium, sodium, slag) the whole of a site would take if it switched to it: 0 when the slot has no site, the site already uses it, or its bill has nothing it replaces.</summary>
+        public double StandInNeedKg(int tileId, int slot, Material material)
+        {
+            foreach (var site in Build.Sites())
+            {
+                if (site.Tile != tileId || site.Slot != slot) continue;
+                StandIn was = StandInsAt(tileId, slot);
+                foreach (var (ore, sub, flag, ratio) in Swaps)
+                    if (sub == material && (was & flag) == 0) return Undo(site.Bill, was)[ore] * ratio;
+            }
+            return 0.0;
         }
 
         /// <summary>The copper/lithium bill a stand-in bill was made from.</summary>
