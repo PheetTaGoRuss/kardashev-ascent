@@ -36,15 +36,17 @@ namespace KardashevAscent.Presentation.UI
             };
             DepositMap map = sim.Deposits;
             bool minable = Array.IndexOf(Materials.Mined, m) >= 0 && map != null && home >= 0;
+            var far = new Far { Head = advice.Text };
             if (minable)
-                MiningStep(sim, home, m, name, select, advice);
+                MiningStep(sim, home, m, name, select, advice, far);
             else
             {
                 advice.Text += " It is refined, not mined.";
                 advice.ButtonLabel = "Guide";
                 advice.ButtonAction = () => GuideWindow.Open(Materials.Name(m));
+                RefineStep(sim, m, need - have, advice);
             }
-            StandInStep(sim, m, showBuild, advice);
+            StandInStep(sim, m, need - have, showBuild, advice, far);
             return advice;
         }
 
@@ -78,7 +80,7 @@ namespace KardashevAscent.Presentation.UI
             return n > 0 ? n : Math.Max(1, sim.ConstructionQueueCount);
         }
 
-        static void MiningStep(IPlanetSimulation sim, int home, Material m, string name, Action<int> select, NextStepAdvisor.Advice advice)
+        static void MiningStep(IPlanetSimulation sim, int home, Material m, string name, Action<int> select, NextStepAdvisor.Advice advice, Far far)
         {
             DepositMap map = sim.Deposits;
             int at = NextStepAdvisor.MiningTile(sim, home, m);   // the base tile first, else the tile of an open order
@@ -132,7 +134,7 @@ namespace KardashevAscent.Presentation.UI
             (int Tile, int Distance) near = Nearest(sim, home, m);
             if (near.Tile < 0)
             {
-                SurveyStep(sim, home, m, name, select, advice);
+                SurveyStep(sim, home, m, name, select, advice, far);
                 return;
             }
             int t = near.Tile;
@@ -144,6 +146,7 @@ namespace KardashevAscent.Presentation.UI
             {
                 string line = outOfReach ? ReachAdviceCache.Line(reach) : null;
                 advice.Text += $" Nearest {name}: {where}. {line}{(line != null && stop != null ? " " : "")}{stop}".TrimEnd();
+                if (outOfReach && Unreachable(reach)) { far.Is = true; far.Where = where; far.Line = line; }
                 int go = ReachAdviceCache.GoTile(reach);
                 if (outOfReach && ReachAdviceCache.NeedsUpgrade(reach))
                 {
@@ -237,7 +240,7 @@ namespace KardashevAscent.Presentation.UI
             return true;
         }
 
-        static void SurveyStep(IPlanetSimulation sim, int home, Material m, string name, Action<int> select, NextStepAdvisor.Advice advice)
+        static void SurveyStep(IPlanetSimulation sim, int home, Material m, string name, Action<int> select, NextStepAdvisor.Advice advice, Far far)
         {
             if (CoresStep(sim, home, advice))
                 return;
@@ -257,6 +260,7 @@ namespace KardashevAscent.Presentation.UI
             {
                 string line = ReachAdviceCache.Line(reach);
                 advice.Text += $" No {name} found yet. {where} is a likely spot to survey. {line}".TrimEnd();
+                if (Unreachable(reach)) { far.Is = true; far.Where = where.Substring(0, 1).ToLowerInvariant() + where.Substring(1); far.Line = line; }
                 int go = ReachAdviceCache.GoTile(reach);
                 if (ReachAdviceCache.NeedsUpgrade(reach))
                 {
@@ -360,7 +364,62 @@ namespace KardashevAscent.Presentation.UI
 
         // ---- the stand-in path: refine aluminium for copper, sodium for lithium ----
 
-        static void StandInStep(IPlanetSimulation sim, Material m, Action<BuildingType> showBuild, NextStepAdvisor.Advice advice)
+        /// <summary>Where the primary button's advice came from when the target tile cannot be reached (no route, or no spot for a charger).</summary>
+        sealed class Far
+        {
+            public bool Is;
+            public string Head, Where, Line;
+        }
+
+        /// <summary>No charger can be placed that opens the way, so a robot trip there is not coming soon.</summary>
+        static bool Unreachable(ReachAdvice r) => r.Kind == ReachKind.NoRoute || r.Kind == ReachKind.NoSpot;
+
+        static string Cap(string s) => string.IsNullOrEmpty(s) ? s : char.ToUpperInvariant(s[0]) + s.Substring(1);
+
+        /// <summary>Queue the refine batch that makes <paramref name="output"/> (or, for aluminium, the alumina it needs): the next step once the refinery stands.</summary>
+        static bool RefineStep(IPlanetSimulation sim, Material output, double missingKg, NextStepAdvisor.Advice advice)
+        {
+            if (missingKg <= 1e-6 || sim.WorkshopCount == 0)
+                return false;
+            string outName = NextStepAdvisor.Lower(output);
+            RefineRecipe pick = null, firstBlocked = null;
+            foreach (Material target in new[] { output, Material.Alumina })
+            {
+                if (target == Material.Alumina && output != Material.Aluminium) break;
+                foreach (RefineRecipe r in Refining.All)
+                {
+                    if (r.Output != target) continue;
+                    foreach (RefineProcess q in sim.RefineQueue)
+                        if (q == r.Process)
+                        {
+                            advice.Text += $" {Cap(outName)} batch queued: wait.";
+                            return true;
+                        }
+                    if (firstBlocked == null) firstBlocked = r;
+                    if (pick == null && sim.RefineBlocker(r.Process) == null) pick = r;
+                }
+                if (pick != null) break;
+            }
+            if (pick == null)
+            {
+                if (firstBlocked != null)
+                    advice.Text += $" {Refining.ModuleName(firstBlocked.Module)} built: {sim.RefineBlocker(firstBlocked.Process)}";
+                return firstBlocked != null;
+            }
+            string made = NextStepAdvisor.Lower(pick.Output);
+            advice.Text += $" {Refining.ModuleName(pick.Module)} built: queue {made} from {NextStepAdvisor.Lower(pick.Input)} (needs {NextStepAdvisor.MassText(pick.InputKg)} {NextStepAdvisor.Lower(pick.Input)} per batch).";
+            if (!string.IsNullOrEmpty(advice.ButtonLabel) && advice.SecondaryAction == null)
+            {
+                advice.SecondaryLabel = advice.ButtonLabel;
+                advice.SecondaryAction = advice.ButtonAction;
+            }
+            RefineProcess process = pick.Process;
+            advice.ButtonLabel = $"Queue {made}";
+            advice.ButtonAction = () => sim.OrderRefine(process);
+            return true;
+        }
+
+        static void StandInStep(IPlanetSimulation sim, Material m, double shortKg, Action<BuildingType> showBuild, NextStepAdvisor.Advice advice, Far far)
         {
             BuildingType[] chain = m == Material.Copper ? new[] { BuildingType.AluminaPlant, BuildingType.Electrolyser }
                                  : m == Material.Lithium ? new[] { BuildingType.Electrolyser } : null;
@@ -374,12 +433,31 @@ namespace KardashevAscent.Presentation.UI
                 if (!next.HasValue && sim.RefineryCount(PlanetSimulation.KindOf(t)) == 0)
                     next = t;
             }
+            Material standIn = m == Material.Copper ? Material.Aluminium : Material.Sodium;
             if (!next.HasValue)
-                return;   // the refinery stands: the stand-in is already on offer
+            {
+                // the refinery stands: make the stand-in material when the colony lacks it
+                double ratio = m == Material.Copper ? StandIns.AluminiumPerCopperKg : StandIns.SodiumPerLithiumKg;
+                RefineStep(sim, standIn, Math.Max(0.0, shortKg) * ratio - sim.Materials[standIn], advice);
+                return;
+            }
             BuildingType build = next.Value;
+            string buildLabel = "Build " + BuildingCatalog.NameOf(build).ToLowerInvariant();
+            if (far.Is)
+            {
+                // the ore cannot be reached: the stand-in becomes the main advice, the reach advice and the camera move to the second button
+                string what2 = m == Material.Copper ? "an alumina plant + electrolyser" : "an electrolysis cell";
+                advice.Text = far.Head + $" {Cap(NextStepAdvisor.Lower(m))} is out of reach for now ({far.Where}). Build {what2}: {NextStepAdvisor.Lower(standIn)} stands in for {NextStepAdvisor.Lower(m)}."
+                              + (string.IsNullOrEmpty(far.Line) ? "" : " " + far.Line);
+                advice.SecondaryLabel = advice.ButtonLabel;
+                advice.SecondaryAction = advice.ButtonAction;
+                advice.ButtonLabel = buildLabel;
+                advice.ButtonAction = () => showBuild(build);
+                return;
+            }
             string what = m == Material.Copper ? "an alumina plant + electrolyser (aluminium stands in for copper)" : "an electrolysis cell (sodium stands in for lithium)";
             advice.Text += $" Or build {what}.";
-            advice.SecondaryLabel = "Build " + BuildingCatalog.NameOf(build).ToLowerInvariant();
+            advice.SecondaryLabel = buildLabel;
             advice.SecondaryAction = () => showBuild(build);
         }
     }
