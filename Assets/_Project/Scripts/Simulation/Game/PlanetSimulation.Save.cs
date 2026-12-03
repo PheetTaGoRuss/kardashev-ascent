@@ -62,7 +62,7 @@ namespace KardashevAscent.Simulation.Game
             foreach (var mo in measureOrders)
                 state.MeasureOrders.Add(new MeasureOrderRecord { Parameter = mo.Parameter, Tile = mo.Tile });
             foreach (var mo in orders.Mining)
-                state.MiningOrders.Add(new MiningOrderRecord { Tile = mo.Tile, Material = mo.Material });
+                state.MiningOrders.Add(new MiningOrderRecord { Tile = mo.Tile, Material = mo.Material, TargetKg = MiningTargetKg(mo.Tile, mo.Material), PausedAtTarget = IsMiningPausedAtTarget(mo.Tile, mo.Material) });
             foreach (Material m in Resources.Materials.All)
                 if (Materials[m] > 0.0)
                     state.MaterialsKg.Add(new MaterialRecord { Material = m, Kg = Materials[m] });
@@ -380,12 +380,16 @@ namespace KardashevAscent.Simulation.Game
                 foreach (int tile in state.SurveyOrders)
                     if (tile >= 0 && tile < TileCount && !Deposits.IsSurveyed(tile) && !orders.HasSurvey(tile))
                         orders.AddSurvey(tile);
+            miningTargets.Clear();
             if (state.MiningOrders != null)
                 foreach (MiningOrderRecord o in state.MiningOrders)
                     if (o.Tile >= 0 && o.Tile < TileCount && Deposits.IsKnown(o.Tile, o.Material) && Deposits.GradeOf(o.Tile, o.Material) > 0.0
                         && !Deposits.IsExhausted(o.Tile, o.Material)
                         && !orders.HasMining(o.Tile, o.Material))
+                    {
                         orders.AddMining(o.Tile, o.Material);
+                        if (o.TargetKg > 0.0) miningTargets[(o.Tile, o.Material)] = (o.TargetKg, o.PausedAtTarget);
+                    }
             if (state.FieldWork != null)
                 foreach (FieldWorkRecord f in state.FieldWork)
                     fieldWork[new WorkTask(f.Kind, f.Tile, f.Slot)] = Math.Max(0.0, f.Hours);
