@@ -115,6 +115,7 @@ namespace KardashevAscent.Presentation.UI
                 if (anyKind) list.Add(new Entry { Label = "Made", Series = "energy.made", Unit = Kwh, Divisor = 1000.0, Stacked = true });
                 Add("Made (total)", "energy.made", Kwh, 1000.0, false, UiPalette.Accent);
                 Add("Used", "energy.used", Kwh, 1000.0, false, UiPalette.Cool);
+                Add("Waste heat", "energy.heat", Kwh, 1000.0, false, UiPalette.Critical);
                 Add("Curtailed", "energy.curtailed", Kwh, 1000.0, false, UiPalette.Warning);
                 Add("Stored", "energy.stored", "kWh", 1000.0, false, UiPalette.Good);
                 Add("Balance", "energy.balance", Kwh, 1000.0, false, UiPalette.Cool);

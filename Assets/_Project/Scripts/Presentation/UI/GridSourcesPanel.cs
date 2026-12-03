@@ -110,6 +110,10 @@ namespace KardashevAscent.Presentation.UI
             var loadItems = new List<Item>();
             foreach (var l in loads) loadItems.Add(l.Item);
             AddGroup("loads", $"Loads · {loadItems.Count} · {Format.Power(total)}", loadItems);
+            // waste heat: conversion (reactors, RTGs) and lines are kept by the simulation; what remains is the heat of the power used (LedgerUse), as the code defines it
+            double heat = sim.TotalWasteHeatW, conversion = sim.ConversionHeatW, lines = sim.LineHeatW;
+            double use = Math.Max(0.0, heat - conversion - lines);
+            items.Add(new Item { Key = "heat", Text = $"Waste heat · {Format.Power(heat)} · conversion {Format.Power(conversion)} · lines {Format.Power(lines)} · use {Format.Power(use)}", Header = true, Group = "heat" });
         }
 
         void AddGroup(string group, string head, List<Item> rows)

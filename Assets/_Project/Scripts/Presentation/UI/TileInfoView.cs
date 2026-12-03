@@ -30,6 +30,7 @@ namespace KardashevAscent.Presentation.UI
         static readonly string[] MonthNames = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12" };
 
         VisualElement panelRoot, monthly, monthLabels, groundActions;
+        Label heatText;   // "Waste heat: X kW, +Y mK", only where heat is released
         Label supplyText;   // "no load can reach this tile", only when true
         VisualElement reachRow; Label reachText; Button reachGo;   // where one charger would open it, with a Go button
         int reachGoTile = -1;
@@ -92,6 +93,7 @@ namespace KardashevAscent.Presentation.UI
                 measuredHead = new Label("MEASURED HERE (F7 Knowledge)"); measuredHead.AddToClassList("heading"); measuredHead.AddToClassList("section");
                 measuredText = new Label(); measuredText.AddToClassList("caption"); measuredText.AddToClassList("wrap");
                 measuredMore = new Button(() => { measuredOpen = !measuredOpen; shownTile = -1; }) { text = "more" }; measuredMore.AddToClassList("small-button");
+                heatText = new Label(); heatText.AddToClassList("caption"); heatText.AddToClassList("wrap"); heatText.style.display = DisplayStyle.None;
                 supplyText = new Label(); supplyText.AddToClassList("caption"); supplyText.AddToClassList("wrap");
                 supplyText.style.color = UiPalette.Warning; supplyText.style.display = DisplayStyle.None;
                 reachRow = new VisualElement(); reachRow.style.flexDirection = FlexDirection.Row; reachRow.style.alignItems = Align.Center; reachRow.style.display = DisplayStyle.None;
@@ -99,7 +101,7 @@ namespace KardashevAscent.Presentation.UI
                 reachGo = new Button(() => { if (reachGoTile >= 0 && picker != null) picker.Select(reachGoTile); }) { text = "Go" }; reachGo.AddToClassList("small-button");
                 reachWorkshop = new Button(ReachAdviceCache.OpenUpgrades) { text = "Upgrade a robot (G)" }; reachWorkshop.AddToClassList("small-button"); reachWorkshop.style.display = DisplayStyle.None;
                 reachRow.Add(reachText); reachRow.Add(reachGo); reachRow.Add(reachWorkshop);
-                foreach (VisualElement e in new VisualElement[] { measuredMore, measuredText, measuredHead, storageMore, storageText, storageHead, weatherForecast, weatherNow, weatherHead, reachRow, supplyText })
+                foreach (VisualElement e in new VisualElement[] { measuredMore, measuredText, measuredHead, storageMore, storageText, storageHead, weatherForecast, weatherNow, weatherHead, reachRow, heatText, supplyText })
                     parent.Insert(at, e);
             }
             landingText = root.Q<Label>("landing-text");
@@ -162,6 +164,7 @@ namespace KardashevAscent.Presentation.UI
             {
                 int under = overviewTab.IndexOf(statRow) + 1;
                 if (reachRow != null) overviewTab.Insert(under, reachRow);
+                if (heatText != null) overviewTab.Insert(under, heatText);
                 if (supplyText != null) overviewTab.Insert(under, supplyText);
             }
             groundChips = new VisualElement();
@@ -743,6 +746,13 @@ namespace KardashevAscent.Presentation.UI
             if (reachWorkshop != null) reachWorkshop.style.display = upgrade && !string.IsNullOrEmpty(text) ? DisplayStyle.Flex : DisplayStyle.None;
         }
 
+        /// <summary>"Waste heat: X kW, +Y mK" (below 0.1 K) or "+Y K" (from 0.1 K up).</summary>
+        static string HeatLine(double watts, double warmingK)
+        {
+            string warm = warmingK >= 0.1 ? $"+{warmingK:0.##} K" : $"+{warmingK * 1000.0:0.##} mK";
+            return $"Waste heat: {watts / 1000.0:0.##} kW, {warm}";
+        }
+
         void Refresh(IPlanetSimulation sim, int tile)
         {
             TileInfo info = sim.GetTile(tile);
@@ -754,6 +764,13 @@ namespace KardashevAscent.Presentation.UI
                 supplyText.text = unreachable != null ? "⚠ " + unreachable : "";
                 supplyText.style.display = unreachable != null ? DisplayStyle.Flex : DisplayStyle.None;
                 RefreshReach(sim, tile, unreachable != null && tile != sim.BaseTileId);
+            }
+
+            if (heatText != null)
+            {
+                double heatW = sim.TileWasteHeatW(tile);
+                heatText.text = heatW > 0.0 ? HeatLine(heatW, sim.TileWarmingK(tile)) : "";
+                heatText.style.display = heatW > 0.0 ? DisplayStyle.Flex : DisplayStyle.None;
             }
 
             double kwh = lightMap != null ? lightMap.ValueAt(tile) : double.NaN;
