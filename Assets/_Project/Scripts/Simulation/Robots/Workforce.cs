@@ -1175,7 +1175,7 @@ namespace KardashevAscent.Simulation.Robots
         void UpdateBook(Dictionary<WorkTask, WorkTask> open)
         {
             Tasks.Close(new HashSet<WorkTask>(open.Keys), NowHours);
-            tooFar.Clear();
+            tooFar.Clear(); farForFreeOnly.Clear();
             foreach (WorkTask t in open.Values)
             {
                 TaskRecord rec = Tasks.Touch(t);
@@ -1233,7 +1233,7 @@ namespace KardashevAscent.Simulation.Robots
         /// <summary>The true reason a facility has no crew. "Every robot that could do it is busy" only when no capable robot is free; otherwise it names what keeps the free ones off it.</summary>
         string WhyNobodyTakesIt(WorkTask t)
         {
-            int busy = 0, notFree = 0, outOfRange = 0, otherFacility = 0, free = 0;
+            int busy = 0, notFree = 0, outOfRange = 0, outOfReach = 0, otherFacility = 0, free = 0;
             foreach (Robot r in KindRobotsOf(t.Kind).Enabled)
             {
                 if (r.Task.HasValue || r.OnTemporaryTask || r.ReservedTask.HasValue) busy++;
@@ -1242,15 +1242,17 @@ namespace KardashevAscent.Simulation.Robots
                 {
                     RobotGroup g = GetGroup(r.GroupId);
                     if (EffectiveProgram(r) == OperatingProgram.Facility && g.FacilityTile.HasValue && t.Tile != g.FacilityTile.Value) otherFacility++;
-                    else outOfRange++;
+                    else if (InRangeWhenCharged(r, t)) outOfRange++;
+                    else outOfReach++;
                 }
                 else free++;
             }
             if (free > 0) return $"{free} free robot(s) could take it and the next planning step will assign them";
-            if (outOfRange + otherFacility > 0)
+            if (outOfRange + outOfReach + otherFacility > 0)
             {
                 var parts = new List<string>();
                 if (outOfRange > 0) parts.Add($"{outOfRange} idle robot(s) are out of range on their current charge");
+                if (outOfReach > 0) parts.Add($"{outOfReach} idle robot(s) are too far even on a full charge");
                 if (otherFacility > 0) parts.Add($"{otherFacility} idle robot(s) are tied to another facility");
                 return string.Join(", ", parts);
             }
@@ -1283,19 +1285,26 @@ namespace KardashevAscent.Simulation.Robots
             if (!anyInRange) { tooFar.Add(t); reason = "too far: no robot can drive there and back to a charger"; return TaskState.Blocked; }
             if (!anyRunning) { reason = "every robot that could do it is paused"; return TaskState.Paused; }
             // robots with nothing to do that the dispatch check rejects for their present charge (many of them are about to charge up for it) are not busy: say so
-            bool anyFree = false, anyFreeInRange = false;
+            bool anyFree = false, anyFreeInRange = false, anyFreeWhenCharged = false;
             foreach (Robot r in who.Enabled)
             {
                 if (r.Task.HasValue || r.OnTemporaryTask || r.ReservedTask.HasValue || r.IsShutDown || r.ManualTarget.HasValue || Paused(r)) continue;
                 anyFree = true;
                 if (InRange(r, t)) { anyFreeInRange = true; break; }
+                if (!anyFreeWhenCharged && InRangeWhenCharged(r, t)) anyFreeWhenCharged = true;
             }
-            reason = anyFree && !anyFreeInRange ? "free robots can't reach it on one charge" : "waiting for a free robot";
+            // Stranded robots (2026-12-04): only busy or broken robots could reach it, and every free one is too far even on a full battery (on the bot's Mars eight idle
+            // robots sat at an outpost 50 hours out while home hauls and the copper mine waited for the two busy ones near home): it counts as far for the free ones, so one
+            // of them moves toward it through chargers (PlanRelocations), but only a robot with no work it could reach from where it stands.
+            if (anyFree && !anyFreeInRange && !anyFreeWhenCharged) { tooFar.Add(t); farForFreeOnly.Add(t); reason = "free robots can't reach it even on a full charge: one moves toward it through chargers"; }
+            else reason = anyFree && !anyFreeInRange ? "free robots can't reach it on one charge" : "waiting for a free robot";
             return TaskState.Available;
         }
 
         /// <summary>Tasks that no robot could reach even with a full battery, as the task book found them in this step (the ones robots may move toward through chargers).</summary>
         readonly HashSet<WorkTask> tooFar = new HashSet<WorkTask>();
+        /// <summary>The far tasks some busy or broken robot could reach but no free one could, even on a full battery: only a robot with nothing it could reach moves toward them.</summary>
+        readonly HashSet<WorkTask> farForFreeOnly = new HashSet<WorkTask>();
         double relocationPlannedAt = double.NegativeInfinity;
         /// <summary>The longest hop on a chain of chargers, as a share of a full battery with the 20 % reserve: a hop near 1 would trip the keep-enough-to-get-back
         /// rule halfway (from the middle the nearest charger is half a hop away) and turn the robot round ([rule] TBD).</summary>
@@ -1327,6 +1336,17 @@ namespace KardashevAscent.Simulation.Robots
             relocationPlannedAt = NowHours;
             var far = new List<WorkTask>(tooFar);
             far.Sort((a, b) => a.Order != b.Order ? a.Order.CompareTo(b.Order) : a.Tile != b.Tile ? a.Tile.CompareTo(b.Tile) : a.Slot.CompareTo(b.Slot));
+            HashSet<WorkTask> staffed = null;
+            var stranded = new Dictionary<Robot, bool>();
+            bool Stranded(Robot r)   // no unstaffed open task it could do from where it stands, even after charging
+            {
+                if (stranded.TryGetValue(r, out bool st)) return st;
+                if (staffed == null) { staffed = new HashSet<WorkTask>(); foreach (Robot q in robots) if (q.Task.HasValue) staffed.Add(q.Task.Value); }
+                st = true;
+                foreach (WorkTask o in open.Keys)
+                    if (!staffed.Contains(o) && Capable(r, o.Kind) && ProgramPriority(r, o.Kind) != TaskPriority.Disabled && InRangeWhenCharged(r, o)) { st = false; break; }
+                return stranded[r] = st;
+            }
             foreach (WorkTask t in far)
             {
                 if (!open.ContainsKey(t) || !heading.Add(t.Tile)) continue;   // one robot toward each far tile at a time
@@ -1339,6 +1359,7 @@ namespace KardashevAscent.Simulation.Robots
                     OperatingProgram program = EffectiveProgram(r);
                     if (program == OperatingProgram.TaskQueue || (program == OperatingProgram.Facility && GetGroup(r.GroupId).FacilityTile.HasValue)) continue;
                     if (Movement.HoursToChargerFor(r)[r.Tile] > 1e-9) continue;   // it sets off from a charger
+                    if (farForFreeOnly.Contains(t) && !Stranded(r)) continue;   // a robot with work in reach stays for it
                     var (next, hops) = ChargerChainToward(r, t);
                     if (next >= 0 && hops < bestHops) { best = r; bestNext = next; bestHops = hops; }
                 }
