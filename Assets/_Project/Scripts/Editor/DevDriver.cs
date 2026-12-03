@@ -261,6 +261,30 @@ namespace KardashevAscent.EditorTools
                     else Log("tile: needs a tile id and a running game");
                     return true;
                 }
+                case "gridlog":
+                {
+                    // gridlog: every energy source (largest first) and every named load, plain numbers in W and Wh, then the totals
+                    var sim = Runner()?.Simulation as Simulation.Game.PlanetSimulation;
+                    if (sim == null) { Log("gridlog: needs a running game"); return true; }
+                    var inv = System.Globalization.CultureInfo.InvariantCulture;
+                    var srcs = new System.Collections.Generic.List<Simulation.Energy.IEnergySource>(sim.EnergySources);
+                    srcs.Sort((a, b) => b.State.OutputW.CompareTo(a.State.OutputW));
+                    double srcW = 0.0, loadW = 0.0;
+                    foreach (var s in srcs)
+                    {
+                        var st = s.State;
+                        srcW += st.OutputW;
+                        Log(string.Format(inv, "GRID src kind={0} id={1} W={2} units={3} stored={4} cap={5}", s.Kind, s.Id, st.OutputW, st.Units, st.StoredWh, st.CapacityWh));
+                    }
+                    foreach (var e in sim.GridEntries())
+                    {
+                        if (e.Kind != Simulation.Energy.GridEntryKind.Load) continue;
+                        loadW += e.W;
+                        Log(string.Format(inv, "GRID load kind={0} id={1} W={2} req={3}", e.Kind, e.Id, e.W, e.RequestedW));
+                    }
+                    Log(string.Format(inv, "GRID total src={0} load={1}", srcW, loadW));
+                    return true;
+                }
                 case "reachopen":
                 {
                     // reachopen <tile>: what the tile panel's reach line is built from, to the log

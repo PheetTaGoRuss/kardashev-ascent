@@ -20,6 +20,7 @@ namespace KardashevAscent.Simulation.Game
         // the day being recorded
         readonly double[] recMadeWh = new double[SourceKinds.Length];
         double recTotalWh, recUsedWh, recCurtailedWh, recStoredDeltaWh;
+        double recHeatWh;
         int recUpgrades, recLost, lostSeen;
         // materials mined and used before the mass book last started, and what it showed when the day began
         readonly double[] recMinedKg = new double[KardashevAscent.Simulation.Resources.Materials.All.Length], recUsedKg = new double[KardashevAscent.Simulation.Resources.Materials.All.Length];
@@ -44,6 +45,7 @@ namespace KardashevAscent.Simulation.Game
             recUsedWh += KardashevPowerW * hours;
             recCurtailedWh += CurtailedW * hours;
             recStoredDeltaWh += BatteryStoredRateW * hours;
+            recHeatWh += TotalWasteHeatW * hours;
         }
 
         void BookTotals(Material m, out double mined, out double used)
@@ -63,6 +65,7 @@ namespace KardashevAscent.Simulation.Game
             Records.Put("energy.used", recUsedWh);
             Records.Put("energy.curtailed", recCurtailedWh);
             Records.Put("energy.stored", Grid.Battery.StoredWh);
+            Records.Put("energy.heat", recHeatWh);
             Records.Put("energy.balance", recTotalWh - recUsedWh - recCurtailedWh - recStoredDeltaWh);
 
             var held = new double[KardashevAscent.Simulation.Resources.Materials.All.Length];
@@ -100,13 +103,14 @@ namespace KardashevAscent.Simulation.Game
             Records.CloseDay();
 
             Array.Clear(recMadeWh, 0, recMadeWh.Length);
-            recTotalWh = recUsedWh = recCurtailedWh = recStoredDeltaWh = 0.0;
+            recTotalWh = recUsedWh = recCurtailedWh = recStoredDeltaWh = recHeatWh = 0.0;
             recUpgrades = 0; recLost = 0; lostSeen = RobotsDestroyed;
         }
 
         void CaptureRecords(SimulationState state)
         {
             state.RecordDays = Records.Days;
+            state.RecordDayHeatWh = recHeatWh;
             state.Records = Records.Capture();
             var day = new List<double>(recMadeWh) { recTotalWh, recUsedWh, recCurtailedWh, recStoredDeltaWh, recUpgrades, recLost + RobotsDestroyed - lostSeen };
             state.RecordDayEnergy = day;
@@ -125,6 +129,7 @@ namespace KardashevAscent.Simulation.Game
             bool has = state.Version >= 75;
             Records.Restore(has ? state.RecordDays : 0, has ? state.Records : null);
             Array.Clear(recMadeWh, 0, recMadeWh.Length);
+            recHeatWh = has ? state.RecordDayHeatWh : 0.0;
             recTotalWh = recUsedWh = recCurtailedWh = recStoredDeltaWh = 0.0; recUpgrades = 0; recLost = 0; lostSeen = RobotsDestroyed;
             var day = has ? state.RecordDayEnergy : null;
             int n = SourceKinds.Length;
