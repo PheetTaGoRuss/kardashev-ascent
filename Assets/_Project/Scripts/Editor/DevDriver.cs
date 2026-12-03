@@ -542,6 +542,23 @@ namespace KardashevAscent.EditorTools
                     Log("NEXTSTEP none");
                     return true;
                 }
+                case "nextstep2":
+                {
+                    // nextstep2: press the NEXT STEP card's SECONDARY button (for example "Build electrolysis cell"), and log it.
+                    foreach (var doc in UnityEngine.Object.FindObjectsByType<UnityEngine.UIElements.UIDocument>(FindObjectsSortMode.None))
+                    {
+                        var root = doc.rootVisualElement; if (root == null) continue;
+                        var button2 = root.Q<UnityEngine.UIElements.Button>("advisor-button2");
+                        if (button2 == null) continue;
+                        bool shown2 = button2.resolvedStyle.display != UnityEngine.UIElements.DisplayStyle.None && button2.worldBound.width > 0f;
+                        Log($"NEXTSTEP2 button2=\"{(shown2 ? button2.text : "-")}\"");
+                        if (shown2)
+                            using (var e = UnityEngine.UIElements.NavigationSubmitEvent.GetPooled()) { e.target = button2; button2.SendEvent(e); }
+                        return true;
+                    }
+                    Log("NEXTSTEP2 none");
+                    return true;
+                }
                 case "solvesurvey":
                 {
                     // solvesurvey: answer every open survey puzzle the way a careful player would (each material's mean of the core assays), for advice-only replays.

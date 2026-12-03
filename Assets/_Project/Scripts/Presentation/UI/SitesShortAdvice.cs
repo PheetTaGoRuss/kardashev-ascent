@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using KardashevAscent.Simulation.Game;
+using KardashevAscent.Simulation.Planet;
 using KardashevAscent.Simulation.Resources;
 
 namespace KardashevAscent.Presentation.UI
@@ -119,6 +120,8 @@ namespace KardashevAscent.Presentation.UI
                 }
                 return;
             }
+            if (PendingCoresTile(sim, home) == home && CoresStep(sim, home, advice))
+                return;
             if (!map.IsSurveyed(home) && !sim.IsSurveyOrdered(home))
             {
                 advice.Text += $" Survey your tile to find {name}.";
@@ -129,9 +132,7 @@ namespace KardashevAscent.Presentation.UI
             (int Tile, int Distance) near = Nearest(sim, home, m);
             if (near.Tile < 0)
             {
-                advice.Text += $" No tile with {name} is known yet: survey more ground.";
-                advice.ButtonLabel = "Guide";
-                advice.ButtonAction = () => GuideWindow.Open(Materials.Name(m));
+                SurveyStep(sim, home, m, name, select, advice);
                 return;
             }
             int t = near.Tile;
@@ -203,6 +204,152 @@ namespace KardashevAscent.Presentation.UI
             {
                 var (tile, d) = queue.Dequeue();
                 if (tile != home && sim.IsOpenGround(tile) && map.IsKnown(tile, m) && map.GradeOf(tile, m) > 0.0 && !map.IsExhausted(tile, m))
+                    return (tile, d);
+                foreach (int n in sphere.Neighbors[tile])
+                    if (seen.Add(n))
+                        queue.Enqueue((n, d + 1));
+            }
+            return (-1, 0);
+        }
+
+        // ---- no known tile: name the likeliest unsurveyed tile to survey ----
+
+        /// <summary>The tile of the first open survey puzzle (the base tile first), or -1.</summary>
+        static int PendingCoresTile(IPlanetSimulation sim, int home)
+        {
+            int first = -1;
+            foreach (SurveyPuzzle p in sim.SurveyPuzzles)
+            {
+                if (p.Tile == home) return home;
+                if (first < 0) first = p.Tile;
+            }
+            return first;
+        }
+
+        /// <summary>Rock cores wait to be assayed (the base tile first): point at Research. False when none wait.</summary>
+        static bool CoresStep(IPlanetSimulation sim, int home, NextStepAdvisor.Advice advice)
+        {
+            int cores = PendingCoresTile(sim, home);
+            if (cores < 0) return false;
+            advice.Text += $" A robot brought back rock cores from tile {cores}: open Research and finish the survey to learn what is in the ground.";
+            advice.ButtonLabel = "Research";
+            advice.ButtonAction = () => { PuzzleShelf.Focus(PuzzleShelf.SurveyKey(cores)); SystemTabs.Open("research"); };
+            return true;
+        }
+
+        static void SurveyStep(IPlanetSimulation sim, int home, Material m, string name, Action<int> select, NextStepAdvisor.Advice advice)
+        {
+            if (CoresStep(sim, home, advice))
+                return;
+            (int Tile, int Distance) cand = Candidate(sim, home, m);
+            if (cand.Tile < 0)
+            {
+                advice.Text += $" No tile with {name} is known yet: survey more ground.";
+                advice.ButtonLabel = "Guide";
+                advice.ButtonAction = () => GuideWindow.Open(Materials.Name(m));
+                return;
+            }
+            int t = cand.Tile;
+            string where = $"Tile {t} ({cand.Distance} tile{(cand.Distance == 1 ? "" : "s")} away, {LikelyText(sim, t)})";
+            ReachAdvice reach = ReachAdviceCache.For(sim, t);
+            bool outOfReach = reach.Kind != ReachKind.Nothing && reach.Kind != ReachKind.InReach;
+            if (outOfReach)
+            {
+                string line = ReachAdviceCache.Line(reach);
+                advice.Text += $" No {name} found yet. {where} is a likely spot to survey. {line}".TrimEnd();
+                int go = ReachAdviceCache.GoTile(reach);
+                if (ReachAdviceCache.NeedsUpgrade(reach))
+                {
+                    advice.ButtonLabel = "Upgrade a robot (G)";
+                    advice.ButtonAction = ReachAdviceCache.OpenUpgrades;
+                }
+                else if (select != null)
+                {
+                    int target = go >= 0 ? go : t;
+                    advice.ButtonLabel = $"Go to tile {target}";
+                    advice.ButtonAction = () => select(target);
+                }
+                return;
+            }
+            if (sim.IsSurveyOrdered(t))
+            {
+                advice.Text += $" Surveying tile {t} for {name}: wait.";
+                return;
+            }
+            advice.Text += $" No {name} found yet. {where} is a likely spot: survey it.";
+            advice.ButtonLabel = $"Survey tile {t}";
+            advice.ButtonAction = () =>
+            {
+                select?.Invoke(t);
+                if (!sim.IsSurveyOrdered(t)) sim.OrderSurvey(t);
+            };
+        }
+
+        /// <summary>Does this tile look like where the material forms? The terrain list is the one the guide page prints (<see cref="GuideBook.GroundsWith"/>); lithium also needs
+        /// no sea next to the tile and high ground beside it (the rule the deposit generator and the guide share, DepositMap.IsLithiumGround / IsHighNeighbour).</summary>
+        static bool Likely(IPlanetSimulation sim, int tile, Material m, List<TerrainType> grounds)
+        {
+            if (!grounds.Contains(sim.GetTile(tile).Terrain)) return false;
+            if (m != Material.Lithium) return true;
+            bool high = false;
+            foreach (int n in sim.Sphere.Neighbors[tile])
+            {
+                TerrainType nt = sim.GetTile(n).Terrain;
+                if (Terrains.IsWater(nt)) return false;
+                high |= DepositMap.IsHighNeighbour(nt);
+            }
+            return high;
+        }
+
+        /// <summary>"lowland" or, beside high ground, "lowland, inland next to highland".</summary>
+        static string LikelyText(IPlanetSimulation sim, int tile)
+        {
+            string terrain = Terrains.Name(sim.GetTile(tile).Terrain).ToLowerInvariant();
+            foreach (int n in sim.Sphere.Neighbors[tile])
+                if (DepositMap.IsHighNeighbour(sim.GetTile(n).Terrain))
+                    return $"{terrain}, inland next to {Terrains.Name(sim.GetTile(n).Terrain).ToLowerInvariant()}";
+            return terrain;
+        }
+
+        static IPlanetSimulation candFor;
+        static long candHour = long.MinValue;
+        static readonly Dictionary<Material, (int Tile, int Distance)> candCache = new Dictionary<Material, (int, int)>();
+
+        static (int Tile, int Distance) Candidate(IPlanetSimulation sim, int home, Material m)
+        {
+            long hour = (long)Math.Floor(sim.TimeHours);
+            if (!ReferenceEquals(sim, candFor) || hour != candHour)
+            {
+                candCache.Clear();
+                candFor = sim;
+                candHour = hour;
+            }
+            if (candCache.TryGetValue(m, out var hit) && (hit.Tile < 0 || !sim.Deposits.IsSurveyed(hit.Tile)))
+                return hit;   // a surveyed (empty) tile drops out at once and the next one is searched
+            (int Tile, int Distance) found = SearchCandidate(sim, home, m);
+            candCache[m] = found;
+            return found;
+        }
+
+        /// <summary>Breadth-first from the base: the nearest unsurveyed land tile where the material is likely, with no cores waiting. At most <see cref="SearchCap"/> tiles are visited.</summary>
+        static (int Tile, int Distance) SearchCandidate(IPlanetSimulation sim, int home, Material m)
+        {
+            var sphere = sim.Sphere;
+            DepositMap map = sim.Deposits;
+            if (sphere == null || map == null || home < 0 || home >= sphere.TileCount)
+                return (-1, 0);
+            List<TerrainType> grounds = GuideBook.GroundsWith(m);
+            if (grounds.Count == 0)
+                return (-1, 0);
+            var puzzleTiles = new HashSet<int>();
+            foreach (SurveyPuzzle p in sim.SurveyPuzzles) puzzleTiles.Add(p.Tile);
+            var seen = new HashSet<int> { home };
+            var queue = new Queue<(int Tile, int Distance)>();
+            queue.Enqueue((home, 0));
+            while (queue.Count > 0 && seen.Count <= SearchCap)
+            {
+                var (tile, d) = queue.Dequeue();
+                if (tile != home && !sim.GetTile(tile).IsWater && !map.IsSurveyed(tile) && !puzzleTiles.Contains(tile) && Likely(sim, tile, m, grounds))
                     return (tile, d);
                 foreach (int n in sphere.Neighbors[tile])
                     if (seen.Add(n))
