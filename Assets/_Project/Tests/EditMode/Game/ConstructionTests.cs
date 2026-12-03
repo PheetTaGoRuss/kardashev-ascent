@@ -95,7 +95,21 @@ namespace KardashevAscent.Simulation.Tests.Game
             Assert.AreEqual(1.0, c.MaterialShare(1, 0), 0.0);
             Assert.AreEqual(0.0, c.RemainingAt(1, 0).TotalKg, 0.0);
             Assert.IsTrue(Construction.OnlyDustLeft(Bill(1000.0, 10.0), 1.0 - 1e-7));
-            Assert.IsFalse(Construction.OnlyDustLeft(Bill(1000.0, 10.0), 1.0 - 1e-5), "a hundredth of a kilogram is not dust");
+            Assert.IsFalse(Construction.OnlyDustLeft(Bill(1000.0, 10.0), 1.0 - 1e-3), "a kilogram is not dust");
+        }
+
+        [Test]
+        public void Pay_ASolarPanelPaidTo99995_IsPaidInFull_ThoughGramsAreOwed()
+        {
+            // Mars bot, 2026-12-03: eight sites paid to 0.99995 owed 2 to 13 g of rock and iron, which no haul under the 5 kg minimum brings;
+            // none was open work and nothing was built for two years. Grams over the one-gram dust, under a ten-thousandth of the bill.
+            var c = new Construction();
+            c.Start(1, 0, Bill(1035.0, 103.5), 5.0);
+            c.Pay(Stock(1035.0 * (1.0 - 5e-5), 103.5), null);
+            Assert.Greater(1035.0 * (1.0 - c.MaterialShare(1, 0)), Construction.DustKg, "the setup owes more than a gram");
+            c.Pay(Stock(0.0, 0.0), null);
+            Assert.AreEqual(1.0, c.MaterialShare(1, 0), 0.0);
+            Assert.IsTrue(Construction.OnlyDustLeft(Bill(1035.0, 103.5), 1.0 - 5e-5));
         }
 
         [Test]

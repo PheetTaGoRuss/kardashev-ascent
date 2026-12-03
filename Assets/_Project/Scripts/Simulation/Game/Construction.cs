@@ -185,10 +185,15 @@ namespace KardashevAscent.Simulation.Game
         /// <summary>Less than this of a material still owed is dust, kg (one gram, [rule]): no haul or pile can deliver it.</summary>
         public const double DustKg = 1e-3;
 
-        /// <summary>Whether what a site still owes is only dust: every material under <see cref="DustKg"/> (or the share within a billionth of 1).</summary>
+        /// <summary>Less than this share of a bill still owed is dust ([rule]: a ten-thousandth, 0.1 kg of a solar panel's 1035 kg of rock): no haul delivers it, since a load
+        /// under the 5 kg haul minimum is never sent. Sites paid to 0.99995 owed a few grams of rock and iron that their tiles never had; none was open work, and on Mars
+        /// the bot built nothing for the last two of five years with the first eight sites of the queue stuck that way (2026-12-03).</summary>
+        public const double DustShare = 1e-4;
+
+        /// <summary>Whether what a site still owes is only dust: every material under <see cref="DustKg"/>, or the share within <see cref="DustShare"/> of 1.</summary>
         public static bool OnlyDustLeft(MaterialBill bill, double share)
         {
-            if (share >= 1.0 - 1e-9) return true;
+            if (share >= 1.0 - DustShare) return true;
             if (bill == null) return true;
             double left = 1.0 - share;
             foreach (var (m, kg) in bill.Items())
