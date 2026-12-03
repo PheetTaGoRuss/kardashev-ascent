@@ -76,10 +76,10 @@ namespace KardashevAscent.Simulation.Game
         /// <summary>Surplus thrown away because the battery is full or at its power limit, W.</summary>
         double CurtailedW { get; }
 
-        /// <summary>Energy thrown away so far in the current day (resets at the day boundary of <see cref="DayAveragePowerW"/>), Wh. Read-only bookkeeping, not saved.</summary>
+        /// <summary>Energy thrown away so far in the current day (resets at the day boundary of <see cref="DayAveragePowerW"/>), Wh. Read from the daily history.</summary>
         double CurtailedWhToday { get; }
 
-        /// <summary>Energy thrown away over the last complete day, Wh (0 until the first day ends). Not saved.</summary>
+        /// <summary>Energy thrown away over the last complete day, Wh (0 until the first day ends). Saved with the daily history.</summary>
         double CurtailedWhYesterday { get; }
 
         /// <summary>True while demand is not being met (generation + battery fall short).</summary>

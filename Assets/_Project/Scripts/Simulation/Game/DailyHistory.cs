@@ -56,6 +56,14 @@ namespace KardashevAscent.Simulation.Game
             s.Values.Add((float)value);
         }
 
+        /// <summary>The newest value of a series, or 0.</summary>
+        public double Latest(string name)
+        {
+            if (!series.TryGetValue(name, out DailySeriesRecord s) || Days == 0) return 0.0;
+            int at = Days - 1 - s.Start;
+            return at >= 0 && at < s.Values.Count ? s.Values[at] : 0.0;
+        }
+
         /// <summary>The day is written: move to the next.</summary>
         internal void CloseDay()
         {
