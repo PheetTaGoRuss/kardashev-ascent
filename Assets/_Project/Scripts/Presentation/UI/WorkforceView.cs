@@ -153,12 +153,33 @@ namespace KardashevAscent.Presentation.UI
         }
         bool scrollToPriorityRow;
 
+        /// <summary>
+        /// Scroll to an element once, later (after a layout). Skips quietly unless the element is a descendant of the scroll view's content container
+        /// (a rebuild may have replaced it); a scheduled action that throws would be run again every tick, so this one pauses itself first.
+        /// </summary>
+        static void ScrollOnce(ScrollView sv, VisualElement target, long delayMs)
+        {
+            if (sv == null || target == null) return;
+            IVisualElementScheduledItem item = null;
+            item = sv.schedule.Execute(() =>
+            {
+                item?.Pause();
+                for (VisualElement e = target.parent; e != null; e = e.parent)
+                    if (e == sv.contentContainer)
+                    {
+                        sv.ScrollTo(target);
+                        return;
+                    }
+            });
+            item.ExecuteLater(delayMs);
+        }
+
         void ScrollToTasks()
         {
             ScrollView sv = panelRoot?.Q<ScrollView>("scroll");
             if (sv == null || tasksHolder == null) return;
             if (inspectedRobotId >= 0) CloseInspect();
-            sv.schedule.Execute(() => sv.ScrollTo(tasksHolder)).ExecuteLater(50);   // after the layout of a window that has just opened
+            ScrollOnce(sv, tasksHolder, 50);   // after the layout of a window that has just opened
         }
 
         public void SetVisible(bool visible)
@@ -186,7 +207,7 @@ namespace KardashevAscent.Presentation.UI
                 scrollToPriorityRow = false;
                 ScrollView sv = panelRoot?.Q<ScrollView>("scroll");
                 VisualElement row = priorityRowToShow;
-                if (sv != null) sv.schedule.Execute(() => sv.ScrollTo(row)).ExecuteLater(80);   // after the foldout has laid out
+                ScrollOnce(sv, row, 80);   // after the foldout has laid out
             }
             if (pendingTaskFocus) { pendingTaskFocus = false; ScrollToTasks(); }
         }

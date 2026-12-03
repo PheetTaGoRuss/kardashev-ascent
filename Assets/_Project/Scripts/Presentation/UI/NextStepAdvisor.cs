@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using KardashevAscent.Simulation.Civilization;
 using KardashevAscent.Simulation.Game;
 using KardashevAscent.Simulation.Resources;
@@ -38,6 +39,23 @@ namespace KardashevAscent.Presentation.UI
         {
             if (sim == null)
                 return null;
+            Advice a = EvaluateRules(sim, selectedTile, select, showStorage, showSolar, measureLatitude, buildPanels, showWorkshop, out bool afterStall);
+            if (!afterStall)
+                return a;   // a brownout or a stall comes alone
+            // Too much of a mined material: the main line when nothing else applies, else one note line under the main line (its button stays the main line's).
+            Advice surplus = SurplusAdvice(sim, sim.BaseTileId, sim.BillToBuild(BuildingType.SolarPanel));
+            if (surplus == null)
+                return a;
+            if (a == null)
+                return surplus;
+            a.Text += "\n" + surplus.Text;
+            return a;
+        }
+
+        static Advice EvaluateRules(IPlanetSimulation sim, int selectedTile, Action<int> select, Action showStorage, Action showSolar, Action measureLatitude,
+                                    Action buildPanels, Action showWorkshop, out bool afterStall)
+        {
+            afterStall = false;
             Advice dark = BrownoutAdvice(sim, showStorage, showSolar);
             if (dark != null)
                 return dark;
@@ -46,6 +64,7 @@ namespace KardashevAscent.Presentation.UI
             Advice stall = StallAdvice(sim, select, showStorage);
             if (stall != null)
                 return stall;
+            afterStall = true;
             Advice robot = RobotAdvice(sim, home, select, showWorkshop);
             if (robot != null)
                 return robot;
@@ -89,10 +108,6 @@ namespace KardashevAscent.Presentation.UI
                     };
                 }
             }
-
-            Advice switchOrder = SurplusAdvice(sim, home, panel);
-            if (switchOrder != null)
-                return switchOrder;
 
             if (missing != null && !missing.IsEmpty)
                 return MissingAdvice(sim, home, missing, panel, select);
@@ -178,6 +193,17 @@ namespace KardashevAscent.Presentation.UI
 
         static string Lower(Material m) => Materials.Name(m).ToLowerInvariant();
 
+        /// <summary>The tile where this material is being mined: the base tile if it is ordered there, else the tile of an open mining order for it, else -1.</summary>
+        static int MiningTile(IPlanetSimulation sim, int home, Material m)
+        {
+            if (home >= 0 && sim.IsMiningOrdered(home, m))
+                return home;
+            foreach (WorkTask t in sim.OpenWork())
+                if (t.Kind == TaskKind.Mine && t.Slot == (int)m && sim.IsMiningOrdered(t.Tile, m))
+                    return t.Tile;
+            return -1;
+        }
+
         /// <summary>
         /// A material is being mined that the colony already holds at least 3x what the next panel and the next robot need, while another needed
         /// material is short and can be mined on the base tile: say so, and swap the orders (the tile panel's Stop mining, then Mine).
@@ -193,23 +219,29 @@ namespace KardashevAscent.Presentation.UI
                 if (sim.IsMiningOrdered(home, m) && sim.Materials[m] > 0.0 && sim.Materials[m] >= 3.0 * need[m]
                     && (!surplus.HasValue || sim.Materials[m] > sim.Materials[surplus.Value]))
                     surplus = m;
-            if (!surplus.HasValue)
-                return null;
             Material? flood = null;
+            int floodTile = -1;
             foreach (Material m in Materials.Mined)
-                if (sim.IsMiningOrdered(home, m) && need[m] > 0.0 && sim.Materials[m] >= 10.0 * need[m]
-                    && (!flood.HasValue || sim.Materials[m] > sim.Materials[flood.Value]))
-                    flood = m;
+            {
+                if (need[m] <= 0.0 || sim.Materials[m] < 10.0 * need[m] || (flood.HasValue && sim.Materials[m] <= sim.Materials[flood.Value]))
+                    continue;
+                int at = MiningTile(sim, home, m);
+                if (at < 0) continue;
+                flood = m; floodTile = at;
+            }
             if (flood.HasValue && need.Minus(sim.Materials).IsEmpty)
             {
                 Material f = flood.Value;
+                int at = floodTile;
                 return new Advice
                 {
-                    Text = $"You have plenty of {Lower(f)} ({MassText(sim.Materials[f])}): stop mining it so robots can build.",
+                    Text = $"You have plenty of {Lower(f)} ({MassText(sim.Materials[f])}): stop mining it so robots can build" + (at == home ? "." : $" (it is mined on tile {at})."),
                     ButtonLabel = $"Stop mining {Lower(f)}",
-                    ButtonAction = () => { if (sim.IsMiningOrdered(home, f)) sim.CancelMining(home, f); }
+                    ButtonAction = () => { if (sim.IsMiningOrdered(at, f)) sim.CancelMining(at, f); }
                 };
             }
+            if (!surplus.HasValue)
+                return null;
             foreach (var (s, kg) in need.Items())
             {
                 if (s == surplus.Value || sim.Materials[s] >= kg || !CanMineHere(sim, home, s))
@@ -263,6 +295,25 @@ namespace KardashevAscent.Presentation.UI
                 ButtonLabel = "Guide",
                 ButtonAction = () => GuideWindow.Open(Materials.Name(pick))
             };
+        }
+
+        /// <summary>Debug text for replays: why the build-a-robot rule did or did not fire (open tasks by state and reason, jobs, workshops, the General bill against the stock).</summary>
+        public static string DescribeRobotRule(IPlanetSimulation sim)
+        {
+            Workforce w = sim.Workforce;
+            var counts = new System.Collections.Generic.Dictionary<string, int>();
+            int open = 0;
+            foreach (WorkTask t in sim.OpenWork())
+            {
+                open++;
+                TaskRecord rec = w?.Tasks.Get(t);
+                string key = rec == null ? "no record" : $"{rec.State}/{rec.Reason}";
+                counts[key] = counts.TryGetValue(key, out int c) ? c + 1 : 1;
+            }
+            var bill = new MaterialBill();
+            foreach (var (m, kg) in RobotTech.Robot(RobotKind.General, false, false).Inputs) bill = bill.Add(m, kg);
+            return $"robotrule: open={open} waiting={TasksWaitingForRobot(sim)} jobs={sim.Jobs.Count} workshops={sim.WorkshopCount} billShort={(bill.Minus(sim.Materials)?.IsEmpty == false)} | "
+                   + string.Join("; ", counts.Select(kv => $"{kv.Value}x {kv.Key}"));
         }
 
         /// <summary>The task monitor's reason for an open task no robot has taken yet (Workforce.WhyWaiting, state Available).</summary>
@@ -391,17 +442,21 @@ namespace KardashevAscent.Presentation.UI
             StallReport stall = StallReport.Of(sim);
             if (stall.Count > 0)
             {
-                TaskKind? noOne = NobodyAllowedKind(sim, stall);
+                WorkTask? noOne = NobodyAllowedKind(sim, stall);
                 if (noOne.HasValue)
                 {
-                    string kind = noOne.Value.ToString().ToLowerInvariant();
-                    TaskKind k = noOne.Value;
-                    return new Advice
+                    WorkTask bad = noOne.Value;
+                    TaskKind k = bad.Kind;
+                    string kind = k.ToString().ToLowerInvariant();
+                    string text2 = $"Nobody is allowed to do {kind} orders: turn {kind} on for a robot group.";
+                    if (k == TaskKind.Mine)
                     {
-                        Text = $"Nobody is allowed to do {kind} orders: turn {kind} on for a robot group.",
-                        ButtonLabel = "Robot priorities",
-                        ButtonAction = () => WorkforceView.ShowPriority(k)
-                    };
+                        string mat = Lower((Material)bad.Slot);
+                        text2 = IsDuplicateMine(sim, bad)
+                            ? $"An extra mine order for {mat} on tile {bad.Tile} is blocked (another {mat} order is running). Nobody is allowed to do mine orders there: turn mine on for a robot group."
+                            : $"Nobody is allowed to do mine orders: the order to mine {mat} on tile {bad.Tile} is blocked. Turn mine on for a robot group.";
+                    }
+                    return new Advice { Text = text2, ButtonLabel = "Robot priorities", ButtonAction = () => WorkforceView.ShowPriority(k) };
                 }
                 string why = stall.TopReasonShort;
                 string text = $"{stall.Count} order{(stall.Count == 1 ? "" : "s")} can't start: {why}{(why.EndsWith("…") ? "" : ".")}";
@@ -454,7 +509,19 @@ namespace KardashevAscent.Presentation.UI
         const string DisabledEverywhere = "disabled in the priorities of every robot";
 
         /// <summary>The kind of the first open order blocked by "disabled in the priorities of every robot that could do it", when that is the top stuck reason.</summary>
-        static TaskKind? NobodyAllowedKind(IPlanetSimulation sim, StallReport stall)
+        static bool IsDuplicateMine(IPlanetSimulation sim, WorkTask bad)
+        {
+            Workforce w = sim.Workforce;
+            foreach (WorkTask t in sim.OpenWork())
+            {
+                if (t.Kind != TaskKind.Mine || t.Slot != bad.Slot || t.Tile == bad.Tile) continue;
+                TaskRecord rec = w?.Tasks.Get(t);
+                if (rec != null && rec.State != TaskState.Blocked) return true;
+            }
+            return false;
+        }
+
+        static WorkTask? NobodyAllowedKind(IPlanetSimulation sim, StallReport stall)
         {
             if (stall.Reasons.Count == 0 || stall.Reasons[0].Reason == null || !stall.Reasons[0].Reason.Contains(DisabledEverywhere))
                 return null;
@@ -463,7 +530,7 @@ namespace KardashevAscent.Presentation.UI
             {
                 TaskRecord rec = w?.Tasks.Get(t);
                 if (rec != null && rec.State == TaskState.Blocked && rec.Reason != null && rec.Reason.Contains(DisabledEverywhere))
-                    return t.Kind;
+                    return t;
             }
             return null;
         }

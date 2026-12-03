@@ -533,6 +533,8 @@ namespace KardashevAscent.EditorTools
                         bool shown = button != null && button.resolvedStyle.display != UnityEngine.UIElements.DisplayStyle.None && button.worldBound.width > 0f;
                         string adviceText = text != null && text.text != null ? text.text.Replace('\n', ' ') : "";
                         Log($"NEXTSTEP text=\"{adviceText}\" button=\"{(shown ? button.text : "-")}\"");
+                        var advSim = Runner()?.Simulation;
+                        if (advSim != null) Log(KardashevAscent.Presentation.UI.NextStepAdvisor.DescribeRobotRule(advSim));
                         if (shown)
                             using (var e = UnityEngine.UIElements.NavigationSubmitEvent.GetPooled()) { e.target = button; button.SendEvent(e); }
                         return true;
