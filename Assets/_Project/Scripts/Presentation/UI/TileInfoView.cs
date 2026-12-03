@@ -703,7 +703,7 @@ namespace KardashevAscent.Presentation.UI
             string Rng(KardashevAscent.Simulation.Planet.KnowledgeEstimate e, string f) => e.IsExact ? "" : $" ±{e.HalfRange.ToString(f)}";
             weatherNow.text = $"Now {Mk(k.AirC)} {k.AirC.Value:0.#} °C{Rng(k.AirC, "0.#")} · wind {Mk(k.WindMs)} {k.WindMs.Value:0.#} m/s{Rng(k.WindMs, "0.#")} · sunlight {Mk(k.CloudFactor)} {k.CloudFactor.Value * 100.0:0} % of usual{Rng(k.CloudFactor, "0.00")} · humidity {Mk(k.Humidity)} {k.Humidity.Value:0} %{Rng(k.Humidity, "0")}" +
                               (sim.StormAt(tile) && k.Measured ? "\nSTORM: robots shelter" : "") + (k.Measured ? "" : "\n◐ climatology: measure it with a robot or a Research Station on this tile.") +
-                              (sim.WindTurbineCount(tile) > 0 ? "\nWind turbine: " + sim.WindTurbineStatus(tile) : "") +
+                              (sim.WindTurbineCount(tile) > 0 ? "\nWind turbine: " + sim.WindTurbineStatus(tile) + (sim.WindTurbineStatus(tile).Contains("hub wind") ? "" : $" · hub wind {sim.HubWindAt(tile):0.#} m/s · turbine {Format.Power(sim.WindTurbinePowerAtW(tile))}") : "") +
                               "";
             FoldedSection(storageHead, storageText, storageMore, sim.StorageNotes(tile), storageOpen, true, "Nothing stored on this tile.");
             FoldedSection(measuredHead, measuredText, measuredMore, KnownHere(sim, tile), measuredOpen, true, "Nothing measured here yet: send a robot or build a Research Station.");

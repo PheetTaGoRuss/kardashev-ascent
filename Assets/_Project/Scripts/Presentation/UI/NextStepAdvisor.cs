@@ -270,7 +270,7 @@ namespace KardashevAscent.Presentation.UI
         }
 
         /// <summary>The destination (To tile) of the first haul refused with "no chain of legs" when that is the top stuck reason, else -1.</summary>
-        static int StuckHaulDestination(IPlanetSimulation sim, StallReport stall)
+        internal static int StuckHaulDestination(IPlanetSimulation sim, StallReport stall)
         {
             const string NoChain = "no chain of legs";
             if (stall.Reasons.Count == 0 || stall.Reasons[0].Reason == null || !stall.Reasons[0].Reason.Contains(NoChain))

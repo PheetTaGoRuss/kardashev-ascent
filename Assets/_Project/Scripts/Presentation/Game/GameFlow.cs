@@ -970,9 +970,14 @@ namespace KardashevAscent.Presentation.Game
                 body.Add(quality);
             }
 
+            Heading(body, "Reports");
+            var reportToast = new Toggle("Daily report toast") { value = ColonyReportBook.ToastEnabled };
+            reportToast.RegisterValueChangedCallback(e => ColonyReportBook.ToastEnabled = e.newValue);
+            body.Add(reportToast);
+
             Heading(body, "Controls");
             Line(body, "Drag or WASD / arrows: turn the camera · wheel or Q / E: zoom · R: back to the colony", 14);
-            Line(body, "J: guide book (any time) · K: calculator · H: all controls · Esc: menu · F5 / F9: save / load", 14);
+            Line(body, "J: guide book (any time) · K: calculator · F11: daily reports · H: all controls · Esc: menu · F5 / F9: save / load", 14);
             root.Add(s);
             return s;
         }
