@@ -228,7 +228,7 @@ Basis abbreviations: **V** = the director's vision statement of 2026-11-12; **PR
 | IN-13 | Before landing: a rough brief from orbit (mean temperature, robot survival verdict, gravity, air pressure, water) with error bars (TBD) | CONFIRMED (director 2026-11-14); error bars PROPOSED | `docs/design/research-station.md` | Implemented | `UI/PlanetChooserView.cs`, `Planet/Experiments.cs` |
 | IN-07 | Scientist consultation | FUTURE | V | Not started | — |
 | IN-08 | Local AI scientific assistant; optional online references | FUTURE | V | Not started | — |
-| IN-09 | Events: anomalies, disasters, rare discoveries | FUTURE | V | Flare wear on robots only | `RobotUpkeep.cs` |
+| IN-09 | Events: v1 is small meteorite impacts (Mars flux: new craters of at least 3.9 m, 1.65e-6 per km2 per year, Daubar et al. 2013, Icarus 225, 506; other worlds the same, reduced by 600 Pa over their pressure [rule]; a hit on a tile with buildings damages one, repaired for 10 % of its bill and 4 robot hours [rule]) and survey discoveries that only reveal richer pockets the deposit map holds | CONFIRMED (delegated 2026-12-04) | directing session | v1 built and tested outside Unity; no UI yet; anomalies and disasters beyond storms not built | `Game/PlanetSimulation.Events.cs` |
 
 ### 2.7 Interface
 

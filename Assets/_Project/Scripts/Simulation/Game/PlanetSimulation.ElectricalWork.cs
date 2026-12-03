@@ -6,7 +6,7 @@ using KardashevAscent.Simulation.Robots;
 namespace KardashevAscent.Simulation.Game
 {
     /// <summary>What a robot does in an electrical task (saved as integers: append only).</summary>
-    public enum ElectricalAction { InspectLine = 1, RepairLine = 2, InstallCircuit = 3, InstallMeter = 4, InstallProtection = 5 }
+    public enum ElectricalAction { InspectLine = 1, RepairLine = 2, InstallCircuit = 3, InstallMeter = 4, InstallProtection = 5, RepairImpact = 6 }
 
     /// <summary>An electrical job waiting for a robot (saved in version 46).</summary>
     public sealed class ElectricalOrder
@@ -28,7 +28,7 @@ namespace KardashevAscent.Simulation.Game
     public sealed partial class PlanetSimulation
     {
         /// <summary>Hours of robot work for each job (game rule, TBD).</summary>
-        public static double ElectricalWorkHours(ElectricalAction a) => a == ElectricalAction.RepairLine ? 2.0 : 1.0;
+        public static double ElectricalWorkHours(ElectricalAction a) => a == ElectricalAction.RepairImpact ? ImpactRepairHours : a == ElectricalAction.RepairLine ? 2.0 : 1.0;
 
         readonly List<ElectricalOrder> electricalOrders = new List<ElectricalOrder>();
 
@@ -110,6 +110,7 @@ namespace KardashevAscent.Simulation.Game
 
         public bool CancelElectricalOrder(ElectricalAction action, int tileId, int slot)
         {
+            if (action == ElectricalAction.RepairImpact) return false;   // a damaged building keeps its repair job until it is repaired or taken down
             int i = electricalOrders.FindIndex(o => o.Action == action && o.Tile == tileId && o.Slot == slot);
             if (i < 0) return false;
             WorkTask t = ElectricalTask(electricalOrders[i]);
@@ -133,6 +134,7 @@ namespace KardashevAscent.Simulation.Game
         {
             for (int k = 0; k < electricalOrders.Count; k++)
             {
+                if (electricalOrders[k].Action == ElectricalAction.RepairImpact && !ImpactRepairBill(electricalOrders[k].Tile, electricalOrders[k].Slot).CoveredBy(Materials)) continue;   // waits for stock
                 var t = ElectricalTask(electricalOrders[k]);
                 tasks.Add(new WorkTask(TaskKind.Electrical, t.Tile, t.Slot, k));
             }
@@ -152,6 +154,7 @@ namespace KardashevAscent.Simulation.Game
                 {
                     case ElectricalAction.InspectLine: if (!InspectLine(o.Tile)) problem = "The line is gone."; break;
                     case ElectricalAction.RepairLine: problem = RepairLine(o.Tile, o.Slot); break;
+                    case ElectricalAction.RepairImpact: problem = RepairImpact(o.Tile, o.Slot); break;
                     case ElectricalAction.InstallCircuit: problem = InstallStationCircuit(o.Tile, o.Slot, o.Arg); break;
                     case ElectricalAction.InstallProtection: if (!InstallLineProtection(o.Tile, (ProtectionKind)o.Arg)) problem = "The protection could not be fitted (the line is gone or the stock is short)."; break;
                     case ElectricalAction.InstallMeter: if (!InstallLineMeter(o.Tile)) problem = "The meter could not be installed (the line is gone or the stock is short)."; break;

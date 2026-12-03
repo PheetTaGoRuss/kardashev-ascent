@@ -418,6 +418,12 @@ namespace KardashevAscent.Simulation.Game
         /// <summary>The order's stock target, kg; 0 when it has none.</summary>
         double MiningTargetKg(int tileId, Resources.Material material);
         bool IsMiningPausedAtTarget(int tileId, Resources.Material material);
+        /// <summary>The event log (impacts and discoveries), oldest first; Tile and Slot say where Go leads.</summary>
+        System.Collections.Generic.IReadOnlyList<ColonyEvent> ColonyEvents { get; }
+        bool IsDamaged(int tileId, int slot);
+        /// <summary>Debug: force an impact or a discovery on a tile.</summary>
+        bool DebugForceImpact(int tileId);
+        bool DebugForceDiscovery(int tileId);
         bool IsMiningOrdered(int tileId, Resources.Material material);
         bool CancelMining(int tileId, Resources.Material material);
     }

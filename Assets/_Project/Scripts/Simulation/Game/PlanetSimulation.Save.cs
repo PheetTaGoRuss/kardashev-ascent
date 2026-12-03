@@ -81,6 +81,7 @@ namespace KardashevAscent.Simulation.Game
             CaptureCircuits(state);
             CaptureMeters(state);
             CaptureElectricalOrders(state);
+            CaptureEvents(state);
             var guardKeys = new List<(int, int)>(lineProtection.Keys);
             guardKeys.Sort();
             foreach (var gk in guardKeys)
@@ -282,6 +283,7 @@ namespace KardashevAscent.Simulation.Game
             RestoreCircuits(state);
             RestoreMeters(state);
             RestoreElectricalOrders(state);
+            RestoreEvents(state);
             lineProtection.Clear();
             if (state.Version >= 47 && state.LineProtections != null)
                 foreach (var r in state.LineProtections) lineProtection[(r.TileA, r.TileB)] = (ProtectionKind)r.Kind;

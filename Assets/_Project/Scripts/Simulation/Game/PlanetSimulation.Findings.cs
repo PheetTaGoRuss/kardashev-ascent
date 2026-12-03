@@ -78,6 +78,7 @@ namespace KardashevAscent.Simulation.Game
                 case FindingKind.SurveyRockOnly:
                     Deposits.MarkSurveyed(f.Tile);
                     TileSurveyed?.Invoke(f.Tile);
+                    RollDiscovery(f.Tile);
                     break;
                 case FindingKind.SurveyCores:
                     surveyPuzzles.RemoveAll(q => q.Tile == f.Tile);
@@ -97,6 +98,7 @@ namespace KardashevAscent.Simulation.Game
                     Deposits.MarkSurveyed(f.Tile);
                     roughSurveys.Remove(f.Tile);
                     TileSurveyed?.Invoke(f.Tile);
+                    RollDiscovery(f.Tile);
                     break;
                 case FindingKind.ValueWorkedOut:
                     if (f.Parameter == SolarParameter.Latitude)
