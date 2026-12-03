@@ -113,6 +113,8 @@ namespace KardashevAscent.Simulation.Game
                 return "Build a Research Station first.";
             if (SurveyedStationTile(-1) < 0)
                 return "Survey the Research Station's tile first.";
+            if (kind == ExperimentKind.ReactorLicence && !Debug.UnlockAll && UnlockLevel < ReactorMilestone)
+                return $"The reactor licence opens at milestone {ReactorMilestone}.";
             ExperimentKind? first = Experiments.Needs(kind);
             if (first.HasValue && !IsExperimentKnown(first.Value))
                 return $"Needs {Experiments.Name(first.Value).ToLowerInvariant()} first.";
@@ -251,6 +253,11 @@ namespace KardashevAscent.Simulation.Game
                     return hub <= 0.0 ? "No wind to speak of: this world has no air to move."
                         : $"Mean wind {hub:0.#} m/s at {WindPower.HubHeightM:0} m (power-law shear from 10 m); the air is {rho:0.000} kg/m3. A {WindPower.RatedW / 1000.0:0} kW turbine would make about {kw:0.0} kW on average here (cut-in {WindPower.CutInMs:0}, rated {WindPower.RatedMs:0}, cut-out {WindPower.CutOutMs:0} m/s).";
                 }
+                case ExperimentKind.ReactorLicence:
+                {
+                    double kw = Reactor.ElectricW(AirTemperatureAt(tile, CurrentMeanAnomaly())) / 1000.0;
+                    return $"The radiator is qualified. A fission reactor would give about {kw:0} of {Reactor.RatedW / 1000.0:0} kW here now, for {Reactor.CoreLifeYears:0} full-power years on its built-in core.";
+                }
                 case ExperimentKind.TideGauge:
                 {
                     double best = 0.0;
@@ -325,6 +332,8 @@ namespace KardashevAscent.Simulation.Game
                 return "Wave converters need to know the sea state here: run the wave buoy experiment.";
             if (type == BuildingType.WindTurbine && !IsExperimentKnown(ExperimentKind.WindMast))
                 return "Wind turbines need to know the wind here: run the wind mast experiment.";
+            if (type == BuildingType.FissionReactor && !IsExperimentKnown(ExperimentKind.ReactorLicence))
+                return "A fission reactor needs the reactor licence experiment (after milestone 2).";
             if (type == BuildingType.TidalTurbine && !IsExperimentKnown(ExperimentKind.TideGauge))
                 return "Tidal turbines need to know the tide here: run the tide gauge experiment.";
             if (type == BuildingType.FloatingSolar)

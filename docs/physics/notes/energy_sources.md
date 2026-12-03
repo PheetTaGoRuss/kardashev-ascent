@@ -244,6 +244,14 @@ CORRECT. Formula and half-lives are right; computed U-235 fraction 2.0 Gy ago = 
 
 ---
 
+### 10b. Fission surface power as built (2026-12-03)
+
+- Class: NASA Fission Surface Power, at least 40 kWe at end of life for 10 years, 6 000 kg mass limit ([NTRS 20220004670](https://ntrs.nasa.gov/api/citations/20220004670/downloads/40%20kW%20Deployable%20FSP%20Paper_FINAL.pdf); a 2022 deployable study estimated about 10 000 kg).
+- Conversion: Stirling, system efficiency about 25 % as measured around KRUSTY ([NTRS 20180007389](https://ntrs.nasa.gov/api/citations/20180007389/downloads/20180007389.pdf)). So 160 kWt and 120 kW of waste heat.
+- Radiator: 133.4 m2 at 375 to 395 K (the deployable paper); 385 K used. Q = e s A (T^4 - T_sink^4). Output = min(40 kW, Q x eta / (1 - eta)).
+- [assumption]: emissivity 0.85 (TBD: source); the sink is the air temperature; no convection; efficiency unchanged when derated; the core's life counts in full-power-equivalent time.
+- Follow-up: uranium fuel (RS-07 deposit and enrichment). The core comes built in.
+
 ## 11. Fusion (D-T, D-He3, D-D) and He-3 sources
 
 ### Takeaway

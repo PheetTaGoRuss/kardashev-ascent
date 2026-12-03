@@ -173,8 +173,12 @@ namespace KardashevAscent.Simulation.Game
             long pti = SimProfile.Start(); var islandOffers = ServeIslands(dt, out double islandGenW, out double islandServedW, out double islandCurtailedW); SimProfile.Stop("ServeIslands", pti);
             Upkeep.SplitDockOverflow(Workforce, Grid.RtgPowerW(TimeHours / Rtg.HoursPerYear));   // what the RTGs cannot give the landing-tile dock is asked of the grid (D6 split)
             long ptg = SimProfile.Start();
-            GridStep grid = Grid.Step(ComputeGeneration(), dt, TimeHours / Rtg.HoursPerYear,
-                                      Upkeep.CriticalRequestW + Network.PowerW + ComputingLoadW() + WorkshopPowerW + CircuitLoadW, Upkeep.DockRequestW, Upkeep.TopUpRequestW);
+            double generated = ComputeGeneration();
+            StepReactors(dt);
+            loadCriticalW = Upkeep.CriticalRequestW; loadNetworkW = Network.PowerW; loadComputingW = ComputingLoadW(); loadWorkshopW = WorkshopPowerW; loadCircuitW = CircuitLoadW;
+            loadDockW = Upkeep.DockRequestW; loadTopUpW = Upkeep.TopUpRequestW;
+            GridStep grid = Grid.Step(generated, dt, TimeHours / Rtg.HoursPerYear,
+                                      loadCriticalW + loadNetworkW + loadComputingW + loadWorkshopW + loadCircuitW, loadDockW, loadTopUpW);
             SimProfile.Stop("GridStep (generation + grid)", ptg);
             GenerationW = grid.GenerationW + islandGenW;
             RtgW = grid.RtgW;

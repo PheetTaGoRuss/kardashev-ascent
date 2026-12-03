@@ -326,6 +326,7 @@ namespace KardashevAscent.Simulation.Game
                 { "Storage yard", "Holds bulk solids (ore, rock, metals) on a tile. A tile outside the lander keeps stock in its own depot; robots haul between depots." },
                 { "Sealed store", "Holds liquids and hazardous solids such as sodium and lithium. Without one, a tile cannot keep them." },
                 { "Gas tank", "Holds pressurised gas such as oxygen. The capacity is the ideal gas law with a compressibility factor: mass = p V M / (Z R T)." },
+                { "Fission reactor", "40 kW day and night from a built-in core good for ten full-power years; warm surroundings limit what its radiator can shed. Needs the reactor licence." },
                 { "Recycler", "Refinery module next to a Workshop: iron, copper and aluminium scrap back into metal, about 0.4 to 0.7 kWh a kilogram." },
                 { "Alumina plant", "Refinery module next to a Workshop: rock or anorthosite to alumina (3–4 days a batch)." },
                 { "Electrolysis cell", "Refinery module next to a Workshop: alumina to aluminium, salt to sodium (days to a week a batch)." },

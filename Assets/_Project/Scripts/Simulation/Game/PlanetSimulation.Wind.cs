@@ -32,7 +32,14 @@ namespace KardashevAscent.Simulation.Game
         public double WindTurbinePowerAtW(int tileId) => WindPower.DailyMeanPowerW(HubWindAt(tileId), AirDensityAt(tileId));
 
         /// <summary>Why the turbine on this tile makes what it makes now, in a line (the reason is shown when it is idle).</summary>
-        public string WindTurbineStatus(int tileId)
+        public string WindTurbineStatus(int tileId) => WindStatusLine(tileId) + ThinAirNote(AirDensityAt(tileId));
+
+        /// <summary>Why thin air costs a turbine: below rating its power goes with the air density (P = 1/2 rho A v^3 Cp). Said when the air is under half the datasheet's density (display rule).</summary>
+        static string ThinAirNote(double rho) =>
+            rho <= 0.0 || rho >= 0.5 * WindPower.CurveDensity ? ""
+            : $" · thin air: {100.0 * rho / WindPower.CurveDensity:0.#} % of Earth's sea-level density, so the same wind carries only that share of the power";
+
+        string WindStatusLine(int tileId)
         {
             double hub = HubWindAt(tileId), rho = AirDensityAt(tileId);
             if (rho <= 0.0 || hub <= 0.0) return "idle: no air to push the rotor";
