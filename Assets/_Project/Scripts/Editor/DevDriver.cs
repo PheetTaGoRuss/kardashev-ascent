@@ -521,6 +521,25 @@ namespace KardashevAscent.EditorTools
                     if (sim != null) Log($"minerock base tile {sim.BaseTileId}: ordered={sim.OrderMining(sim.BaseTileId, KardashevAscent.Simulation.Resources.Material.Rock)}");
                     return true;
                 }
+                case "nextstep":
+                {
+                    // nextstep: log the NEXT STEP card's text and button, then press that button only (advice-only replays; never a tile-panel button of the same name).
+                    foreach (var doc in UnityEngine.Object.FindObjectsByType<UnityEngine.UIElements.UIDocument>(FindObjectsSortMode.None))
+                    {
+                        var root = doc.rootVisualElement; if (root == null) continue;
+                        var text = root.Q<UnityEngine.UIElements.Label>("advisor-text");
+                        var button = root.Q<UnityEngine.UIElements.Button>("advisor-button");
+                        if (text == null && button == null) continue;
+                        bool shown = button != null && button.resolvedStyle.display != UnityEngine.UIElements.DisplayStyle.None && button.worldBound.width > 0f;
+                        Log($"NEXTSTEP text=\"{text?.text?.Replace("
+", " ")}\" button=\"{(shown ? button.text : "-")}\"");
+                        if (shown)
+                            using (var e = UnityEngine.UIElements.NavigationSubmitEvent.GetPooled()) { e.target = button; button.SendEvent(e); }
+                        return true;
+                    }
+                    Log("NEXTSTEP none");
+                    return true;
+                }
                 case "solvesurvey":
                 {
                     // solvesurvey: answer every open survey puzzle the way a careful player would (each material's mean of the core assays), for advice-only replays.
