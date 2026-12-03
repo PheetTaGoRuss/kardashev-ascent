@@ -177,7 +177,12 @@ namespace KardashevAscent.Simulation.Game
         public bool RestoreState(SimulationState state)
         {
             restoringState = true;
-            try { return RestoreStateCore(state); }
+            try
+            {
+                bool ok = RestoreStateCore(state);
+                MassBook.Clear();   // the book starts again from what a loaded game holds
+                return ok;
+            }
             finally { restoringState = false; }
         }
 

@@ -131,7 +131,7 @@ namespace KardashevAscent.Simulation.Game
             var price = ProtectionPrice(kind);
             MaterialBillCheck(price, out string missing);
             if (missing != null) return false;
-            foreach (Material m in Enum.GetValues(typeof(Material))) if (price[m] > 0.0) Materials.TryTake(m, price[m]);
+            using (Materials.Because(Resources.MassReason.Fittings)) { foreach (Material m in Enum.GetValues(typeof(Material))) if (price[m] > 0.0) Materials.TryTake(m, price[m]); }
             lineProtection[key] = kind;
             return true;
         }
@@ -169,7 +169,7 @@ namespace KardashevAscent.Simulation.Game
                     missing += (missing.Length > 0 ? ", " : "") + $"{bill[m] - Materials[m]:0.#} kg {Resources.Materials.Name(m).ToLowerInvariant()}";
             if (missing.Length > 0) return "Missing " + missing + ".";
             foreach (Material m in Enum.GetValues(typeof(Material)))
-                if (bill[m] > 0.0) Materials.TryTake(m, bill[m]);
+                using (Materials.Because(Resources.MassReason.Fittings)) { if (bill[m] > 0.0) Materials.TryTake(m, bill[m]); }
 if (cs.Open && cs.Condition > 0.0)
                 wireBook.CableState[key] = (cs.Condition, false);   // a reset closes the line; the wear it has stays
             else

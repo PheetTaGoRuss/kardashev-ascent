@@ -386,33 +386,45 @@ namespace KardashevAscent.Simulation.Resources
 
         public double this[Material m] => kg[(int)m];
 
+        /// <summary>The mass book this stock's changes are written in (null: a stock outside the colony's accounts, as in a bill or a test).</summary>
+        internal MassLedger Ledger;
+
+        /// <summary>Book the changes to this stock under a reason until disposed (nothing happens for an untracked stock).</summary>
+        public MassLedger.Scope Because(MassReason reason) => new MassLedger.Scope(Ledger, reason);
+
+        void Put(Material m, double value)
+        {
+            Ledger?.Record(m, value - kg[(int)m]);
+            kg[(int)m] = value;
+        }
+
         public void Add(Material m, double amountKg)
         {
             if (amountKg < 0.0) throw new ArgumentOutOfRangeException(nameof(amountKg));
-            kg[(int)m] += amountKg;
+            Put(m, kg[(int)m] + amountKg);
         }
 
         /// <summary>Take an exact amount; false (and nothing taken) if there isn't enough.</summary>
         public bool TryTake(Material m, double amountKg)
         {
             if (amountKg < 0.0 || kg[(int)m] < amountKg - 1e-9) return false;
-            kg[(int)m] = Math.Max(0.0, kg[(int)m] - amountKg);
+            Put(m, Math.Max(0.0, kg[(int)m] - amountKg));
             return true;
         }
 
-        public void Set(Material m, double amountKg) => kg[(int)m] = Math.Max(0.0, amountKg);
+        public void Set(Material m, double amountKg) => Put(m, Math.Max(0.0, amountKg));
 
         /// <summary>Take up to <paramref name="amountKg"/>; returns what was taken, kg.</summary>
         public double Take(Material m, double amountKg)
         {
             double t = Math.Max(0.0, Math.Min(kg[(int)m], amountKg));
-            kg[(int)m] -= t;
+            Put(m, kg[(int)m] - t);
             return t;
         }
 
         public void Clear()
         {
-            for (int i = 0; i < kg.Length; i++) kg[i] = 0.0;
+            for (int i = 0; i < kg.Length; i++) Put((Material)i, 0.0);
         }
     }
 

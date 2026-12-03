@@ -33,7 +33,7 @@ namespace KardashevAscent.Simulation.Game
             MaterialBillCheck(price, out string missing);
             if (missing != null) return false;
             foreach (Resources.Material m in Enum.GetValues(typeof(Resources.Material)))
-                if (price[m] > 0.0) Materials.TryTake(m, price[m]);
+                using (Materials.Because(Resources.MassReason.Fittings)) { if (price[m] > 0.0) Materials.TryTake(m, price[m]); }
             return meteredLines.Add(tileId);
         }
 

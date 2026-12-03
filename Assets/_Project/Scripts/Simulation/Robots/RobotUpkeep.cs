@@ -434,7 +434,8 @@ namespace KardashevAscent.Simulation.Robots
                 return;
             // Basic maintenance uses iron; without it, repairs go slower (spec v2 §8).
             double ironNeed = want * RobotSpecs.RepairIronKg;
-            double iron = materials.Take(Resources.Material.Iron, ironNeed);
+            double iron;
+            using (materials.Because(Resources.MassReason.Upkeep)) iron = materials.Take(Resources.Material.Iron, ironNeed);
             double share = ironNeed > 0.0 ? iron / ironNeed : 1.0;
             want *= RobotSpecs.RepairWithoutIronRate + (1.0 - RobotSpecs.RepairWithoutIronRate) * share;
             r.Condition += want;
@@ -445,7 +446,7 @@ namespace KardashevAscent.Simulation.Robots
         static void Take(Resources.MaterialStock stock, Resources.MaterialBill bill)
         {
             foreach (var (m, kg) in bill.Items())
-                stock.Take(m, kg);
+                using (stock.Because(Resources.MassReason.Upkeep)) { stock.Take(m, kg); }
         }
 
         static int Used(Dictionary<(int, int), int> used, (int, int) key) => used.TryGetValue(key, out int n) ? n : 0;

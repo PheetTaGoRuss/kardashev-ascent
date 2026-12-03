@@ -77,6 +77,7 @@ namespace KardashevAscent.Simulation.Game
                     ChemResult r = Resources.Chemistry.Step(m, kg, shelter, e.Env, e.Wet, days);
                     if (r.Delta.Count == 0) continue;
                     double change = 0.0;
+                    using (stock.Because(Resources.MassReason.Chemistry))
                     foreach (var kv in r.Delta)
                     {
                         if (kv.Value < 0.0) { double taken = stock.Take(kv.Key, -kv.Value); change -= taken; Chemistry.LostKg[kv.Key] = (Chemistry.LostKg.TryGetValue(kv.Key, out double l) ? l : 0.0) + taken; }

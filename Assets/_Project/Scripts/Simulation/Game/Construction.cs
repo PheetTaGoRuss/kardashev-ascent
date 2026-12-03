@@ -150,7 +150,7 @@ namespace KardashevAscent.Simulation.Game
             MaterialBill refund = queue[i].Bill.Times(queue[i].Share);
             queue[i].Bill = bill;
             queue[i].Share = 0.0;
-            AddTo(stock, refund);
+            using (stock.Because(Resources.MassReason.SiteRefunded)) AddTo(stock, refund);
             return refund;
         }
 
@@ -163,7 +163,7 @@ namespace KardashevAscent.Simulation.Game
             MaterialBill refund = queue[i].Bill.Times(queue[i].Share);
             queued.Remove(queue[i].Key);
             queue.RemoveAt(i);
-            AddTo(stock, refund);
+            using (stock.Because(Resources.MassReason.SiteRefunded)) AddTo(stock, refund);
             return refund;
         }
 
@@ -171,7 +171,7 @@ namespace KardashevAscent.Simulation.Game
         public MaterialBill Salvage(MaterialBill bill, MaterialStock stock)
         {
             MaterialBill back = (bill ?? new MaterialBill()).Times(BuildCosts.SalvageShare);
-            AddTo(stock, back);
+            using (stock.Because(Resources.MassReason.Salvage)) AddTo(stock, back);
             return back;
         }
 
@@ -227,7 +227,7 @@ namespace KardashevAscent.Simulation.Game
                 {
                     f = Math.Min(1.0, f);
                     foreach (var (m, kg) in s.Bill.Items())
-                        stock.Take(m, kg * left * f);
+                        using (stock.Because(Resources.MassReason.SitePaid)) stock.Take(m, kg * left * f);
                     s.Share = f >= 1.0 - 1e-12 ? 1.0 : s.Share + left * f;
                     // A share within a billionth of 1 is paid in full: the same tolerance the finish check below uses. Before, a site paid to
                     // 1 - 1e-11 (the scarcest pile a hair short, as when a little lithium had reacted) counted as paid here but not for the

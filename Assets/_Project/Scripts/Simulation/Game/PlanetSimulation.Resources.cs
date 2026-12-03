@@ -274,7 +274,7 @@ namespace KardashevAscent.Simulation.Game
                     want = Math.Min(want, room);
                 }
                 double mined = Deposits.Extract(order.Tile, order.Material, want);
-                StockAt(order.Tile).Add(order.Material, mined);
+                using (StockAt(order.Tile).Because(Resources.MassReason.Mined)) { StockAt(order.Tile).Add(order.Material, mined); }
                 flows.Add(TimeHours, FlowStage.Mined, -1, order.Material, mined);
                 MinedByOreTile[(order.Material, order.Tile)] = (MinedByOreTile.TryGetValue((order.Material, order.Tile), out double mk) ? mk : 0.0) + mined;
                 // Rock moved = product / ore grade (kg per kg); a poorer ore moves more rock for the same product, which the robot hours already pay for (the yield per hour is the grade).
