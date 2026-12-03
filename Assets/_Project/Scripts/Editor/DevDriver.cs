@@ -755,6 +755,7 @@ namespace KardashevAscent.EditorTools
                         bool ok = w[0] == "battery" ? sim.PlaceBattery(tile, slot)
                                 : w[0] == "workshop" ? sim.PlaceWorkshop(tile, slot)
                                 : w[0] == "charger" ? sim.PlaceChargingStation(tile, slot)
+                                : w[0] == "recycler" ? sim.PlaceRefinery(Simulation.Game.BuildingType.Recycler, tile, slot)
                                 : sim.PlacePanel(tile, slot, 0.35, Math.PI);
                         if (ok) done++;
                     }
