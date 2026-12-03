@@ -4,7 +4,10 @@
         <ui:VisualElement name="advisor" class="advisor hidden">
             <ui:Label name="advisor-title" class="heading" text="NEXT STEP" />
             <ui:Label name="advisor-text" class="hint-text t-body" text="" />
-            <ui:Button name="advisor-button" class="primary-button advisor-button t-secondary" text="" />
+            <ui:VisualElement name="advisor-buttons" class="advisor-buttons">
+                <ui:Button name="advisor-button" class="primary-button advisor-button t-secondary" text="" />
+                <ui:Button name="advisor-button2" class="advisor-button advisor-button2 t-secondary hidden" text="" />
+            </ui:VisualElement>
         </ui:VisualElement>
         <ui:VisualElement name="first-steps">
         <ui:Label name="step" class="heading" text="FIRST STEPS 1 / 5" />
