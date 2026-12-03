@@ -146,9 +146,10 @@ namespace KardashevAscent.Simulation.Game
         /// climatology by latitude (<see cref="Climate.EarthAirTemperature"/>), elsewhere the planet's one value.
         /// </summary>
         public double AirTemperatureAt(int tileId, double meanAnomaly) =>
-            Clouds == CloudModel.EarthClimatology && tileId >= 0 && tileId < TileCount
+            (Clouds == CloudModel.EarthClimatology && tileId >= 0 && tileId < TileCount
                 ? Climate.EarthAirTemperature.Celsius(Sphere.Latitude(tileId), Climate.CloudClimate.YearFractionFromMeanAnomaly(meanAnomaly)) + EarthTemperatureOffsetK
-                : planet.AirTemperatureC;
+                : planet.AirTemperatureC)
+            + TileWarmingK(tileId);   // the colony's waste heat (EN-09)
 
         /// <summary>The tile's air temperature over a whole year, °C (Earth-like planets: NASA POWER; else the planet's value).</summary>
         public double AnnualAirTemperature(int tileId) =>

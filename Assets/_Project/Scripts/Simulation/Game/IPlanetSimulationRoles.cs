@@ -1060,6 +1060,9 @@ namespace KardashevAscent.Simulation.Game
 
         /// <summary>Put a wind turbine on a land tile (one per tile).</summary>
         DailyHistory Records { get; }
+        double TileWasteHeatW(int tileId);
+        double TileWarmingK(int tileId);
+        double TotalWasteHeatW { get; }
         bool PlaceFissionReactor(int tileId, int slot);
         string FissionReactorStatus(int tileId, int slot);
         double FissionReactorPowerAtW(int tileId);

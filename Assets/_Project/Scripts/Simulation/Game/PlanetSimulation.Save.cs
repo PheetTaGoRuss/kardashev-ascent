@@ -103,6 +103,7 @@ namespace KardashevAscent.Simulation.Game
                 state.Buildings.Add(new BuildingRecord { Tile = c.Tile, Slot = c.Slot, Type = BuildingType.Relay });
             state.WiredGrid = WiredGrid;
             CaptureRecords(state);
+            CaptureHeat(state);
             state.ContourRouting = ContourRouting;
             state.DiurnalTemperature = DiurnalTemperature;
             state.WeatherOn = WeatherEnabled;
@@ -184,7 +185,7 @@ namespace KardashevAscent.Simulation.Game
             {
                 bool ok = RestoreStateCore(state);
                 MassBook.Clear();   // the book starts again from what a loaded game holds
-                if (ok) RestoreRecords(state);
+                if (ok) { RestoreRecords(state); RestoreHeat(state); }
                 return ok;
             }
             finally { restoringState = false; }
