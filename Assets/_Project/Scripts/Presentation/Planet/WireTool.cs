@@ -44,6 +44,23 @@ namespace KardashevAscent.Presentation.Planet
             if (instance != null) instance.SetActive(!Active);
         }
 
+        /// <summary>Turn the tool on with <paramref name="tile"/> already picked as the start of the next wire (the NEXT STEP "Wire tile X" button). False when the tool cannot run now.</summary>
+        public static bool BeginAt(int tile)
+        {
+            if (instance == null) return false;
+            instance.SetActive(true);
+            if (!Active) return false;
+            instance.first = tile;
+            instance.Say($"Tile {tile}: click the next tile along (one that has power) to run the wire.");
+            return true;
+        }
+
+        /// <summary>Show a line in the tool's message bar even when the tool is off (a wire run by a button). A refusal stays up longer.</summary>
+        public static void Notify(string text, bool problem = false)
+        {
+            if (instance != null) instance.Say(text, problem);
+        }
+
         void Awake() => instance = this;
 
         void Start()

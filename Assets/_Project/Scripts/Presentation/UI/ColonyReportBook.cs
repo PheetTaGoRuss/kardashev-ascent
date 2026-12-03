@@ -331,8 +331,10 @@ namespace KardashevAscent.Presentation.UI
                     int go = ReachAdviceCache.GoTile(reach);
                     string line = ReachAdviceCache.Line(reach);
                     if (line != null) problem.Text += reach.Kind == ReachKind.OneCharger ? " " + line : $" To reach tile {dest}: {line}";
-                    if (go >= 0) { problem.ButtonLabel = $"Go to tile {go}"; problem.Go = () => SelectTile(go); }
+                    if (ReachAdviceCache.IsNearCharger(reach)) { problem.ButtonLabel = ReachAdviceCache.ChargerLabel(reach); problem.Go = ReachAdviceCache.ChargerAction(sim, reach); }
+                    else if (go >= 0) { problem.ButtonLabel = $"Go to tile {go}"; problem.Go = () => SelectTile(go); }
                     else if (ReachAdviceCache.NeedsUpgrade(reach)) { problem.ButtonLabel = "Upgrade a robot (G)"; problem.Go = ReachAdviceCache.OpenUpgrades; }
+                    else if (ReachAdviceCache.NeedsWire(reach)) { problem.ButtonLabel = ReachAdviceCache.WireLabel(reach); problem.Go = ReachAdviceCache.WireAction(sim, reach); }
                 }
                 list.Add(problem);
             }
@@ -351,7 +353,9 @@ namespace KardashevAscent.Presentation.UI
                             : $"Site on tile {site.Site} can't be supplied: {StallReport.Shorten(site.Problem, 100)}" + (line != null ? $" ({line})" : "");
                         int target = go >= 0 ? go : site.Site;
                         var problem = new Problem { Text = text, ButtonLabel = "Go", Go = () => SelectTile(target) };
+                        if (ReachAdviceCache.IsNearCharger(reach)) { problem.ButtonLabel = ReachAdviceCache.ChargerLabel(reach); problem.Go = ReachAdviceCache.ChargerAction(sim, reach); }
                         if (ReachAdviceCache.NeedsUpgrade(reach)) { problem.ButtonLabel = "Upgrade a robot (G)"; problem.Go = ReachAdviceCache.OpenUpgrades; }
+                        else if (ReachAdviceCache.NeedsWire(reach)) { problem.ButtonLabel = ReachAdviceCache.WireLabel(reach); problem.Go = ReachAdviceCache.WireAction(sim, reach); }
                         list.Add(problem);
                     }
             }

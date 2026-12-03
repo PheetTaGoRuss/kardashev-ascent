@@ -34,7 +34,9 @@ namespace KardashevAscent.Presentation.UI
         Label supplyText;   // "no load can reach this tile", only when true
         VisualElement reachRow; Label reachText; Button reachGo;   // where one charger would open it, with a Go button
         int reachGoTile = -1;
-        Button reachWorkshop;
+        bool reachGoBuild;   // the Go button builds a charger there instead of moving the camera
+        Button reachWorkshop, reachWire;   // reachWire: "Wire tile X" (ReachKind.NeedsPowerLine)
+        ReachAdvice reachWireAdvice;
         Label ground, landingText, weatherHead, weatherNow, weatherForecast;
         // "Storage here" and "Measured here": their own headed sections, two lines and a "more" toggle (UI/UX pass 1)
         Label storageHead, storageText, measuredHead, measuredText;
@@ -98,9 +100,10 @@ namespace KardashevAscent.Presentation.UI
                 supplyText.style.color = UiPalette.Warning; supplyText.style.display = DisplayStyle.None;
                 reachRow = new VisualElement(); reachRow.style.flexDirection = FlexDirection.Row; reachRow.style.alignItems = Align.Center; reachRow.style.display = DisplayStyle.None;
                 reachText = new Label(); reachText.AddToClassList("caption"); reachText.AddToClassList("wrap"); reachText.style.flexShrink = 1; reachText.style.flexGrow = 1;
-                reachGo = new Button(() => { if (reachGoTile >= 0 && picker != null) picker.Select(reachGoTile); }) { text = "Go" }; reachGo.AddToClassList("small-button");
+                reachGo = new Button(() => { if (reachGoTile < 0) return; if (reachGoBuild) ReachAdviceCache.BuildCharger(runner != null ? runner.Simulation : null, reachGoTile); else if (picker != null) picker.Select(reachGoTile); }) { text = "Go" }; reachGo.AddToClassList("small-button");
                 reachWorkshop = new Button(ReachAdviceCache.OpenUpgrades) { text = "Upgrade a robot (G)" }; reachWorkshop.AddToClassList("small-button"); reachWorkshop.style.display = DisplayStyle.None;
-                reachRow.Add(reachText); reachRow.Add(reachGo); reachRow.Add(reachWorkshop);
+                reachWire = new Button(() => { var sm = runner != null ? runner.Simulation : null; if (sm != null) ReachAdviceCache.Wire(sm, reachWireAdvice.Tile); }) { text = "Wire tile" }; reachWire.AddToClassList("small-button"); reachWire.style.display = DisplayStyle.None;
+                reachRow.Add(reachText); reachRow.Add(reachGo); reachRow.Add(reachWorkshop); reachRow.Add(reachWire);
                 foreach (VisualElement e in new VisualElement[] { measuredMore, measuredText, measuredHead, storageMore, storageText, storageHead, weatherForecast, weatherNow, weatherHead, reachRow, heatText, supplyText })
                     parent.Insert(at, e);
             }
@@ -594,7 +597,7 @@ namespace KardashevAscent.Presentation.UI
         }
 
         /// <summary>A full-width wrapped line under a ground button, with an optional Go button that selects <paramref name="go"/>.</summary>
-        void AddGroundNote(string text, Color color, bool warning, int go, bool workshop = false)
+        void AddGroundNote(string text, Color color, bool warning, int go, bool workshop = false, ReachAdvice wire = default)
         {
             var line = new VisualElement();
             line.style.flexDirection = FlexDirection.Row;
@@ -609,13 +612,24 @@ namespace KardashevAscent.Presentation.UI
             line.Add(label);
             if (go >= 0)
             {
-                var b = new Button(() => { if (picker != null) picker.Select(go); }) { text = $"Go to tile {go}" };
+                bool build = ReachAdviceCache.IsNearCharger(wire);
+                IPlanetSimulation goSim = runner != null ? runner.Simulation : null;
+                var b = build
+                    ? new Button(ReachAdviceCache.ChargerAction(goSim, wire)) { text = ReachAdviceCache.ChargerLabel(wire) }
+                    : new Button(() => { if (picker != null) picker.Select(go); }) { text = $"Go to tile {go}" };
                 b.AddToClassList("small-button");
                 line.Add(b);
             }
             if (workshop)
             {
                 var w = new Button(ReachAdviceCache.OpenUpgrades) { text = "Upgrade a robot (G)" };
+                w.AddToClassList("small-button");
+                line.Add(w);
+            }
+            if (ReachAdviceCache.NeedsWire(wire))
+            {
+                IPlanetSimulation wireSim = runner != null ? runner.Simulation : null;
+                var w = new Button(ReachAdviceCache.WireAction(wireSim, wire)) { text = ReachAdviceCache.WireLabel(wire) };
                 w.AddToClassList("small-button");
                 line.Add(w);
             }
@@ -627,16 +641,18 @@ namespace KardashevAscent.Presentation.UI
         {
             int go = -1;
             bool upgrade = false;
+            ReachAdvice wire = default;
             try
             {
                 var answer = ReachAdviceCache.For(sim, tile);
+                wire = answer;
                 go = ReachAdviceCache.GoTile(answer);
                 upgrade = ReachAdviceCache.NeedsUpgrade(answer);
                 string line = ReachAdviceCache.Line(answer);
                 if (line != null) warning += " " + line;
             }
             catch (Exception e) { Debug.LogWarning("ReachOpener failed for tile " + tile + ": " + e.Message); }
-            AddGroundNote(warning, UiPalette.Warning, true, go, upgrade);
+            AddGroundNote(warning, UiPalette.Warning, true, go, upgrade, wire);
         }
 
         /// <summary>What this tile's own depot holds and the stock targets set for it (mission operations MO-02).</summary>
@@ -779,12 +795,17 @@ namespace KardashevAscent.Presentation.UI
             if (reachRow == null) return;
             string text = null;
             reachGoTile = -1;
+            reachGoBuild = false;
             bool upgrade = false;
+            bool wire = false;
             if (stuck)
             {
                 try
                 {
                     var answer = ReachAdviceCache.For(sim, tile);
+                    reachWireAdvice = answer;
+                    reachGoBuild = ReachAdviceCache.IsNearCharger(answer);
+                    wire = ReachAdviceCache.NeedsWire(answer);
                     reachGoTile = ReachAdviceCache.GoTile(answer);
                     upgrade = ReachAdviceCache.NeedsUpgrade(answer);
                     text = answer.Kind == ReachKind.OneCharger ? "Out of reach. " + ReachAdviceCache.Line(answer) : ReachAdviceCache.Line(answer);
@@ -793,9 +814,14 @@ namespace KardashevAscent.Presentation.UI
             }
             reachText.text = text ?? "";
             reachRow.style.display = string.IsNullOrEmpty(text) ? DisplayStyle.None : DisplayStyle.Flex;
-            reachGo.text = reachGoTile >= 0 ? $"Go to tile {reachGoTile}" : "Go";
+            reachGo.text = reachGoTile >= 0 ? (reachGoBuild ? $"Build charger on tile {reachGoTile}" : $"Go to tile {reachGoTile}") : "Go";
             reachGo.style.display = reachGoTile >= 0 ? DisplayStyle.Flex : DisplayStyle.None;
             if (reachWorkshop != null) reachWorkshop.style.display = upgrade && !string.IsNullOrEmpty(text) ? DisplayStyle.Flex : DisplayStyle.None;
+            if (reachWire != null)
+            {
+                reachWire.style.display = wire && !string.IsNullOrEmpty(text) ? DisplayStyle.Flex : DisplayStyle.None;
+                if (wire) reachWire.text = ReachAdviceCache.WireLabel(reachWireAdvice);
+            }
         }
 
         /// <summary>"Waste heat: X kW, &lt;1 mK" (below 1 mK), "+Y mK" (from 1 mK to under 0.1 K) or "+Y K" (from 0.1 K up).</summary>
