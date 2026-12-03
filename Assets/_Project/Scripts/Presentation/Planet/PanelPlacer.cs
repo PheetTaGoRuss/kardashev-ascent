@@ -66,6 +66,8 @@ namespace KardashevAscent.Presentation.Planet
         Rectifier,
         /// <summary>Refinery module: remelts scrap into metal (RS-09, milestone 2). Next to a Workshop.</summary>
         Recycler,
+        /// <summary>Fission reactor (EN-11): needs the reactor licence experiment.</summary>
+        FissionReactor,
     }
 
     [RequireComponent(typeof(PlanetView))]
@@ -145,6 +147,7 @@ namespace KardashevAscent.Presentation.Planet
                 case BuildingType.TidalTurbine: return new Color32(40, 190, 170, a);
                 case BuildingType.WaveConverter: return new Color32(90, 150, 235, a);
                 case BuildingType.WindTurbine: return new Color32(210, 225, 235, a);
+                case BuildingType.FissionReactor: return new Color32(200, 170, 90, a);
                 case BuildingType.TidalBarrage: return new Color32(150, 160, 175, a);
                 case BuildingType.PowerLine: return new Color32(235, 200, 70, a);
                 case BuildingType.HighVoltageLine: return new Color32(235, 120, 60, a);
@@ -195,6 +198,7 @@ namespace KardashevAscent.Presentation.Planet
             : m == BuildMode.TidalTurbine ? BuildingType.TidalTurbine
             : m == BuildMode.WaveConverter ? BuildingType.WaveConverter
             : m == BuildMode.WindTurbine ? BuildingType.WindTurbine
+            : m == BuildMode.FissionReactor ? BuildingType.FissionReactor
             : m == BuildMode.TidalBarrage ? BuildingType.TidalBarrage
             : m == BuildMode.PowerLine ? BuildingType.PowerLine
             : m == BuildMode.HighVoltageLine ? BuildingType.HighVoltageLine
@@ -209,7 +213,7 @@ namespace KardashevAscent.Presentation.Planet
         static bool IsBlock(BuildingType t) =>
             t == BuildingType.Battery || t == BuildingType.Workshop || t == BuildingType.ChargingStation || t == BuildingType.Relay
             || t == BuildingType.ResearchStation || t == BuildingType.AluminaPlant || t == BuildingType.Electrolyser || t == BuildingType.Recycler
-            || t == BuildingType.TidalTurbine || t == BuildingType.WaveConverter || t == BuildingType.TidalBarrage || t == BuildingType.WindTurbine
+            || t == BuildingType.TidalTurbine || t == BuildingType.WaveConverter || t == BuildingType.TidalBarrage || t == BuildingType.WindTurbine || t == BuildingType.FissionReactor
             || t == BuildingType.PowerLine || t == BuildingType.HighVoltageLine
             || t == BuildingType.StorageYard || t == BuildingType.SealedStore || t == BuildingType.GasTank
             || t == BuildingType.AcLine || t == BuildingType.Transformer || t == BuildingType.Inverter || t == BuildingType.Rectifier;
@@ -489,7 +493,7 @@ namespace KardashevAscent.Presentation.Planet
             string what = type == BuildingType.Workshop ? "Workshop" : type == BuildingType.ChargingStation ? "Charger"
                         : type == BuildingType.Relay ? "Relay" : type == BuildingType.ResearchStation ? "Research"
                         : type == BuildingType.AluminaPlant ? "Alumina plant" : type == BuildingType.Electrolyser ? "Electrolysis cell" : type == BuildingType.Recycler ? "Recycler"
-                        : type == BuildingType.TidalTurbine ? "Tidal turbine" : type == BuildingType.WaveConverter ? "Wave converter" : type == BuildingType.WindTurbine ? "Wind turbine" : type == BuildingType.TidalBarrage ? "Tidal barrage" : type == BuildingType.PowerLine ? "Power line" : type == BuildingType.HighVoltageLine ? "High-voltage line" : type == BuildingType.StorageYard ? "Storage yard" : type == BuildingType.SealedStore ? "Sealed store" : type == BuildingType.GasTank ? "Gas tank" : "Battery";
+                        : type == BuildingType.TidalTurbine ? "Tidal turbine" : type == BuildingType.WaveConverter ? "Wave converter" : type == BuildingType.WindTurbine ? "Wind turbine" : type == BuildingType.FissionReactor ? "Fission reactor" : type == BuildingType.TidalBarrage ? "Tidal barrage" : type == BuildingType.PowerLine ? "Power line" : type == BuildingType.HighVoltageLine ? "High-voltage line" : type == BuildingType.StorageYard ? "Storage yard" : type == BuildingType.SealedStore ? "Sealed store" : type == BuildingType.GasTank ? "Gas tank" : "Battery";
             if (!constructionSite)
                 return new BatteryVisual($"{what} {t}.{s}", transform, frameMaterial, type);   // its own detailed model
             if (!constructionSite && (type == BuildingType.AluminaPlant || type == BuildingType.Electrolyser || type == BuildingType.Recycler))
@@ -833,7 +837,8 @@ namespace KardashevAscent.Presentation.Planet
                      : mode == BuildMode.FloatingSolar ? BuildMode.TidalTurbine
                      : mode == BuildMode.TidalTurbine ? BuildMode.WaveConverter
                      : mode == BuildMode.WaveConverter ? BuildMode.WindTurbine
-                     : mode == BuildMode.WindTurbine ? BuildMode.TidalBarrage
+                     : mode == BuildMode.WindTurbine ? BuildMode.FissionReactor
+                     : mode == BuildMode.FissionReactor ? BuildMode.TidalBarrage
                      : mode == BuildMode.TidalBarrage ? BuildMode.PowerLine
                      : mode == BuildMode.PowerLine ? BuildMode.HighVoltageLine
                      : mode == BuildMode.HighVoltageLine ? BuildMode.StorageYard
@@ -899,6 +904,13 @@ namespace KardashevAscent.Presentation.Planet
                     preview = slot >= 0 && !simulation.CanPlace(TypeOf(mode), tile, slot)
                         ? new PanelPreview(false, "A store stands on free slots of open land.", 0, 0, 0, 0)
                         : new PanelPreview(true, "", 0, 0, 0, 0);
+                else if (mode == BuildMode.FissionReactor)
+                {
+                    string unlicensed = simulation.KnowledgeBlocker(BuildingType.FissionReactor);
+                    preview = unlicensed != null ? new PanelPreview(false, unlicensed, 0, 0, 0, 0)
+                        : slot >= 0 && !simulation.CanPlace(BuildingType.FissionReactor, tile, slot) ? new PanelPreview(false, "A fission reactor stands on a free slot of open land.", 0, 0, 0, 0)
+                        : new PanelPreview(true, "", 0, 0, 0, 0);
+                }
                 else if (mode == BuildMode.TidalTurbine || mode == BuildMode.WaveConverter || mode == BuildMode.TidalBarrage || mode == BuildMode.WindTurbine)
                 {
                     // Not a panel: the land-panel preview does not apply. The tide gauge / wave buoy gates it.
@@ -1010,6 +1022,24 @@ namespace KardashevAscent.Presentation.Planet
                 if (simulation == null) return null;
                 string why = simulation.RefineryBlocker(BuildingType.Recycler, -1, -1);
                 return why != null && why.Contains("unlocks at milestone") ? $"Unlocks at milestone {KardashevAscent.Simulation.Game.PlanetSimulation.RecyclerMilestone}" : null;
+            }
+        }
+
+        /// <summary>
+        /// Why the fission reactor can't be built yet (the simulation's own check, so the debug unlock counts), or null once it is open.
+        /// Short text for the build bar label and tooltip.
+        /// </summary>
+        public string ReactorLock
+        {
+            get
+            {
+                if (simulation == null) return null;
+                string why = simulation.KnowledgeBlocker(BuildingType.FissionReactor);
+                if (why == null) return null;
+                string licence = simulation.ExperimentBlocker(KardashevAscent.Simulation.Planet.ExperimentKind.ReactorLicence);
+                return licence != null && licence.Contains("milestone")
+                    ? $"Needs the reactor licence experiment, which opens at milestone {KardashevAscent.Simulation.Game.PlanetSimulation.ReactorMilestone}"
+                    : "Needs the reactor licence experiment";
             }
         }
 
@@ -1305,6 +1335,7 @@ namespace KardashevAscent.Presentation.Planet
                       : mode == BuildMode.TidalTurbine ? simulation.PlaceTidalTurbine(tile, s)
                       : mode == BuildMode.WaveConverter ? simulation.PlaceWaveConverter(tile, s)
                       : mode == BuildMode.WindTurbine ? simulation.PlaceWindTurbine(tile, s)
+                      : mode == BuildMode.FissionReactor ? simulation.PlaceFissionReactor(tile, s)
                       : mode == BuildMode.TidalBarrage ? simulation.PlaceBarrage(tile, s)
                       : mode == BuildMode.PowerLine || mode == BuildMode.HighVoltageLine ? false   // wires are run tile to tile with the wire tool, not placed in a site
                       : IsStorageMode(mode) ? simulation.PlaceStorage(TypeOf(mode), tile, s)

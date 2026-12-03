@@ -46,6 +46,7 @@ namespace KardashevAscent.Presentation.Planet
                 case BuildingType.TidalTurbine: Turbine(b); break;
                 case BuildingType.WaveConverter: Waves(b); break;
                 case BuildingType.WindTurbine: Wind(b); break;
+                case BuildingType.FissionReactor: Reactor(b); break;
                 case BuildingType.TidalBarrage: Barrage(b); break;
                 case BuildingType.PowerLine: Pole(b); break;
                 case BuildingType.HighVoltageLine: Tower(b); break;
@@ -230,6 +231,18 @@ namespace KardashevAscent.Presentation.Planet
             b.Cyl("Flue", Concrete, 0.3f, 0.32f, 0.1f, 0.07f, 0.14f);
             b.Cube("ScrapHeap", Steel, -0.25f, 0.05f, 0.28f, 0.3f, 0.08f, 0.2f);
             b.Cube("Ingots", Copper, 0.05f, 0.04f, 0.3f, 0.18f, 0.06f, 0.1f);
+        }
+
+        /// <summary>A reactor on a pad: a squat shielded vessel and a row of radiator fins (the radiator is what limits its power).</summary>
+        static void Reactor(Builder b)
+        {
+            b.Cube("Pad", DarkConcrete, 0, 0.012f, 0, 0.92f, 0.024f, 0.8f);
+            b.Cyl("Shield", DarkSteel, -0.25f, 0.14f, 0f, 0.26f, 0.26f);
+            b.Cyl("Core", Glow, -0.25f, 0.30f, 0f, 0.12f, 0.08f);
+            b.Cube("Boom", Steel, 0f, 0.20f, 0f, 0.3f, 0.03f, 0.05f);
+            for (int i = 0; i < 4; i++)
+                b.Cube("Fin", Rust, 0.18f, 0.28f, -0.27f + i * 0.18f, 0.28f, 0.34f, 0.02f);
+            b.Cube("Warning", Warning, -0.25f, 0.03f, 0.22f, 0.12f, 0.01f, 0.06f);
         }
 
         static void Turbine(Builder b)
