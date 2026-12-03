@@ -121,7 +121,7 @@ namespace KardashevAscent.Simulation.Tests.Game
             double au = SolarConstants.AstronomicalUnit, lum = SolarConstants.SolarLuminosity;
             var planet = new PlanetSolarParams(lum, 1.524 * au, 0.0934, 25.19 * Math.PI / 180.0, 336.0 * Math.PI / 180.0, 24.66, 686.98 * 24.0, 0.25, 0.3, -60.0);
             var sphere = HexSphere.Create(12); var surface = PlanetSurface.Generate(sphere, new SurfaceSettings(7));
-            var sim = new PlanetSimulation(sphere, surface, planet) { WiredGrid = true, LogisticsEnabled = true };
+            var sim = new PlanetSimulation(sphere, surface, planet) { WiredGrid = true, LogisticsEnabled = true, PlanetId = PlanetIdFor("Mars-like") };
             int home = sim.BaseTileId; sim.PlaceWorkshop(home, 8);
             var lines = new List<string> { $"slots {sim.SlotCount(home)}" };
             for (int sl = 0; sl < sim.SlotCount(home); sl++) lines.Add($"slot {sl}: building {sim.GetBuilding(home, sl)}, blocker '{sim.RefineryBlocker(BuildingType.AluminaPlant, home, sl)}'");
@@ -221,6 +221,9 @@ namespace KardashevAscent.Simulation.Tests.Game
             finally { KardashevAscent.Simulation.Robots.Workforce.SelfCheckMemos = false; }
         }
 
+        // Two-year baseline (2026-12-04): Viridia M1 46 / M2 235; Mars M1 17 / M2 106, 677 panels. Limits: Viridia M1 <= 56, M2 <= 288; Mars M1 <= 42, M2 <= 558.
+        // It moved from 42/218 and 29/164 because the bot worlds got their planet ids (estimate skews, Mars's MOLA relief) and Mars its own gravity: the old
+        // Mars figures came from a Mars with Earth gravity. Worlds built from the whole planet records do not reach these limits (not yet looked into).
         [Test, Explicit("Balance tool: Mars-like for two game years with a yearly table")]
         public void MarsTwoYears()
         {
@@ -247,13 +250,64 @@ namespace KardashevAscent.Simulation.Tests.Game
             Assert.Fail(Environment.NewLine + r.Substring(0, Math.Min(r.Length, 600)) + Environment.NewLine + "HAUL TRACE" + Environment.NewLine + string.Join(Environment.NewLine, haulTrace));
         }
 
+        /// <summary>
+        /// The id a real game gives the planet a bot world stands for (data/planets.json): without it the world counts as unmapped and carries doubts a real mission there never has (2026-12-04).
+        /// "hot" is made up on purpose: an unmapped world. A new bot world must be named here.
+        /// </summary>
+        static string PlanetIdFor(string world) =>
+            world.StartsWith("Viridia", StringComparison.Ordinal) ? "viridia"
+            : world.StartsWith("Mars", StringComparison.Ordinal) ? "mars"
+            : world.StartsWith("Earth", StringComparison.Ordinal) ? "earth"
+            : world.StartsWith("Hot", StringComparison.Ordinal) ? "hot"
+            : throw new AssertionException($"bot world '{world}' has no PlanetId: add it to PlanetIdFor");
+
+        [Test]
+        public void EveryBotWorld_HasAPlanetId()
+        {
+            string source = System.IO.File.ReadAllText(SourcePath());
+            var names = System.Text.RegularExpressions.Regex.Matches(source, @"Run\(""([^""]+)"", new PlanetSolarParams").Cast<System.Text.RegularExpressions.Match>().Select(m => m.Groups[1].Value).ToList();
+            Assert.Greater(names.Count, 10, "the bot's runs were found");
+            foreach (string world in names) Assert.IsNotEmpty(PlanetIdFor(world), world);
+            Assert.AreEqual(System.Text.RegularExpressions.Regex.Matches(source, @"new PlanetSimulation\(").Count, System.Text.RegularExpressions.Regex.Matches(source, @"PlanetId = PlanetIdFor\(").Count, "every colony the bot builds is given an id");
+        }
+
+        static string SourcePath([System.Runtime.CompilerServices.CallerFilePath] string path = "") => path;
+
+        /// <summary>The gravity a bot world is given, m/s2: Mars's own (NASA NSSDC Mars Fact Sheet, rounded as 3.72); 0 keeps the standard gravity.</summary>
+        static double GravityFor(string planetId) => planetId == "mars" ? 3.72 : 0.0;
+
+        [Test]
+        public void TheBotsMars_HasMarsGravity_ForClimbingAndRoutes()
+        {
+            var sphere = HexSphere.Create(12);
+            var sim = new PlanetSimulation(sphere, PlanetSurface.Generate(sphere, new SurfaceSettings(7)),
+                new PlanetSolarParams(SolarConstants.SolarLuminosity, SolarConstants.AstronomicalUnit, 0.0167, 0.4, 4.9, 24.0, 365.256 * 24.0, 0.32, 0.3, 25.0)) { PlanetId = PlanetIdFor("Mars-like") };
+            Assert.AreEqual(PlanetSimulation.StandardGravityMs2, sim.SurfaceGravityMs2, 1e-9, "unchanged by default");
+            sim.InitialGravityMs2 = GravityFor("mars");
+            Assert.AreEqual(3.72, sim.SurfaceGravityMs2, 1e-9);
+            Assert.AreEqual(3.72, sim.Routes.GravityMs2, 1e-9);
+        }
+
+        /// <summary>Where the colony's lithium came from by now, and how many buildings have sodium cells instead (report only).</summary>
+        static string LithiumLine(PlanetSimulation sim)
+        {
+            var hops = new Dictionary<int, int> { { sim.BaseTileId, 0 } };
+            var queue = new Queue<int>(); queue.Enqueue(sim.BaseTileId);
+            while (queue.Count > 0) { int t = queue.Dequeue(); foreach (int n in sim.Sphere.Neighbors[t]) if (!hops.ContainsKey(n)) { hops[n] = hops[t] + 1; queue.Enqueue(n); } }
+            string from = string.Join(", ", sim.MinedByOreTile.Where(kv => kv.Key.Material == Material.Lithium).OrderByDescending(kv => kv.Value).Select(kv => $"tile {kv.Key.Tile} ({hops[kv.Key.Tile]} tiles out) {kv.Value:0} kg"));
+            int sodium = 0;
+            for (int t = 0; t < sim.TileCount; t++) for (int s = 0; s < sim.SlotCount(t); s++) if (sim.GetBuilding(t, s) != BuildingType.None && (sim.StandInsAt(t, s) & StandIn.SodiumForLithium) != 0) sodium++;
+            return $" | LITHIUM mined: {(from.Length > 0 ? from : "none")}; buildings with sodium cells {sodium}";
+        }
+
         static string Run(string name, PlanetSolarParams planet, int days, bool full)
         {
             KardashevAscent.Simulation.Robots.RobotUpkeep.DockSplit = Environment.GetEnvironmentVariable("KA_DOCK") != "0";
             { string ag = Environment.GetEnvironmentVariable("KA_ALUGATE"); AluGate = ag == "1" || (ag != "0" && planet.AirTemperatureC < 0.0); AluDays = int.Parse(Environment.GetEnvironmentVariable("KA_ALUDAYS") ?? (AluGate ? "5" : "10")); }
             var sphere = HexSphere.Create(12);
             var surface = PlanetSurface.Generate(sphere, new SurfaceSettings(7));
-            var sim = new PlanetSimulation(sphere, surface, planet) { WiredGrid = true, LogisticsEnabled = true };   // the new-game defaults (SimulationRunner)
+            var sim = new PlanetSimulation(sphere, surface, planet) { WiredGrid = true, LogisticsEnabled = true, PlanetId = PlanetIdFor(name) };   // the new-game defaults (SimulationRunner)
+            sim.InitialGravityMs2 = GravityFor(PlanetIdFor(name));
             if (Environment.GetEnvironmentVariable("KA_FF") == "1") sim.Debug.FastForward = true;   // debug fast-forward: forecasts and diagnosis only, never a merge check
             int exhausted = 0; var exhaustedWhat = new List<string>();
             sim.DepositExhausted += (tile, m) => { exhausted++; exhaustedWhat.Add($"{m}@d{(int)(sim.TimeHours / 24)}"); };
@@ -327,7 +381,7 @@ namespace KardashevAscent.Simulation.Tests.Game
                     if (!sim.IsDayAtBase && dawnWasDay) duskStored = sim.BatteryStoredWh;
                     dawnWasDay = sim.IsDayAtBase;
                 }
-                if (YearlyTable && hour > 0 && (hour % (24 * 365) == 0 || hour + 3 >= 24 * days)) { yearRows.Add(yr.Row(sim, hour / 24)); yr = new YearAcc(); }
+                if (YearlyTable && hour > 0 && (hour % (24 * 365) == 0 || hour + 3 >= 24 * days)) { yearRows.Add(yr.Row(sim, hour / 24) + LithiumLine(sim)); yr = new YearAcc(); }
                 var snap = sim.Workforce.Robots.ToDictionary(q => q.Id, q => $"R{q.Id} task={(q.Task.HasValue ? q.Task.Value.Kind + "@" + q.Task.Value.Tile : "none")} tile={q.Tile} act={q.Activity} wh={q.Battery.UsableWh:0} soc={q.Battery.StateOfCharge:0.00} airC={sim.LiveAirTemperatureAt(q.Tile):0} sheltered={q.Sheltered} trav={q.IsTravelling} fac={(q.Facility.HasValue ? q.Facility.Value.Tile + "." + q.Facility.Value.Slot : "-")} stranded={q.IsStranded} heaterW={q.HeaterW:0} hrsTo471={(sim.Routes.HoursBetween(q.Tile, 471)):0.0} lastChg={q.LastChargeW:0} warm={q.WarmingUp} bt={q.BatteryTempC:0} hist={q.ExposedEmptyHours:0} t={sim.TimeHours:0}");
                 if (full || name.StartsWith("Mars-trace")) foreach (var dq in sim.Workforce.Robots.Where(q => (q.Id == 2 || q.Id == 3) && sim.TimeHours > 120.0 && sim.TimeHours < 270.0))
                     stuckNotes.Add($"TR t={sim.TimeHours:0} R{dq.Id} tile={dq.Tile} task={(dq.Task.HasValue ? dq.Task.Value.Kind + "@" + dq.Task.Value.Tile : "none")} act={dq.Activity} route={dq.Route.Count} wh={dq.Battery.UsableWh:0} cap={dq.Battery.CapacityWh * dq.Battery.ColdFactor:0} body={dq.BodyTempC:0} heater={dq.HeaterW:0} air={sim.LiveAirTemperatureAt(dq.Tile):0} sheltered={dq.Sheltered} cargo={sim.Workforce.Tasks.Open.Count(o => o.Task.Kind == TaskKind.Haul && o.RobotId == dq.Id)}");
