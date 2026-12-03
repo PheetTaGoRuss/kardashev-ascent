@@ -412,7 +412,18 @@ namespace KardashevAscent.Simulation.Game
         double SurveyProgress(int tileId);
 
         /// <summary>Keep robots mining a known material on a tile, in batches. False if it isn't known there or already ordered.</summary>
-        bool OrderMining(int tileId, Resources.Material material);
+        bool OrderMining(int tileId, Resources.Material material, double targetKg = 0.0);
+        /// <summary>Sets or clears (0) the stock at which a mining order pauses, kg.</summary>
+        bool SetMiningTarget(int tileId, Resources.Material material, double targetKg);
+        /// <summary>The order's stock target, kg; 0 when it has none.</summary>
+        double MiningTargetKg(int tileId, Resources.Material material);
+        bool IsMiningPausedAtTarget(int tileId, Resources.Material material);
+        /// <summary>The event log (impacts and discoveries), oldest first; Tile and Slot say where Go leads.</summary>
+        System.Collections.Generic.IReadOnlyList<ColonyEvent> ColonyEvents { get; }
+        bool IsDamaged(int tileId, int slot);
+        /// <summary>Debug: force an impact or a discovery on a tile.</summary>
+        bool DebugForceImpact(int tileId);
+        bool DebugForceDiscovery(int tileId);
         bool IsMiningOrdered(int tileId, Resources.Material material);
         bool CancelMining(int tileId, Resources.Material material);
     }
@@ -603,6 +614,8 @@ namespace KardashevAscent.Simulation.Game
         bool CableOutsideModel { get; }
         /// <summary>The share of its rating a cable is given while the air pressure is unmeasured.</summary>
         double CableDesignShare { get; }
+        /// <summary>The share of a line's rating allowed for heating while the surface temperature is unmeasured.</summary>
+        double CableThermalShare { get; }
         /// <summary>"Lines too thin" text when over the last whole day more than 5 % of what the generators make could not get through the lines, else null.</summary>
         string LinesTooThinWarning();
         /// <summary>Share of their real output solar panels deliver while values are unknown (a safety margin).</summary>

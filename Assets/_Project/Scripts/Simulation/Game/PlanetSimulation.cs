@@ -211,6 +211,7 @@ namespace KardashevAscent.Simulation.Game
             haulLedger.RecordEnergy(Upkeep.HaulDriveWh);   // what driving with cargo aboard cost
             Upkeep.HaulDriveWh = 0.0;
             { long pt = SimProfile.Start(); AdvanceFieldWork(dt); SimProfile.Stop("AdvanceFieldWork", pt); }
+            AdvanceEvents();
             { long pt = SimProfile.Start(); EvaluateRules(); SimProfile.Stop("EvaluateRules", pt); }   // step 7a: rules evaluate (mission operations 5.3)
             { long pt = SimProfile.Start(); if (!Debug.FastForward || TimeHours - lastPlanHours >= DebugOptions.PlanEveryHours - 1e-9) { lastPlanHours = TimeHours; PlanHauls(); } SimProfile.Stop("PlanHauls", pt); }
             { long pt = SimProfile.Start(); Settle(null); SimProfile.Stop("Settle", pt); }

@@ -79,13 +79,14 @@ namespace KardashevAscent.Simulation.Game
             return (terrain != TerrainType.Ice && terrain != TerrainType.FrozenSea) || material == Material.Water;   // water ice is the ice itself
         }
 
-        public bool OrderMining(int tileId, Material material)
+        public bool OrderMining(int tileId, Material material, double targetKg = 0.0)
         {
             if (tileId < 0 || tileId >= TileCount || !Deposits.IsKnown(tileId, material) || Deposits.GradeOf(tileId, material) <= 0.0
                 || Deposits.IsExhausted(tileId, material) || orders.HasMining(tileId, material) || !IsOpenGround(tileId) || !CanPileOn(tileId, material)
                 || MiningBlocker(tileId, material) != null)
                 return false;
             orders.AddMining(tileId, material);
+            if (targetKg > 0.0 && !double.IsInfinity(targetKg)) miningTargets[(tileId, material)] = (targetKg, false);
             string warn = MiningWarning(tileId, material);
             if (warn != null) Log($"Tile {tileId}", "Mining warning", 0.0, "", $"T{tileId}", $"{warn} The robots will fill the pile and the energy of crushing is spent; hauls cannot bring it home until a charger chain reaches the tile.");
             Settle(null);
@@ -98,6 +99,7 @@ namespace KardashevAscent.Simulation.Game
         {
             if (!orders.RemoveMining(tileId, material))
                 return false;
+            miningTargets.Remove((tileId, material));
             Workforce.Tasks.MarkCancelled(MineTask(tileId, material));
             fieldWork.Remove(MineTask(tileId, material));
             Settle(null);
@@ -285,6 +287,7 @@ namespace KardashevAscent.Simulation.Game
                 if (Deposits.IsExhausted(order.Tile, order.Material))
                 {
                     orders.RemoveMining(order.Tile, order.Material);
+                    miningTargets.Remove((order.Tile, order.Material));
                     Workforce.Tasks.MarkCancelled(t);
                     fieldWork.Remove(t);
                     industrialReports.Add(TimeHours, "Mining", IndustrialBlocker.None,

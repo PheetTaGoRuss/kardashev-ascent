@@ -43,6 +43,7 @@ namespace KardashevAscent.Simulation.Game
             else
                 roughSurveys.Remove(tileId);
             TileSurveyed?.Invoke(tileId);
+            RollDiscovery(tileId);
             return grade == LatitudePuzzle.Grade.Precise
                 ? $"Tile #{tileId} surveyed: the assays match your estimates."
                 : $"Tile #{tileId} surveyed roughly: your estimates are within {SurveyPuzzle.RoughShare * 100.0:0} %, so its grades show as ±.";
@@ -86,6 +87,7 @@ namespace KardashevAscent.Simulation.Game
             else
                 roughSurveys.Remove(tileId);
             TileSurveyed?.Invoke(tileId);
+            RollDiscovery(tileId);
             return p.RoughSolved.Count > 0
                 ? $"Tile #{tileId} surveyed: some estimates were rough, so its grades show as ±."
                 : $"Tile #{tileId} surveyed: the assays match your estimates.";

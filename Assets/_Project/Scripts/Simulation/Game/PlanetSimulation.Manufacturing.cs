@@ -236,6 +236,7 @@ namespace KardashevAscent.Simulation.Game
         public PlanetSimulation(HexSphere sphere, PlanetSurface surface, PlanetSolarParams planet,
                                     double planetRadiusM = Kardashev.EarthRadiusM, int baseTileId = -1)
         {
+            for (int i = 0; surface != null && i < surface.Elevation.Length; i += 97) EventSeed = unchecked(EventSeed * 31 + BitConverter.ToInt32(BitConverter.GetBytes(surface.Elevation[i]), 0));
             Sphere = sphere ?? throw new ArgumentNullException(nameof(sphere));
             this.surface = surface ?? throw new ArgumentNullException(nameof(surface));
             this.planet = planet;

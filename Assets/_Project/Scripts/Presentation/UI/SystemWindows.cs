@@ -586,10 +586,10 @@ namespace KardashevAscent.Presentation.UI
                 row.Note.text = e.IsExact ? "" : note;
                 row.Note.style.display = e.IsExact ? DisplayStyle.None : DisplayStyle.Flex;
             }
-            double cable = sim.CableDesignShare;
+            double cable = sim.CableDesignShare, cableHeat = sim.CableThermalShare;
             Show("p", sim.PressureEstimate, "0.#", "kPa", 0.001, KardashevAscent.Simulation.Planet.ExperimentKind.AirPressure,
                  "Cables are rated at " + (cable * 100.0).ToString("0") + " % until it is measured.", KardashevAscent.Simulation.Knowledge.Quantity.AirPressure);
-            Show("t", sim.TemperatureEstimate, "0", "C", 1.0, KardashevAscent.Simulation.Planet.ExperimentKind.SurfaceTemperature, "Robot warnings take the worse end.", KardashevAscent.Simulation.Knowledge.Quantity.SurfaceTemperature);
+            Show("t", sim.TemperatureEstimate, "0", "C", 1.0, KardashevAscent.Simulation.Planet.ExperimentKind.SurfaceTemperature, "Robot warnings take the worse end; cables are rated for heating at " + (cableHeat * 100.0).ToString("0") + " %.", KardashevAscent.Simulation.Knowledge.Quantity.SurfaceTemperature);
             Show("h", sim.HighestPointEstimate, "0.#", "km", 0.001, KardashevAscent.Simulation.Planet.ExperimentKind.ReliefSurvey, "Climb costs are planned at the high end.", KardashevAscent.Simulation.Knowledge.Quantity.ReliefMax);
             Show("tide", sim.TideRangeEstimate, "0.##", "m", 1.0, KardashevAscent.Simulation.Planet.ExperimentKind.TideGauge, "Tidal output is only a range until the gauge reads it.", KardashevAscent.Simulation.Knowledge.Quantity.TidalRange);
         }

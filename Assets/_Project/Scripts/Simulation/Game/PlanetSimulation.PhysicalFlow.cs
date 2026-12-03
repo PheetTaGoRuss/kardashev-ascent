@@ -95,6 +95,7 @@ namespace KardashevAscent.Simulation.Game
                 if (index.ContainsKey(k.Item1) && index.ContainsKey(k.Item2))
                     edges.Add(new FlowEdge { A = k.Item1, B = k.Item2, Kind = edgeKind.TryGetValue(k, out var ek) ? ek : LineKind.Plain });
             var branches = new FlowBranch[edges.Count];
+            double designShare = edges.Count > 0 ? CableDesignShare * CableThermalShare : 1.0;
             for (int e = 0; e < edges.Count; e++)
             {
                 var fe = edges[e];
@@ -102,7 +103,7 @@ namespace KardashevAscent.Simulation.Game
                 double lengthM = ElectricalGraph.CableLengthM(Sphere.Centers[fe.A], Sphere.Centers[fe.B], planetRadiusM);
                 double ratio = PlainLineVolts / fe.Volts;
                 // Per-unit on the plain-line base: resistance scales with (Vbase/V)^2, current with V/Vbase.
-                branches[e] = new FlowBranch(index[fe.A], index[fe.B], spec.ResistanceOhm(lengthM, CableCelsius(fe.A, fe.B)) * ratio * ratio, spec.RatingA * KindRatingFactor(fe.Kind) * fe.Volts / PlainLineVolts * CableDesignShare);
+                branches[e] = new FlowBranch(index[fe.A], index[fe.B], spec.ResistanceOhm(lengthM, CableCelsius(fe.A, fe.B)) * ratio * ratio, spec.RatingA * KindRatingFactor(fe.Kind) * fe.Volts / PlainLineVolts * designShare);
             }
 
             int slack = index[BaseTileId];
