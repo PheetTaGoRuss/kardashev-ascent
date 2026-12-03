@@ -40,9 +40,12 @@ namespace KardashevAscent.Simulation.Game
             return Math.Max(0.0, cold ? mean - e.Low : e.High - mean);
         }
 
+        /// <summary>The air temperature a cable's current rating is stated for, C: 30 C in air [verified: the reference ambient of IEC 60364-5-52, recalled, TBD].</summary>
+        public const double CableReferenceAmbientC = 30.0;
+
         /// <summary>
-        /// The share of its current rating a line is given while the surface temperature is unmeasured: a conductor may rise only to its limit (90 C), so its current goes with the square root
-        /// of the headroom over the air, taken here at the warm end of the estimate against the warmest month ([rule]). 1 once measured.
+        /// The share of its rating a line is given while the surface temperature is unmeasured: the standard ambient correction sqrt((90 - Ta) / (90 - 30)) with Ta the warmest month at the warm end
+        /// of the estimate. 1 when even that stays under the 30 C reference, and once measured.
         /// </summary>
         public double CableThermalShare
         {
@@ -50,8 +53,9 @@ namespace KardashevAscent.Simulation.Game
             {
                 double margin = HeatMarginC;
                 if (margin <= 0.0) return 1.0;
-                double headroom = CableThermal.MaxConductorC - SurfaceTemperatureRange(KnowledgeTile).Warmest;
-                return headroom <= 0.0 ? 1.0 : Math.Max(MinimumCableShare, Math.Sqrt(Math.Max(0.0, headroom - margin) / headroom));
+                double air = SurfaceTemperatureRange(KnowledgeTile).Warmest + margin;
+                if (air <= CableReferenceAmbientC) return 1.0;
+                return Math.Max(MinimumCableShare, Math.Sqrt(Math.Max(0.0, CableThermal.MaxConductorC - air) / (CableThermal.MaxConductorC - CableReferenceAmbientC)));
             }
         }
 
