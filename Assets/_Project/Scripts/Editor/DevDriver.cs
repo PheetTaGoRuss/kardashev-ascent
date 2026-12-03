@@ -761,6 +761,16 @@ namespace KardashevAscent.EditorTools
                     Log($"built {done} {w[0]}");
                     return true;
                 }
+                case "report":
+                {
+                    // report <n>: log page n of the colony report book (1 = newest), for checking its numbers
+                    var book = Presentation.UI.ColonyReportBook.Instance;
+                    if (book == null) { Log("report: no report book (no game running)"); return true; }
+                    if (!int.TryParse(argument, out int n)) n = 1;
+                    var page = book.FromNewest(n);
+                    Log(page != null ? page.LogLine() : $"report: no page {n} (the book holds {book.Pages.Count})");
+                    return true;
+                }
                 case "status":
                 {
                     var sim = Runner()?.Simulation;
