@@ -130,7 +130,7 @@ namespace KardashevAscent.Presentation.UI
             span.text = $"Covers {hours:0.#} h of game time (dawn to dawn at the base tile).";
             energyMade.text = $"Made: {Kwh(p.MadeWh)}";
             energyUsed.text = $"Used: {Kwh(p.UsedWh)} (estimate)";
-            energyCurtailed.text = $"Curtailed (thrown away): {Kwh(p.CurtailedWh)} (estimate)";
+            energyCurtailed.text = $"Curtailed (thrown away): {Kwh(p.CurtailedWh)}";
             energyStored.text = $"Stored in the battery: {Signed(p.StoredWh)} net";
 
             built.text = $"Panels: {p.PanelsDelta:+0;−0;+0} · Other buildings: {p.BuildingsDelta:+0;−0;+0}";

@@ -184,6 +184,7 @@ namespace KardashevAscent.Simulation.Game
             // materials, not power (director, 2026-11-14).
             double topUpW = grid.TopUpServedW;   // served before the battery charges and before the colony grows (load order)
             CurtailedW = grid.CurtailedW + islandCurtailedW;
+            CurtailedWhToday += CurtailedW * dt;   // bookkeeping only: read by the report, feeds no decision, not saved
             // The network's hub and relays are served first from the priority power; robots' critical charging gets the rest.
             double networkServedW = Math.Min(Network.PowerW, grid.PriorityServedW);
             double meanAnomaly = CurrentMeanAnomaly();
@@ -231,6 +232,7 @@ namespace KardashevAscent.Simulation.Game
                 ThinLinesMeanW = dayThinWh / dayHours;
                 ThinLinesTile = dayThinTile; dayThinTile = -1; dayThinFlowW = 0.0;
                 dayThinWh = 0.0; dayDeliveredWh = 0.0;
+                CurtailedWhYesterday = CurtailedWhToday; CurtailedWhToday = 0.0;   // same day boundary as DayAveragePowerW
                 dayEnergyWh = 0.0;
                 dayHours = 0.0;
                 CheckMilestones();
@@ -250,6 +252,11 @@ namespace KardashevAscent.Simulation.Game
 
         /// <summary>Used power averaged over the last full day (see <see cref="MilestoneDayHours"/>), W.</summary>
         public double DayAveragePowerW { get; private set; }
+
+        /// <summary>Curtailed energy so far in the current day (same boundary as <see cref="DayAveragePowerW"/>), Wh. Not saved.</summary>
+        public double CurtailedWhToday { get; private set; }
+        /// <summary>Curtailed energy over the last complete day, Wh. Not saved (0 until the first day ends).</summary>
+        public double CurtailedWhYesterday { get; private set; }
 
         double dayThinWh, dayDeliveredWh, dayThinFlowW; int dayThinTile = -1;
         /// <summary>The tile whose too-thin line carried most over the last whole day, or -1.</summary>

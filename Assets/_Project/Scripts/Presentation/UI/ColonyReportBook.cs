@@ -56,7 +56,7 @@ namespace KardashevAscent.Presentation.UI
             public double MadeWh;
             /// <summary>Estimate: KardashevPowerW sampled each frame and integrated.</summary>
             public double UsedWh;
-            /// <summary>Estimate: CurtailedW sampled each frame and integrated.</summary>
+            /// <summary>Actual: the simulation's CurtailedWhYesterday (last complete simulation day) when the page was written.</summary>
             public double CurtailedWh;
             /// <summary>Actual: battery charge at the end minus at the start (signed, net of its losses).</summary>
             public double StoredWh;
@@ -139,7 +139,7 @@ namespace KardashevAscent.Presentation.UI
         SimulationRunner runner;
         IPlanetSimulation bound;
         Snapshot baseline;
-        double lastTime, lastUsedW, lastCurtailedW, usedWh, curtailedWh;
+        double lastTime, lastUsedW, usedWh;
         bool lastDay;
 
         /// <summary>Pages oldest first.</summary>
@@ -189,8 +189,7 @@ namespace KardashevAscent.Presentation.UI
         {
             lastTime = sim.TimeHours;
             lastUsedW = sim.KardashevPowerW;
-            lastCurtailedW = sim.CurtailedW;
-            usedWh = curtailedWh = 0.0;
+            usedWh = 0.0;
         }
 
         void Advance(IPlanetSimulation sim)
@@ -201,11 +200,9 @@ namespace KardashevAscent.Presentation.UI
             {
                 // trapezoid between this frame and the last (the simulation steps in chunks of up to 0.25 h, a frame may hold several)
                 usedWh += 0.5 * (lastUsedW + sim.KardashevPowerW) * dt;
-                curtailedWh += 0.5 * (lastCurtailedW + sim.CurtailedW) * dt;
             }
             lastTime = now;
             lastUsedW = sim.KardashevPowerW;
-            lastCurtailedW = sim.CurtailedW;
 
             double dayLength = sim.DayLengthHours > 0.0 ? sim.DayLengthHours : 24.0;
             double elapsed = now - baseline.Time;
@@ -223,7 +220,7 @@ namespace KardashevAscent.Presentation.UI
         void WritePage(IPlanetSimulation sim)
         {
             Snapshot end = Snapshot.Take(sim);
-            Page p = Compare(sim, baseline, end, usedWh, curtailedWh, pages.Count > 0 ? pages[pages.Count - 1].Day + 1 : 1);
+            Page p = Compare(sim, baseline, end, usedWh, pages.Count > 0 ? pages[pages.Count - 1].Day + 1 : 1);
             pages.Add(p);
             while (pages.Count > MaxPages) pages.RemoveAt(0);
             baseline = end;
@@ -233,12 +230,12 @@ namespace KardashevAscent.Presentation.UI
                 HudView.Notice($"New report: Day {p.Day}");
         }
 
-        static Page Compare(IPlanetSimulation sim, Snapshot a, Snapshot b, double usedWh, double curtailedWh, int day)
+        static Page Compare(IPlanetSimulation sim, Snapshot a, Snapshot b, double usedWh, int day)
         {
             var p = new Page
             {
                 Day = day, StartHours = a.Time, EndHours = b.Time,
-                MadeWh = Math.Max(0.0, b.MadeWh - a.MadeWh), UsedWh = usedWh, CurtailedWh = curtailedWh, StoredWh = b.BatteryWh - a.BatteryWh,
+                MadeWh = Math.Max(0.0, b.MadeWh - a.MadeWh), UsedWh = usedWh, CurtailedWh = sim.CurtailedWhYesterday, StoredWh = b.BatteryWh - a.BatteryWh,
                 RobotCount = b.Robots, RobotDelta = b.Robots - a.Robots,
                 Milestones = b.Milestones, MilestonesGained = Math.Max(0, b.Milestones - a.Milestones),
                 DayAverageW = sim.DayAveragePowerW,
