@@ -83,6 +83,28 @@ namespace KardashevAscent.Simulation.Tests.Game
         }
 
         [Test]
+        public void TheSameTurbine_OnViridiaAndMars_YieldsVeryDifferentEnergyAYear_AndTheReadoutSaysWhy()
+        {
+            double YearKWh(PlanetSolarParams p, out string status, out double density)
+            {
+                var sim = Make(p);
+                int t = LandTile(sim);
+                Assert.IsTrue(sim.PlaceWindTurbine(t, 0));
+                double wh = 0.0, rho = 0.0;
+                for (int d = 0; d < 365; d++) { sim.Tick(24.0); wh += sim.WindTurbinePowerAtW(t) * 24.0; rho += sim.AirDensityAt(t); }
+                status = sim.WindTurbineStatus(t); density = rho / 365.0;
+                return wh / 1000.0;
+            }
+            double home = YearKWh(Earth, out string homeStatus, out double homeRho);
+            double mars = YearKWh(Mars, out string marsStatus, out double marsRho);
+            TestContext.WriteLine($"365 days: Viridia-like {home:0} kWh (rho {homeRho:0.000}), Mars {mars:0} kWh (rho {marsRho:0.0000}); {marsStatus}");
+            Assert.Less(marsRho, 0.03 * homeRho, "Mars air is about 1 % as dense");
+            Assert.Greater(home, 20.0 * Math.Max(1.0, mars));
+            StringAssert.Contains("thin air", marsStatus);
+            StringAssert.DoesNotContain("thin air", homeStatus);
+        }
+
+        [Test]
         public void TheGridSeesTheTurbinePower_AndAnIdleTurbineSaysWhy_AndItSavesAndLoads()
         {
             var sim = Make(Earth);
