@@ -157,7 +157,7 @@ Basis abbreviations: **V** = the director's vision statement of 2026-11-12; **PR
 | CO-06 | Milestones every 0.1 of planet K on a day's average | CONFIRMED | PR #44 | Tested | `Kardashev.cs`, orchestrator |
 | CO-07 | Milestones as the unlock mechanism ("energy quotas") | CONFIRMED | WF D7, D8 | Tested | `PanelTiers`, `RobotTech` |
 | CO-08 | Save and load, versioned | CONFIRMED | PR #37 | Tested | `Game/SimulationState.cs` |
-| CO-09 | Technology development beyond milestones | FUTURE | V | Not started | — |
+| CO-09 | Knowledge dividends: measuring tightens planning margins; research gives no flat bonus and never feeds unlocks (OQ-5) | CONFIRMED (delegated 2026-12-03) | directing session; `docs/design/research-station.md` | v1 built and tested outside Unity; no UI yet | `Game/PlanetSimulation.Dividends.cs` |
 | CO-10 | Several colonies, several planets, interplanetary transport | FUTURE | V | Not started | — |
 | CO-11 | Orbital engineering and megastructures | FUTURE | V | Not started | — |
 

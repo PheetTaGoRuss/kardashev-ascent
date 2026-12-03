@@ -137,7 +137,7 @@ Needs phases 2 and 4, and decision OQ-5.
 
 | Milestone | Detail | Kind |
 | --- | --- | --- |
-| A technology model that the unlock table reads | CO-09 | Core simulation |
+| Knowledge dividends: measuring tightens planning margins; research never feeds unlocks (OQ-5) | CO-09 | Core simulation |
 | Samples, experiments, laboratories, failure | IN-06 | Gameplay |
 | Unknown substances with consistent property sheets | Scientific standards §3 | Design, verification |
 | Scientist consultation; the AI assistant | IN-07, IN-08 | Presentation, integration |
@@ -163,7 +163,7 @@ Orbital engineering, megastructures, stellar energy collection, Kardashev progre
 
 | Kind | In order |
 | --- | --- |
-| Core simulation | Orchestrator split → definitions → inventories → environment → knowledge store → source contract → technology model → civilization layer |
+| Core simulation | Orchestrator split → definitions → inventories → environment → knowledge store → source contract → knowledge dividends → civilization layer |
 | Gameplay | Workforce E–G → production chains → second energy source → water → research → several planets → megastructures |
 | Presentation | Interface document current → reports → panels on known state → inspection views → consultation |
 | Scientific verification | Close the gaps listed in scientific standards §8 → verify each environment field → verify each energy source before coding it → property sheets for hypothetical materials |

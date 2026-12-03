@@ -98,7 +98,7 @@ namespace KardashevAscent.Simulation.Game
             }
             // Until the terrain relief is surveyed, robots keep a climb reserve for the high end of the relief range (RS-14, decided 2026-11-24).
             var high = HighestPointEstimate;
-            movement.ReliefReserveScale = high.Value > 0.0 ? Math.Max(1.0, high.High / high.Value) : 1.0;
+            movement.ReliefReserveScale = ReliefPlanningScale(high);
             return movement;
         }
 

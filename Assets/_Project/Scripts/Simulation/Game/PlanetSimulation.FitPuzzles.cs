@@ -24,6 +24,7 @@ namespace KardashevAscent.Simulation.Game
         /// <summary>The share of an experiment's original range the colony still has: 1 right after the experiment, down to 0.1 after a good fit; 1 when not done; 0 for a result with no puzzle (exact).</summary>
         public double ExperimentRangeShare(ExperimentKind kind)
         {
+            if (unmeasuredView == kind) return 1.0;
             if (!IsExperimentKnown(kind)) return 1.0;
             return research.Shares.TryGetValue(kind, out double s) ? s : 0.0;
         }

@@ -87,18 +87,24 @@ namespace KardashevAscent.Simulation.Game
         }
 
         double adviceColdShareCap = double.PositiveInfinity;
-        long winterShareDay = long.MinValue; double winterShare = 1.0;
+        long winterShareDay = long.MinValue; double winterShare = 1.0, winterMargin = -1.0;
 
         /// <summary>The share of a battery usable in the coldest hour of the next 60 days at the base, from the climatology and the day-night swing (no weather: the advice cannot know it).</summary>
         public double WinterColdShare()
         {
             long day = (long)Math.Floor(TimeHours / 24.0);
-            if (day == winterShareDay) return winterShare;
-            winterShareDay = day;
+            double margin = ColdMarginC;
+            if (day == winterShareDay && margin == winterMargin) return winterShare;
+            winterShareDay = day; winterMargin = margin;
+            winterShare = WinterShareWith(margin);
+            return winterShare;
+        }
+
+        double WinterShareWith(double marginC)
+        {
             double coldest = double.MaxValue;
             for (int h = 0; h < 24 * 60; h += 4) coldest = Math.Min(coldest, DiurnalAirTemperatureAt(BaseTileId, TimeHours + h));
-            winterShare = Robots.RobotBattery.ColdCapacityFactor(Math.Max(Robots.RobotThermal.OperatingMinC, coldest));
-            return winterShare;
+            return Robots.RobotBattery.ColdCapacityFactor(Math.Max(Robots.RobotThermal.OperatingMinC, coldest - marginC));
         }
 
         /// <summary>The share of the usual sunlight the panels can expect in the dusty season of a thin-air world (1 elsewhere): for sizing storage and panels. In a global storm the peak share applies instead.</summary>
@@ -121,7 +127,7 @@ namespace KardashevAscent.Simulation.Game
                 if (m.Tile == BaseTileId) continue;
                 List<int> direct = Routes.Route(m.Tile, BaseTileId);
                 if (direct == null) continue;
-                double kgDay = RobotSpecs.MiningKgPerHour * Deposits.EffectiveGrade(m.Tile, m.Material) * 24.0;
+                double kgDay = PlannedMiningKgPerHour(m.Tile, m.Material) * 24.0;
                 if (kgDay <= 0.0) continue;
                 flows.Add((m.Tile, kgDay, direct, RoundTripWhAlong(m.Tile, direct, payload) / payload));
             }

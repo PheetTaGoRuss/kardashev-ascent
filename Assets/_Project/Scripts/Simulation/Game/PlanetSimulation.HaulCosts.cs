@@ -240,14 +240,14 @@ namespace KardashevAscent.Simulation.Game
         {
             if (stagingStopsMemoOn && climbScaleMemo.HasValue) return climbScaleMemo.Value;
             var high = HighestPointEstimate;
-            double scale = high.Value > 0.0 ? Math.Max(1.0, high.High / high.Value) : 1.0;
+            double scale = ReliefPlanningScale(high);
             if (stagingStopsMemoOn) climbScaleMemo = scale;
             return scale;
         }
 
         double? planEfficiencyMemo, climbScaleMemo;
 
-        long coldShareHour = long.MinValue; double coldShare = 1.0;
+        long coldShareHour = long.MinValue; double coldShare = 1.0, coldShareMargin = -1.0;
 
         /// <summary>
         /// The share of a battery that is usable out in the cold (Weather W8): a battery loses capacity when cold, and a heater only holds it at the
@@ -257,11 +257,12 @@ namespace KardashevAscent.Simulation.Game
         double ColdCapacityShare()
         {
             long hour = (long)Math.Floor(TimeHours);
-            if (hour == coldShareHour) return coldShare;
-            coldShareHour = hour;
+            double margin = ColdMarginC;
+            if (hour == coldShareHour && margin == coldShareMargin) return coldShare;
+            coldShareHour = hour; coldShareMargin = margin;
             double coldest = double.MaxValue;
             if (HasWeather && ForecastPlanningEnabled) coldest = PessimisticLowC();   // P2: the forecast low for today and tomorrow at the pessimistic bound
-            else for (int k = 0; k < 12; k++) coldest = Math.Min(coldest, DiurnalAirTemperatureAt(BaseTileId, TimeHours + k * 2.0));
+            else for (int k = 0; k < 12; k++) coldest = Math.Min(coldest, DiurnalAirTemperatureAt(BaseTileId, TimeHours + k * 2.0) - margin);
             coldShare = RobotBattery.ColdCapacityFactor(Math.Max(RobotThermal.OperatingMinC, coldest));
             return coldShare;
         }
