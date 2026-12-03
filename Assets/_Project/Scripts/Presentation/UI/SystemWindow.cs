@@ -24,6 +24,8 @@ namespace KardashevAscent.Presentation.UI
 
         protected VisualElement Body { get; private set; }
         protected Label Subtitle { get; private set; }
+        /// <summary>The title text; a window may add to it (the Reports window shows its page).</summary>
+        protected Label TitleLabel { get; private set; }
         VisualElement panel;
         Label locked;
 
@@ -45,7 +47,8 @@ namespace KardashevAscent.Presentation.UI
             titleRow.AddToClassList("title-row");
             var titleText = new VisualElement();
             titleText.AddToClassList("title-text");
-            titleText.Add(Label(Title, "value"));
+            TitleLabel = Label(Title, "value");
+            titleText.Add(TitleLabel);
             Subtitle = Label($"{Key}: close", "caption");
             titleText.Add(Subtitle);
             titleRow.Add(titleText);
