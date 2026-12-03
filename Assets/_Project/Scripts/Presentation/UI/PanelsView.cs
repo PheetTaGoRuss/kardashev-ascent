@@ -44,7 +44,7 @@ namespace KardashevAscent.Presentation.UI
         Slider tilt, facing;
         Button bestButton, placeButton, removeAllButton, reangleButton, modePanel, modeBattery, modeWorkshop, modeStation, modeRelay, modeFloating, modeTidal, modeWave, modeWind, modeBarrage, modeLine, modeHv, modeResearch,
                modeAlumina, modeElectrolyser, modeRecycler;
-        readonly RecyclerPanel recyclerPanel = new RecyclerPanel();
+        RecyclerPanel recyclerPanel;   // made on first use: UI elements cannot be created in a MonoBehaviour field initializer
         // Build bar categories and the (i) descriptions.
         readonly System.Collections.Generic.Dictionary<BuildMode, (VisualElement Item, Button Info)> buildItems =
             new System.Collections.Generic.Dictionary<BuildMode, (VisualElement, Button)>();
@@ -531,6 +531,7 @@ namespace KardashevAscent.Presentation.UI
                 siteLine = "Salvage ordered (Del: cancel).\n" + siteLine;
             // The Recycler's own controls sit under its title: queue, blocker, power and the three remelt orders.
             bool recyclerSelected = hasPanel && !isSite && placer.SelectedBuilding == BuildingType.Recycler;
+            recyclerPanel ??= new RecyclerPanel();
             if (recyclerPanel.Root.parent == null && placedNumbers != null)
                 placedNumbers.parent.Insert(placedNumbers.parent.IndexOf(placedNumbers) + 1, recyclerPanel.Root);
             Show(recyclerPanel.Root, recyclerSelected);
