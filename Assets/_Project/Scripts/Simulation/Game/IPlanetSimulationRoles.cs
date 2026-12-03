@@ -412,7 +412,12 @@ namespace KardashevAscent.Simulation.Game
         double SurveyProgress(int tileId);
 
         /// <summary>Keep robots mining a known material on a tile, in batches. False if it isn't known there or already ordered.</summary>
-        bool OrderMining(int tileId, Resources.Material material);
+        bool OrderMining(int tileId, Resources.Material material, double targetKg = 0.0);
+        /// <summary>Sets or clears (0) the stock at which a mining order pauses, kg.</summary>
+        bool SetMiningTarget(int tileId, Resources.Material material, double targetKg);
+        /// <summary>The order's stock target, kg; 0 when it has none.</summary>
+        double MiningTargetKg(int tileId, Resources.Material material);
+        bool IsMiningPausedAtTarget(int tileId, Resources.Material material);
         bool IsMiningOrdered(int tileId, Resources.Material material);
         bool CancelMining(int tileId, Resources.Material material);
     }

@@ -48,6 +48,7 @@ namespace KardashevAscent.Simulation.Game
                     continue;
                 }
                 storeFullPaused.Remove((orders.Mining[k].Tile, orders.Mining[k].Material));
+                if (UpdateMiningTarget(orders.Mining[k].Tile, orders.Mining[k].Material)) continue;   // the stock is at its target
                 tasks.Add(new WorkTask(TaskKind.Mine, orders.Mining[k].Tile, (int)orders.Mining[k].Material, k));
             }
             AddPassageTasks(tasks);
