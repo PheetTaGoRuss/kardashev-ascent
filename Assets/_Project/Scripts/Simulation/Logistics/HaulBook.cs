@@ -105,7 +105,7 @@ namespace KardashevAscent.Simulation.Logistics
                 if (o.ToTile != tile || o.Material != m || o.Stage != 0 || o.RobotId >= 0 || o.WreckId != 0 || o.CountsAsOnTheWay) continue;
                 double cut = Math.Min(left, o.Kg);
                 o.Kg -= cut; left -= cut;
-                if (o.Kg <= 1e-6) { orders.RemoveAt(i); byId.Remove(o.Id); }
+                if (o.Kg <= HaulPlanner.DustKg) { orders.RemoveAt(i); byId.Remove(o.Id); }
             }
         }
 
@@ -193,6 +193,9 @@ namespace KardashevAscent.Simulation.Logistics
     /// </summary>
     public static class HaulPlanner
     {
+        /// <summary>The least a haul order may ask for, kg: under a gram there is nothing to carry.</summary>
+        public const double DustKg = 1e-3;
+
         /// <param name="demands">What tiles lack, in the order to serve them.</param>
         /// <param name="sourceTiles">Tiles with a depot, in id order.</param>
         /// <param name="availableKg">Kg of a material a tile can give away (its stock less what it keeps and has promised).</param>
@@ -209,7 +212,7 @@ namespace KardashevAscent.Simulation.Logistics
             foreach (HaulDemand d in demands)
             {
                 double remaining = d.Kg;
-                for (int k = 0; k < maxPerDemand && remaining > 1e-6; k++)
+                for (int k = 0; k < maxPerDemand && remaining > DustKg; k++)
                 {
                     int best = -1;
                     double bestHours = double.PositiveInfinity, bestAvail = 0.0;
@@ -226,6 +229,8 @@ namespace KardashevAscent.Simulation.Logistics
                     double pairPayload = payloadBetween != null ? Math.Min(payloadKg, payloadBetween(best, d.Tile)) : payloadKg;
                     if (pairPayload <= 1e-9) break;
                     double kg = Math.Min(Math.Min(remaining, pairPayload), bestAvail);
+                    // under a gram there is nothing to carry (orders of 0.0 kg tied up haulers): such a source is passed over
+                    if (kg <= DustKg) { if (bestAvail > DustKg) break; taken[(best, d.Material)] = (taken.TryGetValue((best, d.Material), out double ts) ? ts : 0.0) + bestAvail; k--; continue; }
                     plan.Add(new PlannedHaul(best, d.Tile, d.Material, kg));
                     taken[(best, d.Material)] = (taken.TryGetValue((best, d.Material), out double t0) ? t0 : 0.0) + kg;
                     remaining -= kg;
