@@ -506,6 +506,7 @@ namespace KardashevAscent.Presentation.UI
             Heading("EXPERIMENTS · WHAT'S SAFE HERE");   // first: the experiments are what the player acts on (director 2026-11-20: could not find the tide gauge below the values)
             tree = new ResearchTreeView(ToggleExperiment, ToggleStationSurvey);
             Body.Add(tree);
+            Body.Add(tree.DividendsBox);
 
             Heading("WHAT THE COLONY BELIEVES · UNTIL MEASURED");
             beliefsBox = new VisualElement();

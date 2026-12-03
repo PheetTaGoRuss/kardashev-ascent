@@ -39,6 +39,10 @@ namespace KardashevAscent.Presentation.UI
         string shownLog, shownPlants, shownDepots, shownWhy, shownStores, shownDiscrepancy;
         WhyChain storesWhy, discrepancyWhy;
         VisualElement depotsWhy;
+        VisualElement eventList;
+        const int EventRowsShown = 50;
+        bool eventsAll;
+        string shownEvents;
         VisualElement plantRows;
         float nextRebuild;
         int targetTile;
@@ -73,6 +77,9 @@ namespace KardashevAscent.Presentation.UI
             targetRow.style.flexDirection = FlexDirection.Row;
             targetRow.style.flexWrap = Wrap.Wrap;
             Body.Add(targetRow);
+            Heading("COLONY EVENTS");
+            eventList = new VisualElement();
+            Body.Add(eventList);
             Heading("OPERATIONS LOG");
             var filters = new VisualElement();
             filters.style.flexDirection = FlexDirection.Row;
@@ -97,6 +104,7 @@ namespace KardashevAscent.Presentation.UI
             RefreshHistory(sim);
             RefreshPlants(sim);
             RefreshDepots(sim);
+            RefreshEvents(sim);
             RefreshLog(sim);
         }
 
@@ -607,6 +615,53 @@ namespace KardashevAscent.Presentation.UI
                 l.AddToClassList("wrap");
                 logList.Add(l);
             }
+        }
+
+        // ---- colony events (impacts and discoveries) ----
+
+        /// <summary>The event log, newest first, 50 rows then "show older". Rebuilt only when the list changes (count or newest id).</summary>
+        void RefreshEvents(IPlanetSimulation sim)
+        {
+            IReadOnlyList<ColonyEvent> events = sim.ColonyEvents;
+            int count = events == null ? 0 : events.Count;
+            string shape = count + "|" + (count > 0 ? events[count - 1].Id : 0) + "|" + eventsAll;
+            if (shape == shownEvents) return;
+            shownEvents = shape;
+            eventList.Clear();
+            if (count == 0) { eventList.Add(Label("Nothing has happened yet: impacts and discoveries are listed here.", "caption")); return; }
+            SimClock clock = UnityEngine.Object.FindFirstObjectByType<SimulationRunner>()?.Clock;
+            int shown = eventsAll ? count : Math.Min(count, EventRowsShown);
+            for (int i = count - 1; i >= count - shown; i--)
+            {
+                ColonyEvent e = events[i];
+                var row = new VisualElement();
+                row.style.flexDirection = FlexDirection.Row;
+                row.style.alignItems = Align.Center;
+                string when = clock == null ? $"hour {e.TimeHours:0}"
+                    : $"Year {clock.YearIndex(e.TimeHours) + 1} · Day {clock.DayOfYear(e.TimeHours)} · {(int)(e.TimeHours % clock.DayLengthHours):00}:{(int)(e.TimeHours % 1.0 * 60.0):00}";
+                var l = Label($"{(e.Kind == ColonyEventKind.Impact ? "▲" : "◆")} {when} · {e.Text}", e.Kind == ColonyEventKind.Impact ? "body" : "caption");
+                l.AddToClassList("wrap");
+                l.style.flexGrow = 1; l.style.flexShrink = 1;
+                if (e.Kind == ColonyEventKind.Impact) l.style.color = UiPalette.Warning;
+                row.Add(l);
+                if (e.Tile >= 0)
+                {
+                    int tile = e.Tile, slot = e.Slot;
+                    row.Add(Small("Go", () => GoToEvent(tile, slot)));
+                }
+                eventList.Add(row);
+            }
+            if (!eventsAll && count > EventRowsShown)
+                eventList.Add(Small($"show older ({count - EventRowsShown})", () => { eventsAll = true; shownEvents = null; }));
+        }
+
+        static void GoToEvent(int tile, int slot)
+        {
+            var picker = UnityEngine.Object.FindFirstObjectByType<KardashevAscent.Presentation.Planet.TilePicker>();
+            if (picker == null) return;
+            picker.Select(tile);
+            var site = UnityEngine.Object.FindFirstObjectByType<KardashevAscent.Presentation.Planet.SiteView>();
+            if (site != null && slot >= 0 && site.Site != null && site.Site.Tile == tile) site.SetSelected(slot);
         }
     }
 }
