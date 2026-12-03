@@ -69,6 +69,7 @@ namespace KardashevAscent.Presentation.Planet
                 case BuildingType.ResearchStation: return "Research Station";
                 case BuildingType.AluminaPlant: return "Alumina plant";
                 case BuildingType.Electrolyser: return "Electrolysis cell";
+                case BuildingType.Recycler: return "Recycler";
                 default: return t.ToString();
             }
         }

@@ -42,6 +42,7 @@ namespace KardashevAscent.Presentation.Planet
                 case BuildingType.ResearchStation: Lab(b); break;
                 case BuildingType.AluminaPlant: Alumina(b); break;
                 case BuildingType.Electrolyser: Electrolyser(b); break;
+                case BuildingType.Recycler: Recycler(b); break;
                 case BuildingType.TidalTurbine: Turbine(b); break;
                 case BuildingType.WaveConverter: Waves(b); break;
                 case BuildingType.WindTurbine: Wind(b); break;
@@ -218,6 +219,17 @@ namespace KardashevAscent.Presentation.Planet
             b.Cube("Rectifier", Warning, 0.36f, 0.1f, 0.3f, 0.14f, 0.18f, 0.14f);
             b.Cyl("Vent", Concrete, -0.3f, 0.27f, -0.15f, 0.07f, 0.16f);
             b.Cyl("Vent", Concrete, 0f, 0.27f, -0.15f, 0.07f, 0.16f);
+        }
+
+        static void Recycler(Builder b)
+        {
+            b.Cube("Pad", DarkConcrete, 0, 0.012f, 0, 0.92f, 0.024f, 0.8f);
+            b.Cube("Shed", DarkSteel, -0.1f, 0.1f, -0.1f, 0.6f, 0.16f, 0.45f);
+            b.Cube("Roof", Steel, -0.1f, 0.19f, -0.1f, 0.64f, 0.02f, 0.49f);
+            b.Cyl("Furnace", Warning, 0.3f, 0.14f, 0.1f, 0.24f, 0.26f);
+            b.Cyl("Flue", Concrete, 0.3f, 0.32f, 0.1f, 0.07f, 0.14f);
+            b.Cube("ScrapHeap", Steel, -0.25f, 0.05f, 0.28f, 0.3f, 0.08f, 0.2f);
+            b.Cube("Ingots", Copper, 0.05f, 0.04f, 0.3f, 0.18f, 0.06f, 0.1f);
         }
 
         static void Turbine(Builder b)

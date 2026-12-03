@@ -188,7 +188,7 @@ namespace KardashevAscent.Presentation.Planet
 
         static bool NeedsGrid(BuildingType b) =>
             b == BuildingType.Battery || b == BuildingType.Workshop || b == BuildingType.ChargingStation || b == BuildingType.Relay
-            || b == BuildingType.ResearchStation || b == BuildingType.AluminaPlant || b == BuildingType.Electrolyser;
+            || b == BuildingType.ResearchStation || b == BuildingType.AluminaPlant || b == BuildingType.Electrolyser || b == BuildingType.Recycler;
 
         /// <summary>A wire that stays thin on screen: wider when the camera is far, never wider than the cap.</summary>
         static float WidthAt(Vector3 point, float perUnit, float min, float max)

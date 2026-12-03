@@ -43,7 +43,8 @@ namespace KardashevAscent.Presentation.UI
         string plannerCostShape, siteNeedsShape, buildInfoShape;
         Slider tilt, facing;
         Button bestButton, placeButton, removeAllButton, reangleButton, modePanel, modeBattery, modeWorkshop, modeStation, modeRelay, modeFloating, modeTidal, modeWave, modeWind, modeBarrage, modeLine, modeHv, modeResearch,
-               modeAlumina, modeElectrolyser;
+               modeAlumina, modeElectrolyser, modeRecycler;
+        readonly RecyclerPanel recyclerPanel = new RecyclerPanel();
         // Build bar categories and the (i) descriptions.
         readonly System.Collections.Generic.Dictionary<BuildMode, (VisualElement Item, Button Info)> buildItems =
             new System.Collections.Generic.Dictionary<BuildMode, (VisualElement, Button)>();
@@ -110,6 +111,10 @@ namespace KardashevAscent.Presentation.UI
             if (modeElectrolyser != null)
                 modeElectrolyser.clicked += () => { if (placer != null) placer.Mode = BuildMode.Electrolyser; };
             DragFrom(modeElectrolyser, BuildMode.Electrolyser);
+            modeRecycler = root.Q<Button>("mode-recycler");
+            if (modeRecycler != null)
+                modeRecycler.clicked += () => { if (placer != null) placer.Mode = BuildMode.Recycler; };
+            DragFrom(modeRecycler, BuildMode.Recycler);
             VisualElement tabsRow = root.Q(className: "build-tabs");
             if (tabsRow != null)
             {
@@ -147,7 +152,7 @@ namespace KardashevAscent.Presentation.UI
             foreach (var (mode, key) in new[] { (BuildMode.SolarPanel, "panel"), (BuildMode.FloatingSolar, "floating"), (BuildMode.Battery, "battery"),
                                                 (BuildMode.Workshop, "workshop"), (BuildMode.ChargingStation, "station"), (BuildMode.Relay, "relay"),
                                                 (BuildMode.ResearchStation, "research"), (BuildMode.AluminaPlant, "alumina"),
-                                                (BuildMode.Electrolyser, "electrolyser"), (BuildMode.TidalTurbine, "tidal"), (BuildMode.WaveConverter, "wave"), (BuildMode.WindTurbine, "wind"), (BuildMode.TidalBarrage, "barrage"), (BuildMode.PowerLine, "line"), (BuildMode.HighVoltageLine, "hv") })
+                                                (BuildMode.Electrolyser, "electrolyser"), (BuildMode.Recycler, "recycler"), (BuildMode.TidalTurbine, "tidal"), (BuildMode.WaveConverter, "wave"), (BuildMode.WindTurbine, "wind"), (BuildMode.TidalBarrage, "barrage"), (BuildMode.PowerLine, "line"), (BuildMode.HighVoltageLine, "hv") })
             {
                 VisualElement item = root.Q("item-" + key);
                 Button info = root.Q<Button>("info-" + key);
@@ -396,6 +401,19 @@ namespace KardashevAscent.Presentation.UI
                 foreach (var sk in storageButtons) NameButton(sk.Value.Button, sk.Value.Label, sk.Key);
                 NameButton(modeAlumina, "Alumina plant", BuildMode.AluminaPlant);
                 NameButton(modeElectrolyser, "Electrolysis cell", BuildMode.Electrolyser);
+                NameButton(modeRecycler, "Recycler", BuildMode.Recycler);
+                // locked until its milestone: greyed, with the reason in the label and the tooltip (no drag while locked)
+                string recyclerLock = placer.RecyclerLock;
+                if (modeRecycler != null)
+                {
+                    modeRecycler.SetEnabled(recyclerLock == null);
+                    if (recyclerLock != null)
+                    {
+                        modeRecycler.text = "Recycler · " + recyclerLock.ToLowerInvariant();
+                        modeRecycler.tooltip = recyclerLock;
+                    }
+                    else modeRecycler.tooltip = "Drag onto the site to build";
+                }
                 if (buildHint != null)
                     buildHint.text = placer.Dragging
                         ? "Let go over the site to build · Esc or right-click: cancel"
@@ -428,6 +446,7 @@ namespace KardashevAscent.Presentation.UI
             modeResearch?.EnableInClassList("selected", siteOpen && placer.Mode == BuildMode.ResearchStation);
             modeAlumina?.EnableInClassList("selected", siteOpen && placer.Mode == BuildMode.AluminaPlant);
             modeElectrolyser?.EnableInClassList("selected", siteOpen && placer.Mode == BuildMode.Electrolyser);
+            modeRecycler?.EnableInClassList("selected", siteOpen && placer.Mode == BuildMode.Recycler);
 
             // Keep the sliders on the planned angles (keys and "best angle" move them too).
             if (siteOpen)
@@ -510,6 +529,20 @@ namespace KardashevAscent.Presentation.UI
                 siteLine = $"⚠ Waiting: {unreachable}\n" + siteLine;
             if (hasPanel && placer.SelectedSalvageOrdered)
                 siteLine = "Salvage ordered (Del: cancel).\n" + siteLine;
+            // The Recycler's own controls sit under its title: queue, blocker, power and the three remelt orders.
+            bool recyclerSelected = hasPanel && !isSite && placer.SelectedBuilding == BuildingType.Recycler;
+            if (recyclerPanel.Root.parent == null && placedNumbers != null)
+                placedNumbers.parent.Insert(placedNumbers.parent.IndexOf(placedNumbers) + 1, recyclerPanel.Root);
+            Show(recyclerPanel.Root, recyclerSelected);
+            if (recyclerSelected)
+            {
+                placedTitle.text = $"Recycler · slot {slot}";
+                placedAngles.text = "Remelts scrap into metal · Manufacturing (U)";
+                placedNumbers.text = siteLine.TrimEnd('\n');
+                Show(placedBonus, false);
+                recyclerPanel.Refresh(placer.Sim);
+                return;
+            }
             if (hasPanel && placer.SelectedBuilding == BuildingType.ResearchStation)
             {
                 placedTitle.text = isSite ? $"Research Station site · slot {slot}" : $"Research Station · slot {slot}";
@@ -534,9 +567,9 @@ namespace KardashevAscent.Presentation.UI
                 Show(placedBonus, false);
                 return;
             }
-            if (hasPanel && (placer.SelectedBuilding == BuildingType.AluminaPlant || placer.SelectedBuilding == BuildingType.Electrolyser))
+            if (hasPanel && (placer.SelectedBuilding == BuildingType.AluminaPlant || placer.SelectedBuilding == BuildingType.Electrolyser || placer.SelectedBuilding == BuildingType.Recycler))
             {
-                string name = placer.SelectedBuilding == BuildingType.AluminaPlant ? "Alumina plant" : "Electrolysis cell";
+                string name = placer.SelectedBuilding == BuildingType.AluminaPlant ? "Alumina plant" : placer.SelectedBuilding == BuildingType.Recycler ? "Recycler" : "Electrolysis cell";
                 placedTitle.text = isSite ? $"{name} site · slot {slot}" : $"{name} · slot {slot}";
                 placedAngles.text = "Refining · Manufacturing (U)";
                 placedNumbers.text = siteLine.TrimEnd('\n');
@@ -577,10 +610,10 @@ namespace KardashevAscent.Presentation.UI
             bool stationMode = placer.Mode == BuildMode.ChargingStation;
             bool relayMode = placer.Mode == BuildMode.Relay;
             bool researchMode = placer.Mode == BuildMode.ResearchStation;
-            bool moduleMode = placer.Mode == BuildMode.AluminaPlant || placer.Mode == BuildMode.Electrolyser;
+            bool moduleMode = placer.Mode == BuildMode.AluminaPlant || placer.Mode == BuildMode.Electrolyser || placer.Mode == BuildMode.Recycler;
             string thing = panelMode ? "panel" : workshopMode ? "Workshop" : stationMode ? "charging station" : relayMode ? "relay"
                          : researchMode ? "Research Station" : placer.Mode == BuildMode.AluminaPlant ? "Alumina plant"
-                         : placer.Mode == BuildMode.Electrolyser ? "Electrolysis cell" : placer.Mode == BuildMode.TidalTurbine ? "tidal turbine" : placer.Mode == BuildMode.WaveConverter ? "wave converter" : placer.Mode == BuildMode.WindTurbine ? "wind turbine" : placer.Mode == BuildMode.TidalBarrage ? "tidal barrage" : placer.Mode == BuildMode.PowerLine ? "power line" : placer.Mode == BuildMode.HighVoltageLine ? "high-voltage line" : PanelPlacer.IsStorageMode(placer.Mode) ? BuildInfo.Title(placer.Mode).ToLowerInvariant() : "battery yard";
+                         : placer.Mode == BuildMode.Electrolyser ? "Electrolysis cell" : placer.Mode == BuildMode.Recycler ? "Recycler" : placer.Mode == BuildMode.TidalTurbine ? "tidal turbine" : placer.Mode == BuildMode.WaveConverter ? "wave converter" : placer.Mode == BuildMode.WindTurbine ? "wind turbine" : placer.Mode == BuildMode.TidalBarrage ? "tidal barrage" : placer.Mode == BuildMode.PowerLine ? "power line" : placer.Mode == BuildMode.HighVoltageLine ? "high-voltage line" : PanelPlacer.IsStorageMode(placer.Mode) ? BuildInfo.Title(placer.Mode).ToLowerInvariant() : "battery yard";
             int selected = 0, empty = 0, withPanels = 0, withBatteries = 0;
             if (multi)
             {

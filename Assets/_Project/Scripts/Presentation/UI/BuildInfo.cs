@@ -18,7 +18,7 @@ namespace KardashevAscent.Presentation.UI
             : m == BuildMode.Battery ? Category.Storage
             : m == BuildMode.PowerLine || m == BuildMode.HighVoltageLine || PanelPlacer.IsConverterMode(m) ? Category.Grid
             : PanelPlacer.IsStorageMode(m) ? Category.Storage
-            : m == BuildMode.Workshop || m == BuildMode.AluminaPlant || m == BuildMode.Electrolyser ? Category.Industry
+            : m == BuildMode.Workshop || m == BuildMode.AluminaPlant || m == BuildMode.Electrolyser || m == BuildMode.Recycler ? Category.Industry
             : Category.Stations;
 
         /// <summary>The symbol and name on a category chip.</summary>
@@ -47,6 +47,7 @@ namespace KardashevAscent.Presentation.UI
                 case BuildMode.ResearchStation: return "Research Station";
                 case BuildMode.AluminaPlant: return "Alumina plant";
                 case BuildMode.Electrolyser: return "Electrolysis cell";
+                case BuildMode.Recycler: return "Recycler";
                 case BuildMode.TidalTurbine: return "Tidal turbine";
                 case BuildMode.WaveConverter: return "Wave converter";
                 case BuildMode.WindTurbine: return "Wind turbine";
@@ -121,7 +122,8 @@ namespace KardashevAscent.Presentation.UI
                     break;
                 case BuildMode.AluminaPlant:
                 case BuildMode.Electrolyser:
-                    what = Short(m == BuildMode.AluminaPlant ? BuildingType.AluminaPlant : BuildingType.Electrolyser);
+                case BuildMode.Recycler:
+                    what = Short(m == BuildMode.AluminaPlant ? BuildingType.AluminaPlant : m == BuildMode.Recycler ? BuildingType.Recycler : BuildingType.Electrolyser);
                     break;
                 case BuildMode.ChargingStation:
                     ChargingCapability c = ChargingCapability.Station;
@@ -167,6 +169,8 @@ namespace KardashevAscent.Presentation.UI
                     return "Refinery module: sinters anorthosite or rock and leaches out alumina (step 1 of aluminium). One batch at a time, 3–4 days each. Must touch a Workshop.";
                 case BuildingType.Electrolyser:
                     return "Refinery module: electrolysis. Alumina to aluminium (about a week), salt to sodium, aluminium to 99.99 %. Must touch a Workshop.";
+                case BuildingType.Recycler:
+                    return "Refinery module: remelts iron, copper and aluminium scrap into metal (a few per cent is lost as slag). One batch at a time. Opens at milestone 2. Must touch a Workshop.";
                 default: return "";
             }
         }

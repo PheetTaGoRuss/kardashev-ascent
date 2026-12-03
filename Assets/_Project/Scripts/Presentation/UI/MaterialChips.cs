@@ -35,6 +35,9 @@ namespace KardashevAscent.Presentation.UI
                 case Material.SodiumHydroxide: return new Color(0.98f, 0.62f, 0.78f); // pink, apart from sodium yellow
                 case Material.LithiumHydroxide: return new Color(0.62f, 0.52f, 0.85f);// deeper violet than lithium
                 case Material.Rock: return new Color(0.50f, 0.40f, 0.30f);
+                case Material.IronScrap: return new Color(0.42f, 0.44f, 0.50f);       // darker, duller iron
+                case Material.CopperScrap: return new Color(0.62f, 0.38f, 0.30f);     // tarnished copper
+                case Material.AluminiumScrap: return new Color(0.66f, 0.72f, 0.78f);  // dull blue-grey
                 default: return new Color(0.90f, 0.20f, 0.90f);   // a material with no colour yet: loud magenta (MaterialChipTests catches it)
             }
         }
@@ -62,6 +65,9 @@ namespace KardashevAscent.Presentation.UI
                 case Material.SodiumHydroxide: return "NaOH";
                 case Material.LithiumHydroxide: return "LiOH";
                 case Material.Rock: return "Rk";
+                case Material.IronScrap: return "sFe";
+                case Material.CopperScrap: return "sCu";
+                case Material.AluminiumScrap: return "sAl";
                 default: return "?";   // a material with no symbol yet (MaterialChipTests catches it)
             }
         }
@@ -89,9 +95,17 @@ namespace KardashevAscent.Presentation.UI
                 case Material.Rust: return "iron gone to oxide in damp air: smelt it back to iron";
                 case Material.SodiumHydroxide: return "hazardous lye: sodium that met moist air";
                 case Material.LithiumHydroxide: return "hazardous: lithium that met moist air";
+                case Material.IronScrap:
+                case Material.CopperScrap:
+                case Material.AluminiumScrap: return "left by a take-down or a wreck: melt it at a Recycler";
                 default: return "raw rock: refined into metals";
             }
         }
+
+        public static bool IsScrap(Material m) => m == Material.IronScrap || m == Material.CopperScrap || m == Material.AluminiumScrap;
+
+        /// <summary>The keyword line under a tooltip ("◆ Scrap: melt at a Recycler"), or "" for a material with none.</summary>
+        public static string KeywordOf(Material m) => IsScrap(m) ? "\n◆ Scrap: melt at a Recycler" : "";
 
         /// <summary>The icon alone: a square with the symbol in dark text.</summary>
         public static VisualElement Icon(Material m, float size = 18f)
@@ -107,7 +121,7 @@ namespace KardashevAscent.Presentation.UI
             icon.style.fontSize = UiType.Px(size * (SymbolOf(m).Length > 2 ? 0.42f : 0.55f));
             icon.style.paddingLeft = icon.style.paddingRight = icon.style.paddingTop = icon.style.paddingBottom = 0;
             icon.style.marginLeft = icon.style.marginRight = icon.style.marginTop = icon.style.marginBottom = 0;
-            icon.tooltip = $"{Materials.Name(m)} ({SymbolOf(m)}): {UseOf(m)}";
+            icon.tooltip = $"{Materials.Name(m)} ({SymbolOf(m)}): {UseOf(m)}" + KeywordOf(m);
             return icon;
         }
 
@@ -127,7 +141,7 @@ namespace KardashevAscent.Presentation.UI
             amount.style.color = isShort ? UiPalette.Critical : UiPalette.Text;
             if (isShort) amount.style.unityFontStyleAndWeight = FontStyle.Bold;
             chip.Add(amount);
-            chip.tooltip = $"{Materials.Name(m)} ({SymbolOf(m)}): {Kg(kg)}" + (isShort ? " (not enough in stock)" : "") + $"\nUsed for: {UseOf(m)}";
+            chip.tooltip = $"{Materials.Name(m)} ({SymbolOf(m)}): {Kg(kg)}" + (isShort ? " (not enough in stock)" : "") + $"\nUsed for: {UseOf(m)}" + KeywordOf(m);
             return chip;
         }
 

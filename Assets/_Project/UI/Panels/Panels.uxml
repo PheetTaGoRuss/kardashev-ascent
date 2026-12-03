@@ -96,6 +96,7 @@
                 <ui:VisualElement name="item-research" class="build-item"><ui:Button name="mode-research" class="action-button mode" text="Research Station" /><ui:Button name="info-research" class="info-button" text="i" /></ui:VisualElement>
                 <ui:VisualElement name="item-alumina" class="build-item"><ui:Button name="mode-alumina" class="action-button mode" text="Alumina plant" /><ui:Button name="info-alumina" class="info-button" text="i" /></ui:VisualElement>
                 <ui:VisualElement name="item-electrolyser" class="build-item"><ui:Button name="mode-electrolyser" class="action-button mode" text="Electrolysis cell" /><ui:Button name="info-electrolyser" class="info-button" text="i" /></ui:VisualElement>
+                <ui:VisualElement name="item-recycler" class="build-item"><ui:Button name="mode-recycler" class="action-button mode" text="Recycler" /><ui:Button name="info-recycler" class="info-button" text="i" /></ui:VisualElement>
             </ui:VisualElement>
             <ui:Label name="build-hint" class="caption" text="Drag a building onto the site · Tab: switch" />
         </ui:VisualElement>
