@@ -1,5 +1,7 @@
 using System.Collections.Generic;
+using KardashevAscent.Presentation.Planet;
 using KardashevAscent.Simulation.Game;
+using UnityEngine;
 
 namespace KardashevAscent.Presentation.UI
 {
@@ -32,6 +34,47 @@ namespace KardashevAscent.Presentation.UI
         /// <summary>The tile to send the player to (a charger spot), or -1 when this advice has none.</summary>
         public static int GoTile(ReachAdvice a) =>
             (a.Kind == ReachKind.OneCharger || a.Kind == ReachKind.ChargerChain) ? a.Tile : -1;
+
+        /// <summary>A chain of this many chargers or more is no answer for a stand-in rule: the land counts as out of reach.</summary>
+        public const int FarChargers = 3;
+
+        /// <summary>One charger (or a chain of fewer than <see cref="FarChargers"/>) opens the way: the button builds the first one.</summary>
+        public static bool IsNearCharger(ReachAdvice a) =>
+            a.Tile >= 0 && (a.Kind == ReachKind.OneCharger || (a.Kind == ReachKind.ChargerChain && a.Chargers < FarChargers));
+
+        /// <summary>A chain of <see cref="FarChargers"/> chargers or more.</summary>
+        public static bool IsFarChain(ReachAdvice a) => a.Kind == ReachKind.ChargerChain && a.Chargers >= FarChargers;
+
+        public static string ChargerLabel(ReachAdvice a) => $"Build charger on tile {a.Tile}";
+
+        public static System.Action ChargerAction(IPlanetSimulation sim, ReachAdvice a)
+        {
+            int tile = a.Tile;
+            return () => BuildCharger(sim, tile);
+        }
+
+        /// <summary>
+        /// Select the tile, set the placer to the charging station and select the first slot where one can stand. When no slot passes (the tile has no power), the
+        /// <see cref="Wire"/> path runs instead. Returns true when a slot was selected.
+        /// </summary>
+        public static bool BuildCharger(IPlanetSimulation sim, int tile)
+        {
+            if (sim == null || tile < 0) return false;
+            var picker = Object.FindFirstObjectByType<TilePicker>();
+            var placer = Object.FindFirstObjectByType<PanelPlacer>();
+            if (picker != null) picker.Select(tile);
+            if (placer != null) placer.Mode = BuildMode.ChargingStation;
+            var site = Object.FindFirstObjectByType<SiteView>();
+            if (site != null && site.Site != null)
+                for (int s = 0; s < sim.SlotCount(tile); s++)
+                    if (sim.GetBuilding(tile, s) == BuildingType.None && sim.CanPlace(BuildingType.ChargingStation, tile, s))
+                    {
+                        site.SetSelected(s);
+                        return true;
+                    }
+            Wire(sim, tile);
+            return false;
+        }
 
         /// <summary>True when the way forward is a power line to <see cref="ReachAdvice.Tile"/> (a "Wire tile X" button).</summary>
         public static bool NeedsWire(ReachAdvice a) => a.Kind == ReachKind.NeedsPowerLine && a.Tile >= 0;

@@ -46,7 +46,7 @@ namespace KardashevAscent.Presentation.UI
                 advice.ButtonAction = () => GuideWindow.Open(Materials.Name(m));
                 RefineStep(sim, m, need - have, advice);
             }
-            StandInStep(sim, m, need - have, showBuild, advice, far);
+            StandInStep(sim, home, select, m, need - have, showBuild, advice, far);
             return advice;
         }
 
@@ -146,7 +146,7 @@ namespace KardashevAscent.Presentation.UI
             {
                 string line = outOfReach ? ReachAdviceCache.Line(reach) : null;
                 advice.Text += $" Nearest {name}: {where}. {line}{(line != null && stop != null ? " " : "")}{stop}".TrimEnd();
-                if (outOfReach && Unreachable(reach)) { far.Is = true; far.Where = where; far.Line = line; }
+                if (outOfReach && Unreachable(reach)) { far.Is = true; far.Where = where; far.Line = line; far.Chargers = reach.Chargers; }
                 int go = ReachAdviceCache.GoTile(reach);
                 if (outOfReach && ReachAdviceCache.NeedsUpgrade(reach))
                 {
@@ -157,6 +157,11 @@ namespace KardashevAscent.Presentation.UI
                 {
                     advice.ButtonLabel = ReachAdviceCache.WireLabel(reach);
                     advice.ButtonAction = ReachAdviceCache.WireAction(sim, reach);
+                }
+                else if (outOfReach && ReachAdviceCache.IsNearCharger(reach))
+                {
+                    advice.ButtonLabel = ReachAdviceCache.ChargerLabel(reach);
+                    advice.ButtonAction = ReachAdviceCache.ChargerAction(sim, reach);
                 }
                 else if (select != null)
                 {
@@ -250,6 +255,22 @@ namespace KardashevAscent.Presentation.UI
             if (CoresStep(sim, home, advice))
                 return;
             (int Tile, int Distance) cand = Candidate(sim, home, m);
+            if (cand.Tile < 0 && !WorldHas(sim, m))
+            {
+                // no land tile anywhere holds a live deposit of it: say so, and let the stand-in rule make the cell the main advice
+                Material? sub = StandInOf(m);
+                string made = m == Material.Lithium ? "make sodium from salt" : m == Material.Copper ? "make aluminium from rock" : null;
+                advice.Text += made != null && sub.HasValue
+                    ? $" No {name} on this world: {made} ({NextStepAdvisor.Lower(sub.Value)} stands in for {name})."
+                    : $" No {name} on this world.";
+                far.Is = true; far.None = true; far.Where = "none on this world"; far.Line = null;
+                if (made == null)
+                {
+                    advice.ButtonLabel = "Guide";
+                    advice.ButtonAction = () => GuideWindow.Open(Materials.Name(m));
+                }
+                return;
+            }
             if (cand.Tile < 0)
             {
                 advice.Text += $" No tile with {name} is known yet: survey more ground.";
@@ -265,7 +286,7 @@ namespace KardashevAscent.Presentation.UI
             {
                 string line = ReachAdviceCache.Line(reach);
                 advice.Text += $" No {name} found yet. {where} is a likely spot to survey. {line}".TrimEnd();
-                if (Unreachable(reach)) { far.Is = true; far.Where = where.Substring(0, 1).ToLowerInvariant() + where.Substring(1); far.Line = line; }
+                if (Unreachable(reach)) { far.Is = true; far.Where = where.Substring(0, 1).ToLowerInvariant() + where.Substring(1); far.Line = line; far.Chargers = reach.Chargers; }
                 int go = ReachAdviceCache.GoTile(reach);
                 if (ReachAdviceCache.NeedsUpgrade(reach))
                 {
@@ -276,6 +297,11 @@ namespace KardashevAscent.Presentation.UI
                 {
                     advice.ButtonLabel = ReachAdviceCache.WireLabel(reach);
                     advice.ButtonAction = ReachAdviceCache.WireAction(sim, reach);
+                }
+                else if (ReachAdviceCache.IsNearCharger(reach))
+                {
+                    advice.ButtonLabel = ReachAdviceCache.ChargerLabel(reach);
+                    advice.ButtonAction = ReachAdviceCache.ChargerAction(sim, reach);
                 }
                 else if (select != null)
                 {
@@ -345,15 +371,12 @@ namespace KardashevAscent.Presentation.UI
             return found;
         }
 
-        /// <summary>Breadth-first from the base: the nearest unsurveyed land tile where the material is likely, with no cores waiting. At most <see cref="SearchCap"/> tiles are visited.</summary>
+        /// <summary>Breadth-first from the base: the nearest unsurveyed land tile that really holds the material (the ground truth, used as yes/no so no grade leaks before a survey), with no cores waiting. At most <see cref="SearchCap"/> tiles are visited.</summary>
         static (int Tile, int Distance) SearchCandidate(IPlanetSimulation sim, int home, Material m)
         {
             var sphere = sim.Sphere;
             DepositMap map = sim.Deposits;
             if (sphere == null || map == null || home < 0 || home >= sphere.TileCount)
-                return (-1, 0);
-            List<TerrainType> grounds = GuideBook.GroundsWith(m);
-            if (grounds.Count == 0)
                 return (-1, 0);
             var puzzleTiles = new HashSet<int>();
             foreach (SurveyPuzzle p in sim.SurveyPuzzles) puzzleTiles.Add(p.Tile);
@@ -363,7 +386,7 @@ namespace KardashevAscent.Presentation.UI
             while (queue.Count > 0 && seen.Count <= SearchCap)
             {
                 var (tile, d) = queue.Dequeue();
-                if (tile != home && !sim.GetTile(tile).IsWater && !map.IsSurveyed(tile) && !puzzleTiles.Contains(tile) && Likely(sim, tile, m, grounds))
+                if (tile != home && !sim.GetTile(tile).IsWater && !map.IsSurveyed(tile) && !puzzleTiles.Contains(tile) && map.GradeOf(tile, m) > 0.0)   // the true deposit (DepositMap.GradeOf, a yes/no only): never a tile that only looks likely
                     return (tile, d);
                 foreach (int n in sphere.Neighbors[tile])
                     if (seen.Add(n))
@@ -379,10 +402,31 @@ namespace KardashevAscent.Presentation.UI
         {
             public bool Is;
             public string Head, Where, Line;
+            public bool None;   // the world has no deposit of the ore at all
+            public int Chargers;   // >= 3: a chain of chargers, not a missing route
         }
 
         /// <summary>No charger can be placed that opens the way, so a robot trip there is not coming soon.</summary>
-        static bool Unreachable(ReachAdvice r) => r.Kind == ReachKind.NoRoute || r.Kind == ReachKind.NoSpot;
+        static bool Unreachable(ReachAdvice r) => r.Kind == ReachKind.NoRoute || r.Kind == ReachKind.NoSpot || ReachAdviceCache.IsFarChain(r);
+
+        static IPlanetSimulation worldFor;
+        static long worldHour = long.MinValue;
+        static readonly Dictionary<Material, bool> worldCache = new Dictionary<Material, bool>();
+
+        /// <summary>True when some land tile still holds a deposit of this material: the ground truth (<c>DepositMap.GradeOf</c> above 0 and not used up), whether or not the tile was surveyed. Cached per game hour.</summary>
+        public static bool WorldHas(IPlanetSimulation sim, Material m)
+        {
+            DepositMap map = sim.Deposits;
+            if (map == null) return true;   // cannot tell: do not claim the world has none
+            long hour = (long)Math.Floor(sim.TimeHours);
+            if (!ReferenceEquals(sim, worldFor) || hour != worldHour) { worldCache.Clear(); worldFor = sim; worldHour = hour; }
+            if (worldCache.TryGetValue(m, out bool hit)) return hit;
+            bool any = false;
+            for (int t = 0; t < map.TileCount && !any; t++)
+                any = map.GradeOf(t, m) > 0.0 && !map.IsExhausted(t, m) && !sim.GetTile(t).IsWater;
+            worldCache[m] = any;
+            return any;
+        }
 
         static string Cap(string s) => string.IsNullOrEmpty(s) ? s : char.ToUpperInvariant(s[0]) + s.Substring(1);
 
@@ -474,7 +518,61 @@ namespace KardashevAscent.Presentation.UI
             return head + $" Enough {name}: the sites will switch to it after 7 days stuck (or at once when nothing is paid in yet).";
         }
 
-        static void StandInStep(IPlanetSimulation sim, Material m, double shortKg, Action<BuildingType> showBuild, NextStepAdvisor.Advice advice, Far far)
+        /// <summary>
+        /// What the sodium cell needs, read from the recipes and blockers (<c>Refining.Of</c>, <c>RefineryBlocker</c>): its input (salt, else rock), where that comes from, and a free slot
+        /// that touches the Workshop. The first missing input comes back as a button (label and action); null when none is missing. Unlocks are not repeated here: the caller has checked them.
+        /// </summary>
+        static string CellNeeds(IPlanetSimulation sim, int home, Action<int> select, double sodiumKg, out string label, out Action action)
+        {
+            label = null; action = null;
+            RefineRecipe salt = Refining.Of(RefineProcess.SodiumFromSalt), rock = Refining.Of(RefineProcess.SodiumFromRock);
+            double saltNeed = Math.Max(sodiumKg, salt.OutputKg) * salt.InputKg / salt.OutputKg;
+            double saltHave = sim.Materials[Material.Salt];
+            var parts = new List<string>();
+            if (saltHave >= saltNeed - 1e-9)
+                parts.Add($"Salt: need {NextStepAdvisor.MassText(saltNeed)}, have {NextStepAdvisor.MassText(saltHave)}.");
+            else
+            {
+                string line = $"Salt: need {NextStepAdvisor.MassText(saltNeed)}, have {NextStepAdvisor.MassText(saltHave)}";
+                DepositMap map = sim.Deposits;
+                bool known = map != null && home >= 0;
+                int at = -1;
+                if (known && map.IsKnown(home, Material.Salt) && map.GradeOf(home, Material.Salt) > 0.0 && !map.IsExhausted(home, Material.Salt) && sim.IsOpenGround(home)) at = home;
+                else if (known) at = Nearest(sim, home, Material.Salt).Tile;
+                if (at >= 0)
+                {
+                    int t = at;
+                    if (sim.IsMiningOrdered(t, Material.Salt)) line += $"; salt is being mined on tile {t}.";
+                    else if (sim.MiningBlocker(t, Material.Salt) != null) line += $"; salt is on tile {t} ({sim.MiningBlocker(t, Material.Salt)})";
+                    else if (t == home) { line += "; there is salt on your tile."; label = "Mine salt"; action = () => { if (!sim.IsMiningOrdered(t, Material.Salt)) sim.OrderMining(t, Material.Salt); }; }
+                    else { line += $"; the nearest known salt is tile {t}."; label = "Go and mine salt"; action = () => { select?.Invoke(t); if (!sim.IsMiningOrdered(t, Material.Salt)) sim.OrderMining(t, Material.Salt); }; }
+                }
+                else
+                {
+                    line += WorldHas(sim, Material.Salt)
+                        ? "; no salt is known yet, survey for salt."
+                        : "; No salt on this world.";
+                    line += $" The sim's other sodium recipe takes rock ({NextStepAdvisor.MassText(rock.InputKg)} per batch), minable at the base.";
+                    if (sim.Materials[Material.Rock] < rock.InputKg && home >= 0 && !sim.IsMiningOrdered(home, Material.Rock) && sim.MiningBlocker(home, Material.Rock) == null)
+                    { label = "Mine rock"; action = () => { if (!sim.IsMiningOrdered(home, Material.Rock)) sim.OrderMining(home, Material.Rock); }; }
+                }
+                parts.Add(line);
+            }
+            if (home >= 0)
+            {
+                string blocker = null; bool any = false;
+                for (int slot = 0; slot < sim.SlotCount(home) && !any; slot++)
+                {
+                    if (sim.GetBuilding(home, slot) != BuildingType.None || !sim.CanPlace(BuildingType.Electrolyser, home, slot)) continue;
+                    string b = sim.RefineryBlocker(BuildingType.Electrolyser, home, slot);
+                    if (b == null) any = true; else blocker ??= b;
+                }
+                if (!any) parts.Add("Cell site: " + (blocker ?? "no free base slot next to the Workshop."));
+            }
+            return string.Join(" ", parts);
+        }
+
+        static void StandInStep(IPlanetSimulation sim, int home, Action<int> select, Material m, double shortKg, Action<BuildingType> showBuild, NextStepAdvisor.Advice advice, Far far)
         {
             BuildingType[] chain = m == Material.Copper ? new[] { BuildingType.AluminaPlant, BuildingType.Electrolyser }
                                  : m == Material.Lithium ? new[] { BuildingType.Electrolyser } : null;
@@ -498,6 +596,12 @@ namespace KardashevAscent.Presentation.UI
                 double wholeNeed = Math.Max(0.0, StandInNeed(sim, m, standIn, -1, -1, out _));
                 RefineStep(sim, standIn, Math.Max(Math.Max(0.0, shortKg) * ratio, wholeNeed) - sim.Materials[standIn], advice);
                 if (needLine != null) advice.Text += " " + needLine;
+                if (m == Material.Lithium && sim.Materials[standIn] < wholeNeed - 1e-9)
+                {
+                    string needs = CellNeeds(sim, home, select, wholeNeed, out string preLabel, out Action preAction);
+                    if (needs != null) advice.Text += " " + needs;
+                    if (preLabel != null && string.IsNullOrEmpty(advice.ButtonLabel)) { advice.ButtonLabel = preLabel; advice.ButtonAction = preAction; }
+                }
                 return;
             }
             BuildingType build = next.Value;
@@ -506,12 +610,31 @@ namespace KardashevAscent.Presentation.UI
             {
                 // the ore cannot be reached: the stand-in becomes the main advice, the reach advice and the camera move to the second button
                 string what2 = m == Material.Copper ? "an alumina plant + electrolyser" : "an electrolysis cell";
-                advice.Text = far.Head + $" {Cap(NextStepAdvisor.Lower(m))} is out of reach for now ({far.Where}). Build {what2}: {NextStepAdvisor.Lower(standIn)} stands in for {NextStepAdvisor.Lower(m)}."
-                              + (string.IsNullOrEmpty(far.Line) ? "" : " " + far.Line) + (needLine != null ? " " + needLine : "");
+                string oreName = NextStepAdvisor.Lower(m);
+                string away = far.None
+                    ? $"No {oreName} on this world: {(m == Material.Copper ? "make aluminium from rock" : "make sodium from salt")} ({NextStepAdvisor.Lower(standIn)} stands in for {oreName})."
+                    : far.Chargers >= ReachAdviceCache.FarChargers
+                    ? $"{Cap(oreName)} is {far.Chargers} chargers away: build {what2}, {NextStepAdvisor.Lower(standIn)} stands in."
+                    : $"{Cap(oreName)} is out of reach for now ({far.Where}). Build {what2}: {NextStepAdvisor.Lower(standIn)} stands in for {oreName}.";
+                advice.Text = far.Head + " " + away
+                              + (far.Chargers >= ReachAdviceCache.FarChargers || string.IsNullOrEmpty(far.Line) ? "" : " " + far.Line) + (needLine != null ? " " + needLine : "");
                 advice.SecondaryLabel = advice.ButtonLabel;
                 advice.SecondaryAction = advice.ButtonAction;
                 advice.ButtonLabel = buildLabel;
                 advice.ButtonAction = () => showBuild(build);
+                if (build == BuildingType.Electrolyser)
+                {
+                    // what the cell takes in and where it stands: the first thing missing becomes the button
+                    string needs = CellNeeds(sim, home, select, Math.Max(StandInNeed(sim, m, standIn, -1, -1, out _), shortKg * StandIns.SodiumPerLithiumKg), out string preLabel, out Action preAction);
+                    if (needs != null) advice.Text += " " + needs;
+                    if (preLabel != null)
+                    {
+                        advice.SecondaryLabel = buildLabel;
+                        advice.SecondaryAction = advice.ButtonAction;
+                        advice.ButtonLabel = preLabel;
+                        advice.ButtonAction = preAction;
+                    }
+                }
                 return;
             }
             string what = m == Material.Copper ? "an alumina plant + electrolyser (aluminium stands in for copper)" : "an electrolysis cell (sodium stands in for lithium)";
