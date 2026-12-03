@@ -40,9 +40,9 @@ namespace KardashevAscent.Simulation.Game
             return Math.Max(0.0, cold ? mean - e.Low : e.High - mean);
         }
 
-        /// <summary>What the climb of a leg is multiplied by so that the planned heights reach the high end of the relief range.</summary>
+        /// <summary>What the climb of a leg is multiplied by until the relief is surveyed: the high end of the relief range over its centre.</summary>
         double ReliefPlanningScale(KnowledgeEstimate high) =>
-            SafetyMarginsEnabled && !high.IsExact && Relief.MaxM > 0.0 ? Math.Max(1.0, high.High / Relief.MaxM) : 1.0;
+            !high.IsExact && high.Value > 0.0 ? Math.Max(1.0, high.High / high.Value) : 1.0;
 
         /// <summary>What a mining robot is planned to dig on a tile, kg per hour: at the low end of the grade until the ore assay.</summary>
         public double PlannedMiningKgPerHour(int tileId, Material material)
@@ -77,7 +77,7 @@ namespace KardashevAscent.Simulation.Game
                     Add("heater reserve for a night out, per robot", "Wh", () => 12.0 * RobotThermal.SteadyHeaterW(NightLowC() - ColdMarginC, 1.0, false, 0.0));
                     break;
                 case ExperimentKind.ReliefSurvey:
-                    Add("climb energy planned", "% of true", () => 100.0 * ReliefPlanningScale(HighestPointEstimate));
+                    Add("climb energy planned", "% of surveyed", () => 100.0 * ReliefPlanningScale(HighestPointEstimate));
                     break;
                 case ExperimentKind.OreAssay:
                     var seen = new HashSet<(int, Material)>();

@@ -47,10 +47,10 @@ namespace KardashevAscent.Simulation.Tests.Game
         }
 
         [Test]
-        public void TheClimb_IsPlannedUpToTheHighEndOfTheRelief_NotAboveTheEstimatesCentre()
+        public void TheClimb_IsPlannedAtTheHighEndOfTheRelief_UntilSurveyed()
         {
             var sim = Colony();
-            double expected = 100.0 * sim.HighestPointEstimate.High / sim.Relief.MaxM;
+            double expected = 100.0 * sim.HighestPointEstimate.High / sim.HighestPointEstimate.Value;
             Dividend d = Learn(sim, ExperimentKind.ReliefSurvey)[0];
             Assert.AreEqual(expected, d.Before, 1e-9);
             Assert.AreEqual(100.0, d.After, 1e-9);

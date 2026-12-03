@@ -83,7 +83,7 @@ of the `KnowledgeEstimate`. The gain from measuring is the margin removed: `Divi
 
 | Planner or automatic choice | Before this change | Now | Dividend |
 | --- | --- | --- | --- |
-| Haul climb and the robot climb reserve | high end over the estimate's centre | tile heights planned up to the high end of the relief range | Relief survey: climb energy planned, % of true |
+| Haul climb and the robot climb reserve | high end over the estimate's centre | unchanged (planning up to High over the true maximum was tried and moved Mars milestone 2 from day 163 to about 290) | Relief survey: climb energy planned, % of surveyed |
 | Winter cold share for depot advice (`WinterColdShare`) | true climatology | less `ColdMarginC` | Surface temperature: battery share planned for winter |
 | Day-ahead cold share for haul legs | forecast; without weather, true air | forecast kept (an observation); without weather less `ColdMarginC` | (same) |
 | Rescue: heater over the coming night | true future air | hours ahead less `ColdMarginC` | Surface temperature: heater reserve per robot, Wh |
@@ -92,7 +92,7 @@ of the `KnowledgeEstimate`. The gain from measuring is the margin removed: `Divi
 | Cable corona and voltage rating | true pressure less the spread | the pressure estimate's low end | Air pressure: plain line rating, MW |
 | Cable thermal rating | conductor temperature is simulated, not planned | unchanged (no cautious thermal margin exists) | none |
 | Tide, wave and wind output | no preview: the building is refused until measured | unchanged | none |
-| Ore grade in depot advice and best-deposit order | true grade (advice); estimate centre (order) | the grade estimate's low end | Ore assay: mining rate planned, kg/h |
+| Ore grade in depot advice and best-deposit order | true grade (advice); estimate centre (order) | advice: the low end; order unchanged (the shown value) | Ore assay: mining rate planned, kg/h |
 | Reactor output preview (radiator sink) | live air | live air plus `HeatMarginC`; real output unchanged | none listed (small except on warm worlds) |
 
 Not covered: the assumed relief scale of unmapped worlds uses the true gravity; route heights are the map itself.
