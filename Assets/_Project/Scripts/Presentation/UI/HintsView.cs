@@ -165,6 +165,7 @@ namespace KardashevAscent.Presentation.UI
                 {
                     advisorText.text = advice.Text + (advisorNote != null ? "\n" + advisorNote : "");
                     advisorNote = null;
+                    advisorText.tooltip = advice.Tooltip ?? "";
                     advisorAction = advice.ButtonAction;
                     advisorButton.text = advice.ButtonLabel ?? "";
                     advisorButton.style.display = advice.ButtonAction != null ? DisplayStyle.Flex : DisplayStyle.None;

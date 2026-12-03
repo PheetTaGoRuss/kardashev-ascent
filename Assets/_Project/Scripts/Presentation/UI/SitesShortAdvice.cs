@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using KardashevAscent.Presentation.Planet;
 using KardashevAscent.Simulation.Game;
 using KardashevAscent.Simulation.Planet;
 using KardashevAscent.Simulation.Resources;
@@ -13,7 +14,7 @@ namespace KardashevAscent.Presentation.UI
     /// of it at the base so hauls bring it home; and, when the stand-in building is unlocked, a second button to build the refinery that makes aluminium for
     /// copper or sodium for lithium. Presentation only: it reads the public simulation API and runs commands the tile panel and the Operations window already run.
     /// </summary>
-    static class SitesShortAdvice
+    public static class SitesShortAdvice
     {
         /// <summary>The nearest-tile search visits at most this many tiles ([rule]; it is cached per game hour as well).</summary>
         const int SearchCap = 6000;
@@ -36,7 +37,7 @@ namespace KardashevAscent.Presentation.UI
             };
             DepositMap map = sim.Deposits;
             bool minable = Array.IndexOf(Materials.Mined, m) >= 0 && map != null && home >= 0;
-            var far = new Far { Head = advice.Text };
+            var far = new Far { Head = advice.Text, Sites = sites, Need = need, Have = have };
             if (minable)
                 MiningStep(sim, home, m, name, select, advice, far);
             else
@@ -404,6 +405,8 @@ namespace KardashevAscent.Presentation.UI
             public string Head, Where, Line;
             public bool None;   // the world has no deposit of the ore at all
             public int Chargers;   // >= 3: a chain of chargers, not a missing route
+            public int Sites;
+            public double Need, Have;   // of the short material
         }
 
         /// <summary>No charger can be placed that opens the way, so a robot trip there is not coming soon.</summary>
@@ -522,9 +525,9 @@ namespace KardashevAscent.Presentation.UI
         /// What the sodium cell needs, read from the recipes and blockers (<c>Refining.Of</c>, <c>RefineryBlocker</c>): its input (salt, else rock), where that comes from, and a free slot
         /// that touches the Workshop. The first missing input comes back as a button (label and action); null when none is missing. Unlocks are not repeated here: the caller has checked them.
         /// </summary>
-        static string CellNeeds(IPlanetSimulation sim, int home, Action<int> select, double sodiumKg, out string label, out Action action)
+        static string CellNeeds(IPlanetSimulation sim, int home, Action<int> select, double sodiumKg, out string label, out Action action, out string brief)
         {
-            label = null; action = null;
+            label = null; action = null; brief = null;
             RefineRecipe salt = Refining.Of(RefineProcess.SodiumFromSalt), rock = Refining.Of(RefineProcess.SodiumFromRock);
             double saltNeed = Math.Max(sodiumKg, salt.OutputKg) * salt.InputKg / salt.OutputKg;
             double saltHave = sim.Materials[Material.Salt];
@@ -534,6 +537,7 @@ namespace KardashevAscent.Presentation.UI
             else
             {
                 string line = $"Salt: need {NextStepAdvisor.MassText(saltNeed)}, have {NextStepAdvisor.MassText(saltHave)}";
+                brief = line;
                 DepositMap map = sim.Deposits;
                 bool known = map != null && home >= 0;
                 int at = -1;
@@ -542,14 +546,17 @@ namespace KardashevAscent.Presentation.UI
                 if (at >= 0)
                 {
                     int t = at;
-                    if (sim.IsMiningOrdered(t, Material.Salt)) line += $"; salt is being mined on tile {t}.";
-                    else if (sim.MiningBlocker(t, Material.Salt) != null) line += $"; salt is on tile {t} ({sim.MiningBlocker(t, Material.Salt)})";
-                    else if (t == home) { line += "; there is salt on your tile."; label = "Mine salt"; action = () => { if (!sim.IsMiningOrdered(t, Material.Salt)) sim.OrderMining(t, Material.Salt); }; }
-                    else { line += $"; the nearest known salt is tile {t}."; label = "Go and mine salt"; action = () => { select?.Invoke(t); if (!sim.IsMiningOrdered(t, Material.Salt)) sim.OrderMining(t, Material.Salt); }; }
+                    if (sim.IsMiningOrdered(t, Material.Salt)) { line += $"; salt is being mined on tile {t}."; brief += "; salt is being mined."; }
+                    else if (sim.MiningBlocker(t, Material.Salt) != null) { line += $"; salt is on tile {t} ({sim.MiningBlocker(t, Material.Salt)})"; brief += $"; salt is on tile {t}, blocked."; }
+                    else if (t == home) { line += "; there is salt on your tile."; brief += "; mine salt on your tile."; label = "Mine salt"; action = () => { if (!sim.IsMiningOrdered(t, Material.Salt)) sim.OrderMining(t, Material.Salt); }; }
+                    else { line += $"; the nearest known salt is tile {t}."; brief += $"; nearest salt is tile {t}."; label = "Go and mine salt"; action = () => { select?.Invoke(t); if (!sim.IsMiningOrdered(t, Material.Salt)) sim.OrderMining(t, Material.Salt); }; }
                 }
                 else
                 {
-                    line += WorldHas(sim, Material.Salt)
+                    bool worldSalt = WorldHas(sim, Material.Salt);
+                    brief = worldSalt ? brief + "; survey for salt."
+                        : $"No salt on this world: sodium from rock, need {NextStepAdvisor.MassText(rock.InputKg)} per batch, have {NextStepAdvisor.MassText(sim.Materials[Material.Rock])}.";
+                    line += worldSalt
                         ? "; no salt is known yet, survey for salt."
                         : "; No salt on this world.";
                     line += $" The sim's other sodium recipe takes rock ({NextStepAdvisor.MassText(rock.InputKg)} per batch), minable at the base.";
@@ -573,6 +580,14 @@ namespace KardashevAscent.Presentation.UI
         }
 
         static void StandInStep(IPlanetSimulation sim, int home, Action<int> select, Material m, double shortKg, Action<BuildingType> showBuild, NextStepAdvisor.Advice advice, Far far)
+        {
+            StandInStepFull(sim, home, select, m, shortKg, showBuild, advice, far);
+            if (m == Material.Lithium && far.Is && showBuild != null && sim.WorkshopCount > 0 && sim.KnowledgeBlocker(BuildingType.Electrolyser) == null)
+                LithiumCard(sim, home, select, showBuild, shortKg, advice, far);
+        }
+
+        /// <summary>The whole stand-in advice as one long text (it becomes the tooltip of the trimmed lithium card).</summary>
+        static void StandInStepFull(IPlanetSimulation sim, int home, Action<int> select, Material m, double shortKg, Action<BuildingType> showBuild, NextStepAdvisor.Advice advice, Far far)
         {
             BuildingType[] chain = m == Material.Copper ? new[] { BuildingType.AluminaPlant, BuildingType.Electrolyser }
                                  : m == Material.Lithium ? new[] { BuildingType.Electrolyser } : null;
@@ -598,7 +613,7 @@ namespace KardashevAscent.Presentation.UI
                 if (needLine != null) advice.Text += " " + needLine;
                 if (m == Material.Lithium && sim.Materials[standIn] < wholeNeed - 1e-9)
                 {
-                    string needs = CellNeeds(sim, home, select, wholeNeed, out string preLabel, out Action preAction);
+                    string needs = CellNeeds(sim, home, select, wholeNeed, out string preLabel, out Action preAction, out _);
                     if (needs != null) advice.Text += " " + needs;
                     if (preLabel != null && string.IsNullOrEmpty(advice.ButtonLabel)) { advice.ButtonLabel = preLabel; advice.ButtonAction = preAction; }
                 }
@@ -625,7 +640,7 @@ namespace KardashevAscent.Presentation.UI
                 if (build == BuildingType.Electrolyser)
                 {
                     // what the cell takes in and where it stands: the first thing missing becomes the button
-                    string needs = CellNeeds(sim, home, select, Math.Max(StandInNeed(sim, m, standIn, -1, -1, out _), shortKg * StandIns.SodiumPerLithiumKg), out string preLabel, out Action preAction);
+                    string needs = CellNeeds(sim, home, select, Math.Max(StandInNeed(sim, m, standIn, -1, -1, out _), shortKg * StandIns.SodiumPerLithiumKg), out string preLabel, out Action preAction, out _);
                     if (needs != null) advice.Text += " " + needs;
                     if (preLabel != null)
                     {
@@ -641,6 +656,284 @@ namespace KardashevAscent.Presentation.UI
             advice.Text += $" Or build {what}." + (needLine != null ? " " + needLine : "");
             advice.SecondaryLabel = buildLabel;
             advice.SecondaryAction = () => showBuild(build);
+        }
+
+        // ---- the trimmed lithium card and the sodium backlog rule ----
+
+        /// <summary>Days of sodium backlog above which the card asks for another Workshop and cell ([rule]: a slow recipe, not a physical figure).</summary>
+        public const double BacklogDays = 60.0;
+
+        /// <summary>The sodium the waiting sites still need against what the cells can make: the numbers behind the backlog line (and the DevDriver <c>backlog</c> command).</summary>
+        public sealed class BacklogInfo
+        {
+            /// <summary>Sum of <c>StandInNeedKg</c> over the sites waiting on lithium, kg.</summary>
+            public double NeedKg;
+            public double HaveKg;
+            /// <summary>One cell's output, kg per hour: <c>OutputKg / Hours</c> of the recipe it would run.</summary>
+            public double KgPerHourPerCell;
+            public int Cells;
+            public RefineProcess Process;
+            public double Days;
+            public double MissingKg => Math.Max(0.0, NeedKg - HaveKg);
+        }
+
+        /// <summary>
+        /// need = sum of <c>StandInNeedKg(tile, slot, Sodium)</c> over sites waiting on lithium, minus sodium in stock; rate = <c>Refining.Of(process).OutputKg / Hours</c> times
+        /// <c>RefineryCount(Electrolyser)</c>, where the process is SodiumFromSalt when its <c>RefineBlocker</c> is null or salt is in stock, else SodiumFromRock;
+        /// days = need / rate / 24 (0 with nothing missing, infinity with no cell).
+        /// </summary>
+        public static BacklogInfo SodiumBacklog(IPlanetSimulation sim)
+        {
+            if (sim == null) return null;
+            double need = Math.Max(0.0, StandInNeed(sim, Material.Lithium, Material.Sodium, -1, -1, out _));
+            bool salt = sim.RefineBlocker(RefineProcess.SodiumFromSalt) == null || sim.Materials[Material.Salt] > 1e-9;
+            RefineProcess process = salt ? RefineProcess.SodiumFromSalt : RefineProcess.SodiumFromRock;
+            RefineRecipe r = Refining.Of(process);
+            int cells = sim.RefineryCount(RefineryKind.Electrolyser);
+            var info = new BacklogInfo
+            {
+                NeedKg = need, HaveKg = sim.Materials[Material.Sodium], Cells = cells, Process = process,
+                KgPerHourPerCell = r.Hours > 0.0 ? r.OutputKg / r.Hours : 0.0
+            };
+            double rate = info.KgPerHourPerCell * cells;
+            info.Days = info.MissingKg <= 1e-9 ? 0.0 : rate > 0.0 ? info.MissingKg / rate / 24.0 : double.PositiveInfinity;
+            return info;
+        }
+
+        /// <summary>
+        /// The lithium card with the stand-in path on, cut to two lines: "N sites wait for lithium (need X)" and the single current step with its numbers, one button.
+        /// The long text the stand-in step built (reach, batch, sodium, salt, rock) moves to the tooltip. Steps, first missing one wins: build the cell; its inputs (salt, else rock);
+        /// the backlog (more than <see cref="BacklogDays"/>); the running or queued batch; queue a batch.
+        /// </summary>
+        static void LithiumCard(IPlanetSimulation sim, int home, Action<int> select, Action<BuildingType> showBuild, double shortKg, NextStepAdvisor.Advice advice, Far far)
+        {
+            string full = advice.Text;
+            string line1 = $"{far.Sites} site{(far.Sites == 1 ? "" : "s")} wait{(far.Sites == 1 ? "s" : "")} for lithium (need {NextStepAdvisor.MassText(far.Need)}).";
+            string prefix = far.None ? "No lithium on this world: make sodium."
+                : far.Chargers >= ReachAdviceCache.FarChargers ? $"Lithium is {far.Chargers} chargers away: make sodium."
+                : "Lithium is out of reach: make sodium.";
+            BuildingType cellType = BuildingType.Electrolyser;
+            string cellLabel = "Build " + BuildingCatalog.NameOf(cellType).ToLowerInvariant();
+            BacklogInfo b = SodiumBacklog(sim);
+            string sod = $"Sodium: need {b.NeedKg:#,0.#} kg, have {b.HaveKg:#,0.#} kg";
+            string step = prefix, label = null, tip = full;
+            Action action = null;
+            if (b.Cells == 0)
+            {
+                step += (b.NeedKg > 1e-9 ? $" {sod}." : "") + " Build an electrolysis cell.";
+                label = cellLabel; action = () => showBuild(cellType);
+            }
+            else if (b.NeedKg <= 1e-9)
+            {
+                // nothing to say beyond the prefix
+            }
+            else if (b.HaveKg >= b.NeedKg - 1e-9)
+                step += $" {sod}: enough, the sites switch to it.";
+            else
+            {
+                double left = -1.0;
+                foreach (RefineBatchRecord rb in sim.CaptureState().RefineBatches)
+                {
+                    RefineRecipe br = Refining.Of(rb.Process);
+                    if (br.Output != Material.Sodium) continue;
+                    double h = Math.Max(0.0, br.Hours - rb.DoneHours);
+                    if (left < 0.0 || h < left) left = h;
+                }
+                bool queued = false;
+                foreach (RefineProcess q in sim.RefineQueue)
+                    if (Refining.Of(q).Output == Material.Sodium) queued = true;
+                RefineProcess? queueable = null;
+                if (sim.RefineBlocker(RefineProcess.SodiumFromSalt) == null) queueable = RefineProcess.SodiumFromSalt;
+                else if (sim.RefineBlocker(RefineProcess.SodiumFromRock) == null) queueable = RefineProcess.SodiumFromRock;
+                double wholeKg = Math.Max(b.NeedKg, shortKg * StandIns.SodiumPerLithiumKg);
+                string needs = CellNeeds(sim, home, select, wholeKg, out string inLabel, out Action inAction, out string brief);
+                if (needs != null) tip += " " + needs;
+                if (left < 0.0 && !queued && !queueable.HasValue)
+                {
+                    step += " " + (brief ?? sim.RefineBlocker(RefineProcess.SodiumFromSalt) ?? sod + ".");
+                    label = inLabel; action = inAction;
+                }
+                else if (b.Days > BacklogDays)
+                {
+                    string head = $"Sodium backlog: {(b.Days > 999.0 ? ">999" : b.Days.ToString("0"))} days with {b.Cells} cell{(b.Cells == 1 ? "" : "s")}.";
+                    RefineRecipe rr = Refining.Of(b.Process);
+                    tip += $" Backlog: need {b.NeedKg:#,0.#} kg minus {b.HaveKg:#,0.#} kg in stock; {rr.Name} makes {rr.OutputKg:0.#} kg in {rr.Hours:0.#} h per cell ({b.KgPerHourPerCell:0.##} kg/h), {b.Cells} cell{(b.Cells == 1 ? "" : "s")}.";
+                    if (WorkshopWithoutCell(sim, out int wt, out int ws))
+                    {
+                        step = head + " Build an electrolysis cell touching the new Workshop.";
+                        label = cellLabel; action = () => PlaceCellNextTo(sim, wt, ws, advice);
+                    }
+                    else
+                    {
+                        step = head + " Build another Robot Workshop and an electrolysis cell touching it.";
+                        label = "Build Workshop"; action = () => PlaceWorkshopSpot(sim, home, advice);
+                    }
+                }
+                else if (left >= 0.0)
+                    step += $" {sod}; batch running, {DaysLeft(left)}.";
+                else if (queued)
+                    step += $" {sod}; batch queued.";
+                else
+                {
+                    RefineProcess go = queueable.Value;
+                    step += $" {sod}; queue a batch.";
+                    label = "Queue sodium"; action = () => sim.OrderRefine(go);
+                }
+            }
+            advice.Text = line1 + "\n" + step;
+            advice.Tooltip = tip;
+            advice.ButtonLabel = label; advice.ButtonAction = action;
+            advice.SecondaryLabel = null; advice.SecondaryAction = null;
+        }
+
+        static string DaysLeft(double hours)
+        {
+            int d = (int)Math.Ceiling(hours / 24.0 - 1e-9);
+            return d <= 0 ? "under a day left" : d == 1 ? "1 day left" : $"{d} days left";
+        }
+
+        static List<(int Tile, int Slot)> BuildingsOf(IPlanetSimulation sim, BuildingType type)
+        {
+            var list = new List<(int Tile, int Slot)>();
+            foreach (BuildingRecord r in sim.CaptureState().Buildings)
+                if (r.Type == type) list.Add((r.Tile, r.Slot));
+            return list;
+        }
+
+        static HexSphere siteSphere;
+        static int siteRings;
+        static readonly Dictionary<int, TileSite> siteCache = new Dictionary<int, TileSite>();
+
+        static TileSite SiteAt(IPlanetSimulation sim, int tile)
+        {
+            if (sim.Sphere == null || tile < 0) return null;
+            if (!ReferenceEquals(siteSphere, sim.Sphere) || siteRings != sim.SiteRings)
+            {
+                siteCache.Clear();
+                siteSphere = sim.Sphere; siteRings = sim.SiteRings;
+            }
+            if (!siteCache.TryGetValue(tile, out TileSite site))
+                siteCache[tile] = site = TileSite.Create(sim.Sphere, tile, sim.SiteRings);
+            return site;
+        }
+
+        /// <summary>The rule <c>RefineryBlocker</c> uses (a slot within 1.25 spacings), here against one named footprint.</summary>
+        static bool Touching(TileSite site, IList<int> a, IList<int> b)
+        {
+            double reach = site.Spacing * 1.25;
+            foreach (int x in a)
+                foreach (int y in b)
+                    if (System.Numerics.Vector2.Distance(site.SlotOffset(x), site.SlotOffset(y)) <= reach)
+                        return true;
+            return false;
+        }
+
+        static bool Overlap(IList<int> a, IList<int> b)
+        {
+            foreach (int x in a)
+                if (b.Contains(x)) return true;
+            return false;
+        }
+
+        /// <summary>True when a second (or later) Workshop stands, or is planned, with no electrolysis cell touching it; its tile and slot come back.</summary>
+        public static bool WorkshopWithoutCell(IPlanetSimulation sim, out int tile, out int slot)
+        {
+            tile = slot = -1;
+            var shops = BuildingsOf(sim, BuildingType.Workshop);
+            if (shops.Count < 2) return false;
+            var cells = BuildingsOf(sim, BuildingType.Electrolyser);
+            foreach (var w in shops)
+            {
+                TileSite site = SiteAt(sim, w.Tile);
+                if (site == null) continue;
+                List<int> wf = sim.FootprintFor(BuildingType.Workshop, w.Tile, w.Slot);
+                bool has = false;
+                foreach (var c in cells)
+                    if (c.Tile == w.Tile && Touching(site, wf, sim.FootprintFor(BuildingType.Electrolyser, c.Tile, c.Slot))) { has = true; break; }
+                if (!has) { tile = w.Tile; slot = w.Slot; return true; }
+            }
+            return false;
+        }
+
+        /// <summary>Select the tile, switch the placer to the mode and select the slot (the placer preset the other build buttons use).</summary>
+        static void PresetAt(IPlanetSimulation sim, BuildMode mode, int tile, int slot)
+        {
+            var picker = UnityEngine.Object.FindFirstObjectByType<TilePicker>();
+            var placer = UnityEngine.Object.FindFirstObjectByType<PanelPlacer>();
+            var site = UnityEngine.Object.FindFirstObjectByType<SiteView>();
+            if (picker != null) picker.Select(tile);
+            if (placer != null) placer.Mode = mode;
+            if (site != null && site.Site != null) site.SetSelected(slot);
+        }
+
+        static void PlaceCellNextTo(IPlanetSimulation sim, int wTile, int wSlot, NextStepAdvisor.Advice advice)
+        {
+            TileSite site = SiteAt(sim, wTile);
+            List<int> wf = sim.FootprintFor(BuildingType.Workshop, wTile, wSlot);
+            for (int c = 0; site != null && c < sim.SlotCount(wTile); c++)
+            {
+                if (sim.GetBuilding(wTile, c) != BuildingType.None || !sim.CanPlace(BuildingType.Electrolyser, wTile, c) || sim.RefineryBlocker(BuildingType.Electrolyser, wTile, c) != null) continue;
+                List<int> cf = sim.FootprintFor(BuildingType.Electrolyser, wTile, c);
+                if (Overlap(cf, wf) || !Touching(site, wf, cf)) continue;
+                PresetAt(sim, BuildMode.Electrolyser, wTile, c);
+                return;
+            }
+            if (advice != null) advice.Result = $"No free slot touches the Workshop on tile {wTile}.";
+        }
+
+        static void PlaceWorkshopSpot(IPlanetSimulation sim, int home, NextStepAdvisor.Advice advice)
+        {
+            if (FindWorkshopSpot(sim, home, out int tile, out int slot))
+                PresetAt(sim, BuildMode.Workshop, tile, slot);
+            else if (advice != null)
+                advice.Result = "No powered tile near the base has room for a Workshop with a cell beside it.";
+        }
+
+        /// <summary>The base tile first, then the nearest powered tile (searched outward, at most 8 tiles and 400 visited): the first tile with a Workshop slot that leaves a free cell slot touching it.</summary>
+        static bool FindWorkshopSpot(IPlanetSimulation sim, int home, out int tile, out int slot)
+        {
+            tile = slot = -1;
+            if (home < 0 || sim.Sphere == null) return false;
+            var seen = new HashSet<int> { home };
+            var queue = new Queue<(int Tile, int Depth)>();
+            queue.Enqueue((home, 0));
+            int visited = 0;
+            while (queue.Count > 0 && visited < 400)
+            {
+                var (t, depth) = queue.Dequeue();
+                visited++;
+                if ((t == home || sim.IsPowered(t)) && BestWorkshopSlot(sim, t, out slot)) { tile = t; return true; }
+                if (depth >= 8) continue;
+                var near = new List<int>(sim.Sphere.Neighbors[t]);
+                near.Sort();
+                foreach (int n in near)
+                    if (seen.Add(n)) queue.Enqueue((n, depth + 1));
+            }
+            slot = -1;
+            return false;
+        }
+
+        /// <summary>The free Workshop slot of the tile with the most free cell slots touching its footprint (a tie goes to the lower slot); false with no room for a cell.</summary>
+        static bool BestWorkshopSlot(IPlanetSimulation sim, int tile, out int best)
+        {
+            best = -1;
+            TileSite site = SiteAt(sim, tile);
+            if (site == null) return false;
+            var cellFoot = new List<List<int>>();
+            for (int c = 0; c < sim.SlotCount(tile); c++)
+                if (sim.GetBuilding(tile, c) == BuildingType.None && sim.CanPlace(BuildingType.Electrolyser, tile, c))
+                    cellFoot.Add(sim.FootprintFor(BuildingType.Electrolyser, tile, c));
+            int bestCount = 0;
+            for (int s = 0; s < sim.SlotCount(tile); s++)
+            {
+                if (sim.GetBuilding(tile, s) != BuildingType.None || !sim.CanPlace(BuildingType.Workshop, tile, s)) continue;
+                List<int> wf = sim.FootprintFor(BuildingType.Workshop, tile, s);
+                int count = 0;
+                foreach (List<int> cf in cellFoot)
+                    if (!Overlap(cf, wf) && Touching(site, wf, cf)) count++;
+                if (count > bestCount) { bestCount = count; best = s; }
+            }
+            return best >= 0;
         }
     }
 }

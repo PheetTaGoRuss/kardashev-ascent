@@ -28,6 +28,8 @@ namespace KardashevAscent.Presentation.UI
             public Action SecondaryAction;
             /// <summary>Set by a button action to say what happened (a refused wire); the hint box shows it once under the line.</summary>
             public string Result;
+            /// <summary>Optional longer detail for the card's hover tooltip (the short line stays on the card).</summary>
+            public string Tooltip;
         }
 
         /// <summary>The advice for this colony, or null when there is nothing to say (all ten milestones reached, no simulation).</summary>

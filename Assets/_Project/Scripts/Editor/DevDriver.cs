@@ -307,6 +307,20 @@ namespace KardashevAscent.EditorTools
                         }
                     return true;
                 }
+                case "backlog":
+                {
+                    // backlog: the sodium backlog rule's numbers (need, rate per cell, recipe, cells, days) to the log
+                    var inv = System.Globalization.CultureInfo.InvariantCulture;
+                    var sim = Runner()?.Simulation;
+                    var b = sim == null ? null : Presentation.UI.SitesShortAdvice.SodiumBacklog(sim);
+                    if (b == null) { Log("backlog: needs a running game"); return true; }
+                    var r = Simulation.Resources.Refining.Of(b.Process);
+                    Log(string.Format(inv, "BACKLOG need={0:0.#} kg have={1:0.#} kg missing={2:0.#} kg recipe={3} ({4:0.#} kg per {5:0.#} h) rate/cell={6:0.###} kg/h cells={7} days={8:0.#} (rule above {9:0} days)",
+                        b.NeedKg, b.HaveKg, b.MissingKg, b.Process, r.OutputKg, r.Hours, b.KgPerHourPerCell, b.Cells, b.Days, Presentation.UI.SitesShortAdvice.BacklogDays));
+                    bool second = Presentation.UI.SitesShortAdvice.WorkshopWithoutCell(sim, out int wt, out int ws);
+                    Log($"BACKLOG workshopWithoutCell={second} tile={wt} slot={ws}");
+                    return true;
+                }
                 case "reachopen":
                 {
                     // reachopen <tile>: what the tile panel's reach line is built from, to the log
