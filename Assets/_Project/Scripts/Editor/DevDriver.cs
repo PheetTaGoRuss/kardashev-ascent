@@ -928,6 +928,21 @@ namespace KardashevAscent.EditorTools
                     Log("JOB parts in stock: " + string.Join(", ", System.Linq.Enumerable.Select((KardashevAscent.Simulation.Robots.ComponentKind[])Enum.GetValues(typeof(KardashevAscent.Simulation.Robots.ComponentKind)), c => $"{c} {sim.ComponentCount(c)}")));
                     return true;
                 }
+                case "buildjobs":
+                {
+                    // buildjobs: press the Build button of the General robot card on the Manufacturing window's Robots tab (a player who clicks Build after the NEXT STEP card's "Build robot").
+                    foreach (var doc in UnityEngine.Object.FindObjectsByType<UnityEngine.UIElements.UIDocument>(FindObjectsSortMode.None))
+                    {
+                        var root = doc.rootVisualElement; if (root == null) continue;
+                        var build = root.Q<UnityEngine.UIElements.Button>("build-robot-General");
+                        if (build == null || build.resolvedStyle.display == UnityEngine.UIElements.DisplayStyle.None || build.worldBound.width <= 0f) continue;
+                        using (var e = UnityEngine.UIElements.NavigationSubmitEvent.GetPooled()) { e.target = build; build.SendEvent(e); }
+                        Log("BUILDJOBS pressed Build on the General robot card");
+                        return true;
+                    }
+                    Log("BUILDJOBS no Build button: open Manufacturing on its Robots tab first (nextstep \"Build robot\")");
+                    return true;
+                }
                 case "select":
                     UnityEngine.Object.FindFirstObjectByType<Presentation.Planet.SiteView>()?.SetSelected(int.Parse(argument));
                     return true;
@@ -1173,6 +1188,39 @@ namespace KardashevAscent.EditorTools
                     var kind = (Simulation.Planet.ExperimentKind)Enum.Parse(typeof(Simulation.Planet.ExperimentKind), argument);
                     if (sim != null)
                         Log($"known {kind}={sim.IsExperimentKnown(kind)} station={sim.HasResearchStation} turbineBlocker={sim.KnowledgeBlocker(Simulation.Game.BuildingType.TidalTurbine) ?? "none"} result={sim.ExperimentResult(kind) ?? "-"}");
+                    return true;
+                }
+                case "force":
+                {
+                    // force impact [tile] | force discovery [tile]: the event debug hooks; the tile defaults to the base tile.
+                    var sim = Runner()?.Simulation;
+                    string[] fw = argument.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                    if (sim != null && fw.Length > 0)
+                    {
+                        int ft = fw.Length > 1 ? int.Parse(fw[1]) : sim.BaseTileId;
+                        bool done = fw[0] == "impact" ? sim.DebugForceImpact(ft) : fw[0] == "discovery" && sim.DebugForceDiscovery(ft);
+                        Log($"force {fw[0]} tile={ft}: {done} events={sim.ColonyEvents.Count}");
+                    }
+                    return true;
+                }
+                case "events":
+                {
+                    var sim = Runner()?.Simulation;
+                    if (sim != null)
+                        for (int i = Math.Max(0, sim.ColonyEvents.Count - 5); i < sim.ColonyEvents.Count; i++)
+                        {
+                            var ev = sim.ColonyEvents[i];
+                            Log($"EVENT day={ev.TimeHours / 24.0:0.0} text={ev.Text} tile={ev.Tile}");
+                        }
+                    return true;
+                }
+                case "dividends":
+                {
+                    var sim = Runner()?.Simulation as Simulation.Game.PlanetSimulation;
+                    var kind = (Simulation.Planet.ExperimentKind)Enum.Parse(typeof(Simulation.Planet.ExperimentKind), argument);
+                    if (sim != null)
+                        foreach (var d in sim.Dividends(kind))
+                            Log($"DIVIDEND {kind} {d.What}: {d.Before:0.###} -> {d.After:0.###} {d.Unit}");
                     return true;
                 }
                 case "bay":

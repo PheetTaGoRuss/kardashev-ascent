@@ -153,6 +153,31 @@ namespace KardashevAscent.Presentation.UI
         float milestoneTime = float.NegativeInfinity;
         const float MilestoneSeconds = 6f;
 
+        IPlanetSimulation eventsWatched;
+        int lastEventId;
+
+        /// <summary>One toast per new impact. Starts from the newest event on the first read (and when the simulation changes), so loading a save never toasts.</summary>
+        void CheckImpacts(IPlanetSimulation sim)
+        {
+            var events = sim?.ColonyEvents;
+            int newest = events != null && events.Count > 0 ? events[events.Count - 1].Id : 0;
+            if (sim != eventsWatched)
+            {
+                eventsWatched = sim;
+                lastEventId = newest;
+                return;
+            }
+            if (events == null) return;
+            if (newest < lastEventId) { lastEventId = newest; return; }   // a loaded save may hold fewer
+            for (int i = events.Count - 1; i >= 0 && events[i].Id > lastEventId; i--)
+                if (events[i].Kind == ColonyEventKind.Impact)
+                {
+                    Notice("Impact: " + events[i].Text);
+                    break;   // the newest impact only
+                }
+            lastEventId = newest;
+        }
+
         void CheckMilestones(IPlanetSimulation sim)
         {
             if (sim != watched)
@@ -237,6 +262,7 @@ namespace KardashevAscent.Presentation.UI
             if (ScreenInput.KeyDown(KeyCode.K) && document != null && document.rootVisualElement != null)
                 CalculatorPad.Toggle(document.rootVisualElement);
             CheckMilestones(runner != null ? runner.Simulation : null);
+            CheckImpacts(runner != null ? runner.Simulation : null);
             if (runner != null && runner.Simulation != null && runner.Simulation.RobotWeatherNewsSerial != weatherSerial)
             {
                 weatherSerial = runner.Simulation.RobotWeatherNewsSerial;

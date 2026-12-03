@@ -12,7 +12,7 @@ namespace KardashevAscent.Presentation.UI
     /// that runs an action the game already has (the tile panel's Survey and Mine buttons, the Guide, selecting the base tile). It sends
     /// no new commands. Presentation only; it reads the public simulation API. The hint box asks it at most once per game hour or when
     /// the selection changes (see <see cref="HintsView"/>), never every frame.
-    /// Rules, in order: (S0) a brownout now (storage or panels), (S1) buildings not wired, (S2) orders that can't start, (S3) a building site no load can reach, (S4) a day of mostly wasted solar before the milestone is met; then (a) robots idle and the home ground not surveyed, (b) robots idle and an ore there to mine, (c) a solar panel
+    /// Rules, in order: (S0) a brownout now (storage or panels), (S1) buildings not wired, (S2) orders that can't start, (S3) a building site no load can reach, (S3b) sites short of a material (see <see cref="SitesShortAdvice"/>; it silences S4 and the panel and battery advice while it applies), (S4) a day of mostly wasted solar before the milestone is met; then (a) robots idle and the home ground not surveyed, (b) robots idle and an ore there to mine, (c) a solar panel
     /// can't be afforded, (d) panels stand but the latitude is not measured, (e) build more panels toward the next milestone.
     /// </summary>
     public static class NextStepAdvisor
@@ -23,6 +23,9 @@ namespace KardashevAscent.Presentation.UI
             public string Text;
             public string ButtonLabel;
             public Action ButtonAction;
+            /// <summary>An optional second, smaller button (for example "Not now"); the hint box shows it only when both are set.</summary>
+            public string SecondaryLabel;
+            public Action SecondaryAction;
             /// <summary>Set by a button action to say what happened (a refused wire); the hint box shows it once under the line.</summary>
             public string Result;
         }
@@ -34,12 +37,13 @@ namespace KardashevAscent.Presentation.UI
         /// <param name="buildPanels">Selects the base tile and its first free slot with the Solar panel build mode on (null when there is no placer).</param>
         /// <param name="showWorkshop">Switches the build bar to the Workshop mode (null when there is no placer).</param>
         /// <param name="measureLatitude">Does what V does on a selected base slot: selects the base tile and a slot and opens the sky view (null when there is no site view).</param>
+        /// <param name="showBuild">Selects the base tile and a free slot with that building's build mode on (the refinery of a stand-in; null when there is no placer).</param>
         public static Advice Evaluate(IPlanetSimulation sim, int selectedTile, Action<int> select, Action showStorage = null, Action showSolar = null, Action measureLatitude = null,
-                                      Action buildPanels = null, Action showWorkshop = null)
+                                      Action buildPanels = null, Action showWorkshop = null, Action<BuildingType> showBuild = null)
         {
             if (sim == null)
                 return null;
-            Advice a = EvaluateRules(sim, selectedTile, select, showStorage, showSolar, measureLatitude, buildPanels, showWorkshop, out bool afterStall);
+            Advice a = EvaluateRules(sim, selectedTile, select, showStorage, showSolar, measureLatitude, buildPanels, showWorkshop, showBuild, out bool afterStall);
             if (!afterStall)
                 return a;   // a brownout or a stall comes alone
             // Too much of a mined material: the main line when nothing else applies, else one note line under the main line (its button stays the main line's).
@@ -53,7 +57,7 @@ namespace KardashevAscent.Presentation.UI
         }
 
         static Advice EvaluateRules(IPlanetSimulation sim, int selectedTile, Action<int> select, Action showStorage, Action showSolar, Action measureLatitude,
-                                    Action buildPanels, Action showWorkshop, out bool afterStall)
+                                    Action buildPanels, Action showWorkshop, Action<BuildingType> showBuild, out bool afterStall)
         {
             afterStall = false;
             Advice dark = BrownoutAdvice(sim, showStorage, showSolar);
@@ -61,9 +65,13 @@ namespace KardashevAscent.Presentation.UI
                 return dark;
             int home = sim.BaseTileId;
             DepositMap map = sim.Deposits;
-            Advice stall = StallAdvice(sim, select, showStorage);
+            Advice stall = StallAdvice(sim, select, showStorage, showBuild);
             if (stall != null)
-                return stall;
+            {
+                // Orders that can't start for want of a robot (all busy: "short of workers") are best answered by one more robot, when it can be built now.
+                Advice build = RobotAdvice(sim, home, select, showWorkshop, true);
+                return build ?? stall;
+            }
             afterStall = true;
             Advice robot = RobotAdvice(sim, home, select, showWorkshop);
             if (robot != null)
@@ -181,7 +189,7 @@ namespace KardashevAscent.Presentation.UI
             return days < LatitudeShowDays;
         }
 
-        static string MassText(double kg) => kg >= 1000.0 ? $"{kg / 1000.0:0.#} t" : kg >= 10.0 ? $"{kg:#,0} kg" : $"{kg:0.#} kg";
+        internal static string MassText(double kg) => kg >= 1000.0 ? $"{kg / 1000.0:0.#} t" : kg >= 10.0 ? $"{kg:#,0} kg" : $"{kg:0.#} kg";
 
         static MaterialBill RobotBill()
         {
@@ -191,10 +199,10 @@ namespace KardashevAscent.Presentation.UI
             return b;
         }
 
-        static string Lower(Material m) => Materials.Name(m).ToLowerInvariant();
+        internal static string Lower(Material m) => Materials.Name(m).ToLowerInvariant();
 
         /// <summary>The tile where this material is being mined: the base tile if it is ordered there, else the tile of an open mining order for it, else -1.</summary>
-        static int MiningTile(IPlanetSimulation sim, int home, Material m)
+        internal static int MiningTile(IPlanetSimulation sim, int home, Material m)
         {
             if (home >= 0 && sim.IsMiningOrdered(home, m))
                 return home;
@@ -226,18 +234,19 @@ namespace KardashevAscent.Presentation.UI
                 if (need[m] <= 0.0 || sim.Materials[m] < 10.0 * need[m] || (flood.HasValue && sim.Materials[m] <= sim.Materials[flood.Value]))
                     continue;
                 int at = MiningTile(sim, home, m);
-                if (at < 0) continue;
+                if (at < 0 || sim.MiningTargetKg(at, m) > 0.0) continue;   // a target is set already: the order pauses itself
                 flood = m; floodTile = at;
             }
             if (flood.HasValue && need.Minus(sim.Materials).IsEmpty)
             {
                 Material f = flood.Value;
                 int at = floodTile;
+                double targetKg = SurplusTargetKg(need[f]);
                 return new Advice
                 {
-                    Text = $"You have plenty of {Lower(f)} ({MassText(sim.Materials[f])}): stop mining it so robots can build" + (at == home ? "." : $" (it is mined on tile {at})."),
-                    ButtonLabel = $"Stop mining {Lower(f)}",
-                    ButtonAction = () => { if (sim.IsMiningOrdered(at, f)) sim.CancelMining(at, f); }
+                    Text = $"You have plenty of {Lower(f)} ({MassText(sim.Materials[f])}): set a target so the mine pauses at {MassText(targetKg)} and robots can build" + (at == home ? "." : $" (it is mined on tile {at})."),
+                    ButtonLabel = $"Mine {Lower(f)} until {MassText(targetKg)}",
+                    ButtonAction = () => { if (sim.IsMiningOrdered(at, f)) sim.SetMiningTarget(at, f, targetKg); }
                 };
             }
             if (!surplus.HasValue)
@@ -260,6 +269,9 @@ namespace KardashevAscent.Presentation.UI
             }
             return null;
         }
+
+        /// <summary>The stock target the surplus advice sets: three times what the next panel and robot need, rounded up to whole tonnes, at least 1 t ([rule]).</summary>
+        public static double SurplusTargetKg(double needKg) => Math.Max(1000.0, Math.Ceiling(3.0 * needKg / 1000.0) * 1000.0);
 
         /// <summary>
         /// Rule c: the panel is short of something. Names the first short material that is not already being mined and the step toward it:
@@ -328,7 +340,10 @@ namespace KardashevAscent.Presentation.UI
             foreach (WorkTask t in sim.OpenWork())
             {
                 TaskRecord rec = w.Tasks.Get(t);
-                if (rec != null && rec.State == TaskState.Available && rec.Reason != null && rec.Reason.Contains(WaitingForRobot))
+                if (rec == null || rec.Reason == null) continue;
+                bool open = rec.State == TaskState.Available || rec.State == TaskState.AssistanceNeeded;
+                bool shortOfWorkers = rec.Reason.StartsWith("short of workers") && !rec.Reason.Contains(DisabledEverywhere) && !rec.Reason.Contains("can't reach");
+                if (open && (rec.Reason.Contains(WaitingForRobot) || shortOfWorkers))
                     n++;
             }
             return n;
@@ -338,7 +353,7 @@ namespace KardashevAscent.Presentation.UI
         /// Orders wait for a free robot: build a General robot when the stock covers its real bill (RobotTech.Robot(General) inputs; its 50 kWh is drawn from the
         /// grid while it is made, not taken from stock). A short material is named, and the mining or Guide step for it is offered. Skipped while a robot is already on order.
         /// </summary>
-        static Advice RobotAdvice(IPlanetSimulation sim, int home, Action<int> select, Action showWorkshop)
+        static Advice RobotAdvice(IPlanetSimulation sim, int home, Action<int> select, Action showWorkshop, bool onlyBuild = false)
         {
             int waiting = TasksWaitingForRobot(sim);
             if (waiting == 0 || sim.MilestonesReached < RobotTech.UnlockMilestone(RobotKind.General))
@@ -347,6 +362,8 @@ namespace KardashevAscent.Presentation.UI
                 if (job.Kind == JobKind.Robot || job.Kind == JobKind.Component || job.Kind == JobKind.Assemble)
                     return null;   // one is on its way
             string head = waiting == 1 ? "1 task waits" : $"{waiting} tasks wait";
+            if (onlyBuild && sim.WorkshopCount == 0)
+                return null;
             if (sim.WorkshopCount == 0)
                 return new Advice
                 {
@@ -358,15 +375,35 @@ namespace KardashevAscent.Presentation.UI
             var bill = new MaterialBill();
             foreach (var (m, kg) in recipe.Inputs) bill = bill.Add(m, kg);
             MaterialBill missing = bill.Minus(sim.Materials);
+            if (missing != null && !missing.IsEmpty && onlyBuild)
+                return null;
             if (missing != null && !missing.IsEmpty)
                 return MissingAdvice(sim, home, missing, bill, select,
                     m => $"{head} for a free robot, but a robot needs {MassText(bill[m])} {Lower(m)} (you have {MassText(sim.Materials[m])}): ");
+            string busy = AllBusyText(sim);
             return new Advice
             {
-                Text = $"{head} for a free robot: build a General robot.",
+                Text = busy ?? $"{head} for a free robot: build a General robot.",
                 ButtonLabel = "Build robot",
                 ButtonAction = ManufacturingWindow.ShowRobots
             };
+        }
+
+        /// <summary>"All N robots are busy (mining rock, mining iron): ..." when every robot has a task, else null.</summary>
+        static string AllBusyText(IPlanetSimulation sim)
+        {
+            Workforce w = sim.Workforce;
+            if (w == null || w.Robots.Count == 0) return null;
+            var doing = new System.Collections.Generic.List<string>();
+            foreach (Robot r in w.Robots)
+            {
+                if (!r.Task.HasValue) return null;
+                WorkTask t = r.Task.Value;
+                string what = t.Kind == TaskKind.Mine ? $"mining {Lower((Material)t.Slot)}" : t.Kind.ToString().ToLowerInvariant();
+                if (!doing.Contains(what)) doing.Add(what);
+            }
+            if (doing.Count > 3) doing.RemoveRange(3, doing.Count - 3);
+            return $"All {w.Robots.Count} robots are busy ({string.Join(", ", doing)}): build another robot so orders can start.";
         }
 
         static string ReasonText(IPlanetSimulation sim, Material m, MaterialBill panel) =>
@@ -413,7 +450,7 @@ namespace KardashevAscent.Presentation.UI
         /// The stall rules, before the idle-robot rules: (S1) buildings that are not wired and so do nothing, (S2) orders that cannot start,
         /// (S3) a waiting building site no robot can supply. Null when none applies.
         /// </summary>
-        static Advice StallAdvice(IPlanetSimulation sim, Action<int> select, Action showStorage)
+        static Advice StallAdvice(IPlanetSimulation sim, Action<int> select, Action showStorage, Action<BuildingType> showBuild)
         {
             // S1
             var unwired = new System.Collections.Generic.List<(int Tile, int Slot, BuildingType Type)>(sim.UnwiredBuildings());
@@ -500,9 +537,19 @@ namespace KardashevAscent.Presentation.UI
                 };
             }
 
-            // S4: most of what the panels make goes unused over a whole day, and the milestone is not met
-            if (showStorage != null && sim.MilestonesReached >= 1 && sim.MilestonesReached < 10 && DayCurtailShare(sim) > WasteShare)
-                return new Advice { Text = $"Over a whole day much of your solar is wasted: the batteries are full and nothing else uses it. {WasteAdvice}", ButtonLabel = "Storage", ButtonAction = showStorage };
+            // S3b: sites wait for a material the colony lacks. Before S4 and the panel and battery advice, which stay silent meanwhile (day 306: "build 1 more battery yard" 545 times with 20 sites short of lithium)
+            Advice sites = SitesShortAdvice.For(sim, sim.BaseTileId, select, showBuild);
+            if (sites != null)
+                return sites;
+
+            // S4: most of what the panels make goes unused over a whole day, and the milestone is not met (snoozed by "Not now")
+            if (showStorage != null && sim.MilestonesReached >= 1 && sim.MilestonesReached < 10 && DayCurtailShare(sim) > WasteShare && !WasteSnoozed(sim)
+                && (sim.ConstructionShortfall == null || sim.ConstructionShortfall.IsEmpty))
+                return new Advice
+                {
+                    Text = WasteText(sim), ButtonLabel = "Storage", ButtonAction = showStorage,
+                    SecondaryLabel = "Not now", SecondaryAction = () => wasteSnoozeUntilHours = sim.TimeHours + WasteSnoozeDays * DayHours(sim)
+                };
             return null;
         }
 
@@ -539,6 +586,37 @@ namespace KardashevAscent.Presentation.UI
         const int OneClickWireMax = 3;
         /// <summary>Curtailed above this share of what is made counts as a lot (game rule).</summary>
         public const double WasteShare = 0.2;
+        /// <summary>"Not now" on the wasted-solar line hides it for this many game days (kept here, not saved).</summary>
+        public const double WasteSnoozeDays = 3.0;
+        static double wasteSnoozeUntilHours = double.NegativeInfinity;
+        const int WasteYardsMax = 10;
+
+        static double DayHours(IPlanetSimulation sim) => sim.DayLengthHours > 0.0 ? sim.DayLengthHours : 24.0;
+
+        static bool WasteSnoozed(IPlanetSimulation sim)
+        {
+            double now = sim.TimeHours;
+            if (now < wasteSnoozeUntilHours - WasteSnoozeDays * DayHours(sim))
+                wasteSnoozeUntilHours = double.NegativeInfinity;   // time went back (a new or loaded game): the snooze is stale
+            return now < wasteSnoozeUntilHours;
+        }
+
+        /// <summary>
+        /// S4 line with numbers: yesterday's curtailed energy (the last closed day of the "energy.curtailed" daily series, else CurtailedWhYesterday),
+        /// what one battery yard stores (BatteryUnitWh) and how many more yards that makes, rounded up, at most ten.
+        /// </summary>
+        static string WasteText(IPlanetSimulation sim)
+        {
+            double wasted = sim.Records != null ? sim.Records.Latest("energy.curtailed") : 0.0;
+            if (wasted <= 0.0)
+                wasted = sim.CurtailedWhYesterday;
+            double yard = sim.BatteryUnitWh;
+            if (wasted <= 0.0 || yard <= 0.0)
+                return $"Over a whole day much of your solar is wasted: the batteries are full and nothing else uses it. {WasteAdvice}";
+            int n = (int)Math.Max(1.0, Math.Min(WasteYardsMax, Math.Ceiling(wasted / yard)));
+            return $"Yesterday {wasted / 1e6:0.#} MWh of solar was wasted (batteries full). One battery yard stores about {yard / 1e6:0.#} MWh: build about {n} more.";
+        }
+
         public const string WasteAdvice = "Build battery yards to carry it into the night, or industry that uses it.";
 
         /// <summary>The colony is in a brownout, or the battery is empty and demand exceeds generation (S0; not gated by milestone).</summary>

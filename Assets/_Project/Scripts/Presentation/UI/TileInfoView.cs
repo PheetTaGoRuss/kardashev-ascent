@@ -389,7 +389,8 @@ namespace KardashevAscent.Presentation.UI
             string shape = $"{tile}|{water}|{surveyed}|{sim.IsSurveyOrdered(tile)}|{CoresWaiting(sim, tile)}|{map.DeepScanned}" +
                            $"|{sim.PassageAt(tile)}|{sim.PassageOrdered(tile)}|{(int)(sim.PassageProgress(tile) * 100.0)}|{(int)(sim.Materials[Material.Iron] / 100.0)}";
             foreach (Material m in Materials.Mined)
-                shape += (sim.IsMiningOrdered(tile, m) ? "1" : "0") + (int)(map.RemainingShare(tile, m) * 100.0);
+                shape += (sim.IsMiningOrdered(tile, m) ? "1" : "0") + (int)(map.RemainingShare(tile, m) * 100.0)
+                         + $"t{(long)sim.MiningTargetKg(tile, m)}{(sim.IsMiningPausedAtTarget(tile, m) ? "p" : "")}";
             if (shape == groundShape)
                 return;
             groundShape = shape;
@@ -506,6 +507,7 @@ namespace KardashevAscent.Presentation.UI
                 Button mineButton = AddGroundButton(on ? $"Stop mining {Materials.Name(m).ToLowerInvariant()}" : $"Mine {Materials.Name(m).ToLowerInvariant()} · {shortRate}", on,
                                 () => { if (sim.IsMiningOrdered(tile, material)) sim.CancelMining(tile, material); else sim.OrderMining(tile, material); groundShape = null; });
                 if (!on && detail.Length > 0) mineButton.tooltip = detail;
+                if (on) AddMiningTargetRow(sim, tile, material);
                 // the grade, crushing and what is left, and the haul warning, each on its own wrapped line under the button
                 if (!on && detail.Length > 0) AddGroundNote(detail, UiPalette.Warning, false, -1);
                 if (haulWarn != null) AddGroundWarning(sim, haulWarn, tile);
@@ -530,6 +532,56 @@ namespace KardashevAscent.Presentation.UI
                 warn.style.marginTop = 4;
                 groundActions.Add(warn);
             }
+        }
+
+        /// <summary>The stock targets the "Mine until" row steps through, t ([rule]); the preset buttons are the first four.</summary>
+        static readonly double[] TargetStepsT = { 1.0, 5.0, 20.0, 100.0, 500.0, 2000.0 };
+
+        /// <summary>
+        /// "Mine until [-] 20 t [+]  1 5 20 100": the stock at which this mine order pauses (SetMiningTarget; 0 = no limit). Shown for a running order.
+        /// The stock counts the whole colony's, not only this tile's. A paused order says so under the row.
+        /// </summary>
+        void AddMiningTargetRow(IPlanetSimulation sim, int tile, Material material)
+        {
+            double target = sim.MiningTargetKg(tile, material);
+            void Set(double kg) { sim.SetMiningTarget(tile, material, kg); groundShape = null; }
+            double Down() { for (int i = TargetStepsT.Length - 1; i >= 0; i--) if (TargetStepsT[i] * 1000.0 < target - 1e-6) return TargetStepsT[i] * 1000.0; return 0.0; }
+            double Up() { foreach (double t in TargetStepsT) if (t * 1000.0 > target + 1e-6) return t * 1000.0; return target; }
+
+            var row = new VisualElement();
+            row.style.flexDirection = FlexDirection.Row;
+            row.style.flexWrap = Wrap.Wrap;
+            row.style.alignItems = Align.Center;
+            row.style.width = Length.Percent(100);
+            row.style.marginBottom = 2;
+            var label = new Label("Mine until");
+            label.AddToClassList("caption");
+            label.style.marginRight = 6;
+            row.Add(label);
+            var less = new Button(() => Set(Down())) { text = "−" };
+            less.AddToClassList("small-button");
+            less.SetEnabled(target > 0.0);
+            row.Add(less);
+            var value = new Label(target > 0.0 ? FormatKg(target) : "no limit");
+            value.AddToClassList("caption");
+            value.style.minWidth = 56;
+            value.style.unityTextAlign = TextAnchor.MiddleCenter;
+            row.Add(value);
+            var more = new Button(() => Set(Up())) { text = "+" };
+            more.AddToClassList("small-button");
+            row.Add(more);
+            for (int i = 0; i < 4; i++)
+            {
+                double kg = TargetStepsT[i] * 1000.0;
+                var preset = new Button(() => Set(kg)) { text = $"{TargetStepsT[i]:0} t" };
+                preset.AddToClassList("small-button");
+                preset.EnableInClassList("on", Math.Abs(target - kg) < 1e-6);
+                preset.style.marginLeft = i == 0 ? 8 : 2;
+                row.Add(preset);
+            }
+            groundActions.Add(row);
+            if (sim.IsMiningPausedAtTarget(tile, material))
+                AddGroundNote($"paused at target ({FormatKg(target)}): the colony holds {FormatKg(sim.TotalKg(material))}", UiPalette.Warning, false, -1);
         }
 
         Button AddGroundButton(string text, bool on, Action onClick)
