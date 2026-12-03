@@ -82,6 +82,7 @@ namespace KardashevAscent.Simulation.Game
             CaptureMeters(state);
             CaptureElectricalOrders(state);
             CaptureEvents(state);
+            state.RobotsDestroyed = RobotsDestroyed;
             var guardKeys = new List<(int, int)>(lineProtection.Keys);
             guardKeys.Sort();
             foreach (var gk in guardKeys)
@@ -284,6 +285,7 @@ namespace KardashevAscent.Simulation.Game
             RestoreMeters(state);
             RestoreElectricalOrders(state);
             RestoreEvents(state);
+            RobotsDestroyed = state.Version >= 79 ? state.RobotsDestroyed : 0;
             lineProtection.Clear();
             if (state.Version >= 47 && state.LineProtections != null)
                 foreach (var r in state.LineProtections) lineProtection[(r.TileA, r.TileB)] = (ProtectionKind)r.Kind;

@@ -14,15 +14,18 @@ namespace KardashevAscent.Simulation.Planet
         public readonly double MetallicityDex;
         public readonly double IronMassFraction;
         public readonly bool IronMeasured;
-        /// <summary>Seas now (or frozen seas): what copper and lithium deposits need (claims 1, 2).</summary>
-        public readonly bool WaterHistory;
+        /// <summary>Seas now (or frozen seas): what the copper and lithium rules need (claims 1, 2).</summary>
+        public readonly bool LiquidWaterToday;
+        /// <summary>The planet had surface water once (or has it now): what dried-up salt flats need. Mars: Osterloo et al. 2008, Science 319, 1651.</summary>
+        public readonly bool AncientWater;
 
-        public PlanetChemistry(double metallicityDex, double ironMassFraction, bool ironMeasured, bool waterHistory)
+        public PlanetChemistry(double metallicityDex, double ironMassFraction, bool ironMeasured, bool liquidWaterToday, bool ancientWater = false)
         {
             MetallicityDex = metallicityDex;
             IronMassFraction = ironMassFraction > 0.0 ? ironMassFraction : EarthIronFraction;
             IronMeasured = ironMeasured && ironMassFraction > 0.0;
-            WaterHistory = waterHistory;
+            LiquidWaterToday = liquidWaterToday;
+            AncientWater = ancientWater || liquidWaterToday;
         }
 
         public static PlanetChemistry EarthLike => new PlanetChemistry(0.0, EarthIronFraction, false, true);

@@ -32,7 +32,7 @@ namespace KardashevAscent.Simulation.Tests.Game
             r.planet.bondAlbedo = 0.25;
             r.flags.clouds = "none"; r.flags.surface = "rocky";
             r.look.terrainSeed = 7; r.look.water = "none"; r.look.oceanFraction = 0.33;
-            r.chemistry.metallicityDex = 0.0; r.chemistry.ironMassFraction = 0.32;
+            r.chemistry.metallicityDex = 0.0; r.chemistry.ironMassFraction = 0.32; r.chemistry.ancientWater = true;
             return r;
         }
 

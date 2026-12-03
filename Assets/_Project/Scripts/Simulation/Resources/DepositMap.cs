@@ -336,7 +336,7 @@ namespace KardashevAscent.Simulation.Resources
             // water; stand-in: highland or mountain within ArcReachTiles of a sea. Magmatic and impact Ni-Cu sulfides
             // form in high ground on any planet, rarer and poorer.
             bool high = IsCopperGround(here);
-            if (high && chem.WaterHistory && tilesToSea <= ArcReachTiles && Hash01(seed, t, 3) < CopperShare)
+            if (high && chem.LiquidWaterToday && tilesToSea <= ArcReachTiles && Hash01(seed, t, 3) < CopperShare)
                 list.Add(new Deposit(Material.Copper, chem.MetalFactor * Vary(seed, t, 4)));
             else if (high && Hash01(seed, t, 7) < SulfideCopperShare)
                 list.Add(new Deposit(Material.Copper, SulfideCopperGrade * chem.MetalFactor * Vary(seed, t, 8)));
@@ -344,14 +344,14 @@ namespace KardashevAscent.Simulation.Resources
             // Lithium brine: arid closed basin with a volcanic source and a water history (claim 2, USGS).
             // Stand-in: inland low ground (no sea next to it) beside highlands.
             bool low = IsLithiumGround(here);
-            if (chem.WaterHistory && low && !waterNeighbour && highNeighbour && Hash01(seed, t, 5) < LithiumShare)
+            if (chem.LiquidWaterToday && low && !waterNeighbour && highNeighbour && Hash01(seed, t, 5) < LithiumShare)
                 list.Add(new Deposit(Material.Lithium, chem.MetalFactor * Vary(seed, t, 6)));
 
             // Anorthosite (aluminium ore): old highland crust.
             if ((here == TerrainType.Highland || here == TerrainType.Mountain) && Hash01(seed, t, 12) < AnorthositeShare)
                 list.Add(new Deposit(Material.Anorthosite, Vary(seed, t, 13)));
             // Salt: dried-up salt lakes on planets that had water; sea salt on any shore of a liquid sea.
-            if (IsSaltFlat(here) && chem.WaterHistory && Hash01(seed, t, 14) < SaltFlatShare)
+            if (IsSaltFlat(here) && chem.AncientWater && Hash01(seed, t, 14) < SaltFlatShare)
                 list.Add(new Deposit(Material.Salt, Vary(seed, t, 15)));
             else if (waterNeighbour && !IsIceGround(here))
                 list.Add(new Deposit(Material.Salt, 1.0));

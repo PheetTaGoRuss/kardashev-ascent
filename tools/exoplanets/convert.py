@@ -61,6 +61,8 @@ DEFAULT_ASSUMED = {
     "metallicityDex": 0.0,         # host star [Fe/H] when the archive has none: solar
     "ironMassFraction": None,      # planet iron mass fraction from the literature; None: Earth-like (EARTH_IRON_FRACTION)
     "ironMassFractionNote": "",    # where ironMassFraction comes from
+    "ancientWater": None,          # true: surface water in the past on a planet with none today (salt flats); None: left out
+    "ancientWaterNote": "",        # the source for ancientWater
 }
 
 # Earth's bulk iron mass fraction, ~32 wt % (the value Agol et al. 2021 compare TRAPPIST-1 against).
@@ -322,6 +324,8 @@ def convert(row: dict[str, Any] | None, entry: dict[str, Any], retrieved: str = 
     else:
         b.put("chemistry", "metallicityDex", float(assumed["metallicityDex"]), "assumed",
               "not in the archive: solar metallicity assumed")
+    if assumed["ancientWater"] is not None:
+        b.put("chemistry", "ancientWater", bool(assumed["ancientWater"]), "assumed", str(assumed["ancientWaterNote"]))
     if assumed["ironMassFraction"] is not None:
         b.put("chemistry", "ironMassFraction", float(assumed["ironMassFraction"]), "derived",
               str(assumed["ironMassFractionNote"]) or "from the planet's measured density (literature)")
