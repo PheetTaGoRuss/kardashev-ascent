@@ -40,6 +40,39 @@ namespace KardashevAscent.Simulation.Game
             return Math.Max(0.0, cold ? mean - e.Low : e.High - mean);
         }
 
+        /// <summary>The air temperature a cable's current rating is stated for, C: 30 C in air [verified: the reference ambient of IEC 60364-5-52, recalled, TBD].</summary>
+        public const double CableReferenceAmbientC = 30.0;
+
+        /// <summary>
+        /// The share of its rating a line is given while the surface temperature is unmeasured: the standard ambient correction sqrt((90 - Ta) / (90 - 30)) with Ta the warmest month at the warm end
+        /// of the estimate. 1 when even that stays under the 30 C reference, and once measured.
+        /// </summary>
+        public double CableThermalShare
+        {
+            get
+            {
+                double margin = HeatMarginC;
+                if (margin <= 0.0) return 1.0;
+                double air = SurfaceTemperatureRange(KnowledgeTile).Warmest + margin;
+                if (air <= CableReferenceAmbientC) return 1.0;
+                return Math.Max(MinimumCableShare, Math.Sqrt(Math.Max(0.0, CableThermal.MaxConductorC - air) / (CableThermal.MaxConductorC - CableReferenceAmbientC)));
+            }
+        }
+
+        /// <summary>Land tiles from which a loaded robot is planned to get back to the base on one charge.</summary>
+        public int TilesInOneChargeReach()
+        {
+            double budget = LegBudgetWh;
+            int n = 0;
+            for (int t = 0; t < TileCount; t++)
+            {
+                if (t == BaseTileId || GetTile(t).IsWater) continue;
+                HaulLeg leg = HaulLegCost(t, BaseTileId, BasePayloadKg);
+                if (leg.Reachable && leg.TotalWh <= budget) n++;
+            }
+            return n;
+        }
+
         /// <summary>What the climb of a leg is multiplied by until the relief is surveyed: the high end of the relief range over its centre.</summary>
         double ReliefPlanningScale(KnowledgeEstimate high) =>
             !high.IsExact && high.Value > 0.0 ? Math.Max(1.0, high.High / high.Value) : 1.0;
@@ -72,12 +105,14 @@ namespace KardashevAscent.Simulation.Game
                     Add("plain line rating", "MW", () => PlainLineSpec.RatingA * PlainLineVolts * CableDesignShare / 1e6);
                     break;
                 case ExperimentKind.SurfaceTemperature:
+                    Add("plain line rating, heating", "MW", () => PlainLineSpec.RatingA * PlainLineVolts * CableThermalShare / 1e6);
                     Add("battery capacity in use", "%", () => 100.0 * (unmeasuredView == kind ? BatteryUnknownTemperatureShare : BatteryUsableShare));
                     Add("battery share planned for the coming winter", "%", () => 100.0 * WinterShareWith(ColdMarginC));
                     Add("heater reserve for a night out, per robot", "Wh", () => 12.0 * RobotThermal.SteadyHeaterW(NightLowC() - ColdMarginC, 1.0, false, 0.0));
                     break;
                 case ExperimentKind.ReliefSurvey:
                     Add("climb energy planned", "% of surveyed", () => 100.0 * ReliefPlanningScale(HighestPointEstimate));
+                    Add("tiles in one-charge reach", "tiles", () => TilesInOneChargeReach());
                     break;
                 case ExperimentKind.OreAssay:
                     var seen = new HashSet<(int, Material)>();

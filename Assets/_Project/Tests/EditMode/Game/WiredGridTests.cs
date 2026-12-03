@@ -211,6 +211,7 @@ namespace KardashevAscent.Simulation.Tests.Game
         {
             var sim = Wired();
             sim.LearnExperimentForTests(KardashevAscent.Simulation.Planet.ExperimentKind.AirPressure);   // the cable rating is cut by the unmeasured-air margin until then
+            sim.LearnExperimentForTests(KardashevAscent.Simulation.Planet.ExperimentKind.SurfaceTemperature);   // and by the unmeasured-heat margin
             int a = OverloadedLineTile(sim);
             RunToNoon(sim, () => sim.IsLineOverloaded(a));
             Assert.IsTrue(sim.IsLineOverloaded(a));

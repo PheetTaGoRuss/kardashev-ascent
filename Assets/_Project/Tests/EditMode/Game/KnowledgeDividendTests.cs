@@ -68,11 +68,44 @@ namespace KardashevAscent.Simulation.Tests.Game
             Assert.AreEqual(0.0, sim.HeatMarginC);
             Assert.Greater(sim.WinterColdShare(), winter, "the same hour, replanned with the measurement");
             Assert.GreaterOrEqual(sim.FissionReactorPowerAtW(sim.BaseTileId), reactor);
-            Assert.AreNotEqual(d[0].Before, d[0].After, d[0].What);
-            Assert.Greater(d[1].After, d[1].Before, d[1].What);
+            Assert.AreNotEqual(d[1].Before, d[1].After, d[1].What);
+            Assert.Greater(d[2].After, d[2].Before, d[2].What);
             var cold = Colony(-45.0);
-            Dividend heater = Learn(cold, ExperimentKind.SurfaceTemperature)[2];
+            Dividend heater = Learn(cold, ExperimentKind.SurfaceTemperature)[3];
             Assert.Greater(heater.Before, heater.After, "less heater energy has to be kept back for a night out");
+        }
+
+        [Test]
+        public void TheHeatingRatingOfLines_CarriesAMargin_UntilTheSurfaceTemperatureIsMeasured()
+        {
+            Assert.AreEqual(1.0, Colony(-45.0).CableThermalShare, "cold air stays under the rating's 30 C reference");
+            var sim = Colony(30.0);
+            Assert.Less(sim.CableThermalShare, 1.0);
+            Assert.Greater(sim.CableThermalShare, 0.5);
+            sim.LearnExperimentForTests(ExperimentKind.SurfaceTemperature);
+            Assert.AreEqual(1.0, sim.CableThermalShare);
+        }
+
+        [Test]
+        public void AnUnmappedWorldsReliefScale_CarriesTheGravityDoubt_UntilGravityIsMeasured()
+        {
+            var sim = Colony();
+            KnowledgeEstimate before = sim.HighestPointEstimate;
+            sim.LearnExperimentForTests(ExperimentKind.Gravity);
+            KnowledgeEstimate after = sim.HighestPointEstimate;
+            Assert.Greater(before.HalfRange / before.Value, after.HalfRange / after.Value);
+            Assert.AreEqual(PlanetSimulation.ReliefSpreadAssumed * sim.Relief.MaxM, after.HalfRange, 1e-6);
+        }
+
+        [Test]
+        public void TheReliefSurvey_ReportsTheTilesInOneChargeReach()
+        {
+            var sim = Colony(15.0);
+            sim.LogisticsEnabled = true;
+            Dividend reach = Learn(sim, ExperimentKind.ReliefSurvey)[1];
+            Assert.AreEqual("tiles", reach.Unit);
+            Assert.GreaterOrEqual(reach.After, reach.Before);
+            Assert.Greater(reach.After, 0.0);
         }
 
         [Test]
