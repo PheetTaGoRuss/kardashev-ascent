@@ -233,8 +233,8 @@ namespace KardashevAscent.Simulation.Game
             if (id < 0) return 0.0;
             EnsureFlow();
             double sum = 0.0;
-            foreach (var map in new[] { rawPanels, rawTidal, rawWave, rawBarrage, rawWind })
-                foreach (var kv in map)
+            foreach (TileSource source in TileSources)
+                foreach (var kv in source.Raw)
                     if (!poweredTiles.Contains(kv.Key) && IslandIdOf(kv.Key) == id) sum += kv.Value;
             return sum;
         }
@@ -278,20 +278,15 @@ namespace KardashevAscent.Simulation.Game
         double ComputeFlow()
         {
             EnsureWiring();
-            rawPanels.Clear(); rawTidal.Clear(); rawWave.Clear(); rawBarrage.Clear(); rawWind.Clear();
-            RawPanelsByTile(rawPanels);
-            RawTidalByTile(rawTidal);
-            RawWaveByTile(rawWave);
-            RawWindByTile(rawWind);
-            RawBarrageByTile(rawBarrage);
+            foreach (TileSource source in TileSources) source.Refill();
             tileFactor.Clear();
             tileFlow.Clear();
             overloadedTiles.Clear();
 
             var own = new Dictionary<int, double>();
             double rawOnGrid = 0.0;
-            foreach (var map in new[] { rawPanels, rawTidal, rawWave, rawBarrage, rawWind })
-                foreach (var kv in map)
+            foreach (TileSource source in TileSources)
+                foreach (var kv in source.Raw)
                 {
                     if (!WiredGrid || poweredTiles.Contains(kv.Key))
                     {
