@@ -51,6 +51,10 @@ namespace KardashevAscent.Simulation.Resources
                 case Material.Oxygen: return new MaterialProperties(MaterialPhase.Gas, StorageClass.PressurizedGas, 1.429);
                 case Material.Chlorine: return new MaterialProperties(MaterialPhase.Gas, StorageClass.PressurizedGas, 3.214);
                 case Material.Copper: return new MaterialProperties(MaterialPhase.Solid, StorageClass.BulkSolid, 8960.0);
+                // loose scrap packs to about a third of the metal's density (game rule, TBD)
+                case Material.IronScrap: return new MaterialProperties(MaterialPhase.Solid, StorageClass.BulkSolid, 2600.0);
+                case Material.CopperScrap: return new MaterialProperties(MaterialPhase.Solid, StorageClass.BulkSolid, 3000.0);
+                case Material.AluminiumScrap: return new MaterialProperties(MaterialPhase.Solid, StorageClass.BulkSolid, 900.0);
                 case Material.Iron: return new MaterialProperties(MaterialPhase.Solid, StorageClass.BulkSolid, 7874.0);
                 default: return new MaterialProperties(MaterialPhase.Solid, StorageClass.BulkSolid, 2650.0);
             }

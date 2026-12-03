@@ -233,6 +233,7 @@ namespace KardashevAscent.Simulation.Game
         {
             PlaceId outP = OutputOf(m);
             if (!inventories.Has(outP)) return;
+            using var moving = MassBook.Because(Resources.MassReason.Transfer);   // from the plant to its tile: nothing is made or lost
             MaterialStock buffer = inventories.StockOf(outP), depot = StockAt(m.Tile);
             foreach (Material mat in Resources.Materials.All)
             {

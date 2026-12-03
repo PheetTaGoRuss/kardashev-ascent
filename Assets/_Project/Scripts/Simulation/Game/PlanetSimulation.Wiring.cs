@@ -65,7 +65,7 @@ namespace KardashevAscent.Simulation.Game
         /// <summary>Stations and storage need a connection; generators make power only with one; lines connect.</summary>
         static bool NeedsPower(BuildingType type) =>
             type == BuildingType.Battery || type == BuildingType.Workshop || type == BuildingType.ChargingStation || type == BuildingType.Relay
-            || type == BuildingType.ResearchStation || type == BuildingType.AluminaPlant || type == BuildingType.Electrolyser;
+            || type == BuildingType.ResearchStation || type == BuildingType.AluminaPlant || type == BuildingType.Recycler || type == BuildingType.Electrolyser;
 
         /// <summary>Makes power (panels, turbines, wave lines, barrages): it must be wired to give any.</summary>
         public static bool IsWireOutput(BuildingType type) =>

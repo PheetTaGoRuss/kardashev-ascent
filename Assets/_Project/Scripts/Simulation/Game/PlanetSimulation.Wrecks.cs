@@ -44,6 +44,7 @@ namespace KardashevAscent.Simulation.Game
             var place = PlaceId.Wreck(w.Id);
             var stock = inventories.StockOf(place);
             using (MassBook.Because(Resources.MassReason.Wreck)) foreach (var kv in WreckModel.Residue(w.BillKg, w.PeakC)) inventories.Add(place, kv.Key, kv.Value);
+            ScrapWreckPile(stock);
             // the cargo it carried lies in the same pile
             var cargo = PlaceId.Cargo(r.Id);
             if (inventories.Has(cargo))

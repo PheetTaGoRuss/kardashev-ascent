@@ -22,6 +22,12 @@ namespace KardashevAscent.Simulation.Resources
         SodiumFromRock,
         /// <summary>Iron from rust: molten oxide electrolysis with an inert anode (A1, 2026-11-25). Appended; saved as an integer.</summary>
         IronFromRust,
+        /// <summary>Recycling (RS-09, 2026-12-03): steel scrap remelted in a small electric arc furnace. Appended; saved as an integer.</summary>
+        SteelRemelt,
+        /// <summary>Copper scrap remelted in an induction furnace. Appended; saved as an integer.</summary>
+        CopperRemelt,
+        /// <summary>Aluminium scrap remelted. Appended; saved as an integer.</summary>
+        AluminiumRemelt,
     }
 
     /// <summary>What a plant does with the gas its process gives off (mission operations MO-06). Saved as an integer.</summary>
@@ -34,7 +40,7 @@ namespace KardashevAscent.Simulation.Resources
     }
 
     /// <summary>Which refinery module runs a process.</summary>
-    public enum RefineryKind { AluminaPlant, Electrolyser }
+    public enum RefineryKind { AluminaPlant, Electrolyser, Recycler }
 
     /// <summary>One process: what a batch takes and makes, how long and how much electricity.</summary>
     public sealed class RefineRecipe
@@ -114,6 +120,23 @@ namespace KardashevAscent.Simulation.Resources
         /// <summary>Enthalpy to take iron out of goethite: formation enthalpy of FeOOH about -559 kJ/mol, so 10.0 MJ per kg of iron = 2 780 Wh/kg (NIST-JANAF / CRC; recalled, to verify).</summary>
         public const double IronReactionWhPerKg = 2_780.0;
 
+        // ---- recycling (RS-09, 2026-12-03). Energy per kg of scrap in; the metal share is the yield, the rest is slag. Figures recalled from the sources named, to verify. ----
+
+        /// <summary>Electric arc furnace on scrap: about 0.4 to 0.5 kWh per kg [src: IEA, Iron and Steel Technology Roadmap, 2020: scrap-based EAF electricity]; 0.45 used.</summary>
+        public const double SteelRemeltWhPerKg = 450.0;
+        /// <summary>Metallic yield of an arc furnace on scrap, about 90 to 95 % [src: Fruehan (ed.), The Making, Shaping and Treating of Steel, steelmaking volume]; 0.92 used.</summary>
+        public const double SteelRemeltYield = 0.92;
+        /// <summary>Remelting aluminium takes about 5 % of the energy of primary metal [src: International Aluminium Institute, recycling fact sheets]: about 0.7 kWh per kg against about 14 to 15.</summary>
+        public const double AluminiumRemeltWhPerKg = 700.0;
+        /// <summary>Metal recovered when clean aluminium scrap is remelted, melt loss a few per cent [src: International Aluminium Institute, global recycling data]; 0.95 used.</summary>
+        public const double AluminiumRemeltYield = 0.95;
+        /// <summary>Induction melting of copper, about 0.35 to 0.45 kWh per kg (theoretical 0.18) [src: US Department of Energy, metal casting energy studies]; 0.40 used.</summary>
+        public const double CopperRemeltWhPerKg = 400.0;
+        /// <summary>Metal recovered from clean copper scrap ([rule] TBD: no source in hand for a small furnace).</summary>
+        public const double CopperRemeltYield = 0.95;
+        /// <summary>Scrap per batch, kg, and hours per batch ([rule] TBD).</summary>
+        public const double ScrapBatchKg = 100.0, ScrapBatchHours = 48.0;
+
         static readonly Dictionary<RefineProcess, RefineRecipe> Recipes = Make();
 
         static Dictionary<RefineProcess, RefineRecipe> Make()
@@ -179,6 +202,15 @@ namespace KardashevAscent.Simulation.Resources
                 VentedKg = fe / IronPerRust - fe, VentedName = "oxygen and steam", Byproduct = Material.Oxygen, EnergyWh = IronWhPerKg * fe, Hours = 120.0,
                 ReactionWhPerKgOutput = IronReactionWhPerKg,
             };
+            RefineRecipe Remelt(RefineProcess p, string name, Material scrap, Material metal, double yield, double whPerKg) => new RefineRecipe
+            {
+                Process = p, Module = RefineryKind.Recycler, Name = name, What = "Remelt scrap in a small electric furnace: the metal is cast, the dross is slag.",
+                Input = scrap, InputKg = ScrapBatchKg, Output = metal, OutputKg = ScrapBatchKg * yield, SlagKg = ScrapBatchKg * (1.0 - yield),
+                EnergyWh = whPerKg * ScrapBatchKg, Hours = ScrapBatchHours,
+            };
+            d[RefineProcess.SteelRemelt] = Remelt(RefineProcess.SteelRemelt, "Iron from scrap", Material.IronScrap, Material.Iron, SteelRemeltYield, SteelRemeltWhPerKg);
+            d[RefineProcess.CopperRemelt] = Remelt(RefineProcess.CopperRemelt, "Copper from scrap", Material.CopperScrap, Material.Copper, CopperRemeltYield, CopperRemeltWhPerKg);
+            d[RefineProcess.AluminiumRemelt] = Remelt(RefineProcess.AluminiumRemelt, "Aluminium from scrap", Material.AluminiumScrap, Material.Aluminium, AluminiumRemeltYield, AluminiumRemeltWhPerKg);
             return d;
         }
 
@@ -208,9 +240,10 @@ namespace KardashevAscent.Simulation.Resources
         {
             RefineProcess.AluminaFromAnorthosite, RefineProcess.AluminaFromRock, RefineProcess.Aluminium,
             RefineProcess.PureAluminium, RefineProcess.SodiumFromSalt, RefineProcess.SodiumFromRock, RefineProcess.IronFromRust,
+            RefineProcess.SteelRemelt, RefineProcess.CopperRemelt, RefineProcess.AluminiumRemelt,
         };
 
-        public static string ModuleName(RefineryKind k) => k == RefineryKind.AluminaPlant ? "Alumina plant" : "Electrolysis cell";
+        public static string ModuleName(RefineryKind k) => k == RefineryKind.AluminaPlant ? "Alumina plant" : k == RefineryKind.Recycler ? "Recycler" : "Electrolysis cell";
 
         /// <summary>The usual process that makes a material (for old saves and simple orders).</summary>
         public static RefineProcess? For(Material output) =>

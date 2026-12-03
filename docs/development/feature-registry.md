@@ -205,6 +205,7 @@ Basis abbreviations: **V** = the director's vision statement of 2026-11-12; **PR
 | RS-07 | Deposit depletion; purity | FUTURE | V | Not started | — |
 | RS-08 | Storage and logistics | CONFIRMED (director 2026-11-20, via the MO rows) | V | Built and tested (P1 to P4): see the MO rows | — (see MO-02, MO-05 (mission operations, 2026-11-20)) |
 | RS-09 | Chemical processing, production chains, byproducts, waste, recycling | CONFIRMED (director 2026-11-20, via the MO rows) | V | Built and tested (P1 to P4): see the MO rows | — (see MO-06, MO-08 (mission operations, 2026-11-20)) |
+| RS-09b | Recycling v1: iron, copper and aluminium scrap, the Recycler | CONFIRMED (delegated 2026-12-03) | director delegate | Built 2026-12-03: taking a building down leaves the unsalvaged half of its Fe/Cu/Al as scrap on the spot; a robot wreck keeps half its structural Fe/Cu whole and half as scrap; the Recycler (milestone 2 [rule]; 300 kg iron, 150 kg rock, 30 kg copper [rule]; 100 kg scrap per 48 h batch [rule]) remelts: steel 0.45 kWh/kg, yield 0.92 [src: IEA Iron and Steel Technology Roadmap 2020; Fruehan, Making, Shaping and Treating of Steel]; aluminium 0.70 kWh/kg, yield 0.95 [src: International Aluminium Institute]; copper 0.40 kWh/kg [src: US DOE metal casting energy studies], yield 0.95 [rule] TBD. Figures recalled, to verify. Save v73 | `Resources/Refining.cs`, `Game/PlanetSimulation.Scrap.cs` |
 | RS-10 | Environmental effects of industry | FUTURE | V | Not started | — |
 | RS-11 | Water infrastructure (all topics) | FUTURE | V | Not started | — |
 

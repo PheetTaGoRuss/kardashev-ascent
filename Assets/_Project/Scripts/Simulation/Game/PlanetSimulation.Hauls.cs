@@ -103,7 +103,7 @@ namespace KardashevAscent.Simulation.Game
                 foreach (var (m, kg) in Build.RemainingAt(site.Tile, site.Slot).Items())
                     wanted[(site.Tile, m)] = (wanted.TryGetValue((site.Tile, m), out double w) ? w : 0.0) + kg;
             // An idle plant with a batch waiting wants its input at its tile (what its input buffer already holds counts).
-            foreach (RefineryKind kind in new[] { RefineryKind.AluminaPlant, RefineryKind.Electrolyser })
+            foreach (RefineryKind kind in new[] { RefineryKind.AluminaPlant, RefineryKind.Electrolyser, RefineryKind.Recycler })
             {
                 RefineProcess? pending = PendingProcess(kind);
                 if (!pending.HasValue) continue;
