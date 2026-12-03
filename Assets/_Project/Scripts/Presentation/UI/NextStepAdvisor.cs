@@ -506,10 +506,14 @@ namespace KardashevAscent.Presentation.UI
                     string line = ReachAdviceCache.Line(reach);
                     if (reach.Kind == ReachKind.OneCharger) text += " " + line;
                     else if (line != null) text += $" To reach tile {dest}: {line}";
+                    if (ReachAdviceCache.IsNearCharger(reach))
+                        return new Advice { Text = text, ButtonLabel = ReachAdviceCache.ChargerLabel(reach), ButtonAction = ReachAdviceCache.ChargerAction(sim, reach) };
                     if (go >= 0 && select != null)
                         return new Advice { Text = text, ButtonLabel = $"Go to tile {go}", ButtonAction = () => select(go) };
                     if (ReachAdviceCache.NeedsUpgrade(reach))
                         return new Advice { Text = text, ButtonLabel = "Upgrade a robot (G)", ButtonAction = ReachAdviceCache.OpenUpgrades };
+                    if (ReachAdviceCache.NeedsWire(reach))
+                        return new Advice { Text = text, ButtonLabel = ReachAdviceCache.WireLabel(reach), ButtonAction = ReachAdviceCache.WireAction(sim, reach) };
                 }
                 return new Advice { Text = text, ButtonLabel = "Show", ButtonAction = WorkforceView.ShowTasks };
             }
@@ -528,6 +532,10 @@ namespace KardashevAscent.Presentation.UI
                 if (reach.Kind != ReachKind.OneCharger && line != null) text += $" ({line})";
                 if (ReachAdviceCache.NeedsUpgrade(reach))
                     return new Advice { Text = text, ButtonLabel = "Upgrade a robot (G)", ButtonAction = ReachAdviceCache.OpenUpgrades };
+                if (ReachAdviceCache.NeedsWire(reach))
+                    return new Advice { Text = text, ButtonLabel = ReachAdviceCache.WireLabel(reach), ButtonAction = ReachAdviceCache.WireAction(sim, reach) };
+                if (ReachAdviceCache.IsNearCharger(reach))
+                    return new Advice { Text = text, ButtonLabel = ReachAdviceCache.ChargerLabel(reach), ButtonAction = ReachAdviceCache.ChargerAction(sim, reach) };
                 int target = go >= 0 ? go : tile;
                 return new Advice
                 {

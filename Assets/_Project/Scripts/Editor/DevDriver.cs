@@ -285,6 +285,28 @@ namespace KardashevAscent.EditorTools
                     Log(string.Format(inv, "GRID total src={0} load={1}", srcW, loadW));
                     return true;
                 }
+                case "cellneeds":
+                {
+                    // cellneeds: for each sodium process, what it takes in and what blocks it (to the log, to report sim gaps)
+                    var inv = System.Globalization.CultureInfo.InvariantCulture;
+                    var sim = Runner()?.Simulation;
+                    if (sim == null) { Log("cellneeds: needs a running game"); return true; }
+                    foreach (var process in new[] { Simulation.Resources.RefineProcess.SodiumFromSalt, Simulation.Resources.RefineProcess.SodiumFromRock })
+                    {
+                        var r = Simulation.Resources.Refining.Of(process);
+                        Log(string.Format(inv, "CELL process={0} input={1} {2:0.#} kg/batch -> {3} {4:0.#} kg, {5} h, stock={6:0.#} kg refineBlocker={7}",
+                            process, r.Input, r.InputKg, r.Output, r.OutputKg, r.Hours, sim.Materials[r.Input], sim.RefineBlocker(process) ?? "(none)"));
+                    }
+                    Log("CELL knowledgeBlocker(Electrolyser)=" + (sim.KnowledgeBlocker(Simulation.Game.BuildingType.Electrolyser) ?? "(none)"));
+                    int home = sim.BaseTileId;
+                    for (int slot = 0; home >= 0 && slot < sim.SlotCount(home); slot++)
+                        if (sim.GetBuilding(home, slot) == Simulation.Game.BuildingType.None)
+                        {
+                            Log($"CELL refineryBlocker base slot {slot} canPlace={sim.CanPlace(Simulation.Game.BuildingType.Electrolyser, home, slot)}: {sim.RefineryBlocker(Simulation.Game.BuildingType.Electrolyser, home, slot) ?? "(none)"}");
+                            break;
+                        }
+                    return true;
+                }
                 case "reachopen":
                 {
                     // reachopen <tile>: what the tile panel's reach line is built from, to the log
@@ -292,6 +314,8 @@ namespace KardashevAscent.EditorTools
                     if (sim == null || !int.TryParse(argument, out int target)) { Log("reachopen: needs a tile id and a running game"); return true; }
                     var (opener, why) = sim.ReachOpener(target);
                     Log($"REACH tile={target} -> opener={opener} why={why ?? "(none)"} supply={sim.SupplyProblem(target) ?? "(none)"}");
+                    var advice = sim.ReachAdviceFor(target);
+                    Log($"REACH kind={advice.Kind} tile={advice.Tile} chargers={advice.Chargers}");
                     return true;
                 }
                 case "land":

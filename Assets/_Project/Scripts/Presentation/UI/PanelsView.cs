@@ -543,6 +543,14 @@ namespace KardashevAscent.Presentation.UI
                 }
                 if (placer.SelectedBuilding == BuildingType.FloatingSolar)
                     siteLine = "Needs a boat robot.\n";
+                // a site waiting on lithium or copper: how much of the stand-in (sodium, aluminium) the site would take, against the stock
+                if (placer.Sim != null)
+                    foreach (var ore in new[] { KardashevAscent.Simulation.Resources.Material.Lithium, KardashevAscent.Simulation.Resources.Material.Copper })
+                    {
+                        if (remaining[ore] <= 1e-9 || short_[ore] <= 1e-9) continue;
+                        string standInLine = SitesShortAdvice.StandInNeedText(placer.Sim, ore, tile, slot);
+                        if (standInLine != null) siteLine += standInLine + "\n";
+                    }
             }
             if (isSite && unreachable != null)
                 siteLine = $"⚠ Waiting: {unreachable}\n" + siteLine;
