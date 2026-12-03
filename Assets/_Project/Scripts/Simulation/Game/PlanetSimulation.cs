@@ -175,6 +175,7 @@ namespace KardashevAscent.Simulation.Game
             long ptg = SimProfile.Start();
             double generated = ComputeGeneration();
             RecordMade(dt);
+            LedgerGeneration();
             StepReactors(dt);
             loadCriticalW = Upkeep.CriticalRequestW; loadNetworkW = Network.PowerW; loadComputingW = ComputingLoadW(); loadWorkshopW = WorkshopPowerW; loadCircuitW = CircuitLoadW;
             loadDockW = Upkeep.DockRequestW; loadTopUpW = Upkeep.TopUpRequestW;
@@ -224,6 +225,7 @@ namespace KardashevAscent.Simulation.Game
             BatteryLossW = grid.ChargeW * (1.0 - eta) + grid.DischargeW * (1.0 / eta - 1.0);
             BatteryStoredRateW = grid.ChargeW * eta - grid.DischargeW / eta;
             KardashevPowerW = grid.ServedW + BatteryLossW + RobotChargingW + networkServedW + industrialServedW;
+            LedgerUse(KardashevPowerW, industrialServedW);
             RecordStep(dt, grid);
             // Milestones are judged on a whole day's average, so a sunny noon doesn't count.
             dayEnergyWh += KardashevPowerW * dt;

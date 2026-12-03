@@ -72,6 +72,13 @@ namespace KardashevAscent.Simulation.Climate
             feedbackFactor * EquilibriumWarmingK(luminosityW, distanceM, bondAlbedo, planetRadiusM, wasteHeatW);
 
         /// <summary>
+        /// The local warming where a heat flux is released, K: the same T^4 balance applied to one place, (T^4 + F / sigma)^(1/4) - T, with no feedbacks. [assumption] The air stands in for the radiating
+        /// surface, nothing carries the heat to other places, and it settles at once.
+        /// </summary>
+        public static double LocalWarmingK(double airK, double fluxWm2) =>
+            airK <= 0.0 || fluxWm2 <= 0.0 ? 0.0 : Math.Pow(airK * airK * airK * airK + fluxWm2 / Sigma, 0.25) - airK;
+
+        /// <summary>
         /// True when the source adds heat the planet would not otherwise have. Sunlight-driven sources
         /// (PV, CSP, wind, hydro, biomass, OTEC, day–night thermoelectric) only move heat that was already
         /// arriving; ground solar changes the planet's albedo instead (<see cref="BondAlbedoWithPanels"/>).
