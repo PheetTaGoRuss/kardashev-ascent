@@ -57,12 +57,14 @@ namespace KardashevAscent.Simulation.Planet
             public double metallicityDex;
             /// <summary>Planet iron mass fraction (0.32 Earth-like when not measured).</summary>
             public double ironMassFraction = 0.32;
+            /// <summary>Surface water in the past on a planet with none today (salt flats only). False when missing; a planet with seas has had water either way.</summary>
+            public bool ancientWater;
         }
 
         /// <summary>Chemistry for the deposit rules: metals from the star, iron measured or assumed.</summary>
         public PlanetChemistry ToChemistry() =>
             new PlanetChemistry(chemistry?.metallicityDex ?? 0.0, chemistry?.ironMassFraction ?? 0.32,
-                                          OriginOf("chemistry.ironMassFraction") == ValueOrigin.Derived, HasLiquidWater);
+                                          OriginOf("chemistry.ironMassFraction") == ValueOrigin.Derived, HasLiquidWater, chemistry?.ancientWater ?? false);
 
         [Serializable]
         public sealed class LookRecord

@@ -370,7 +370,7 @@ namespace KardashevAscent.Presentation.UI
                 text += $"Grade 1 = an ordinary deposit on Earth. This planet: metals ×{map.Chemistry.MetalFactor:0.00} " +
                         $"(star [Fe/H] {map.Chemistry.MetallicityDex:+0.00;-0.00}), iron ×{map.Chemistry.IronFactor:0.00}" +
                         (map.Chemistry.IronMeasured ? " (measured iron fraction)" : "") +
-                        (map.Chemistry.WaterHistory ? "" : ". No seas: no copper or lithium ores");
+                        (map.Chemistry.LiquidWaterToday ? "" : ". No seas: no copper or lithium ores");
             }
             if (sim.IsBarrier(tile))
                 text += "\n" + (sim.IsOpenGround(tile)
