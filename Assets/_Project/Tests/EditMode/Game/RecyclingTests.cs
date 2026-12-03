@@ -64,7 +64,7 @@ namespace KardashevAscent.Simulation.Tests.Game
             sim.RefineryPowerForTests = true;   // power to spare: what is checked is the batch
             RefineRecipe r = Refining.Of(RefineProcess.SteelRemelt);
             Assert.AreEqual(r.InputKg, r.OutputKg + r.SlagKg, 1e-9, "the recipe keeps the mass");
-            Assert.AreEqual(450.0 * r.InputKg, r.EnergyWh, 1e-6);
+            Assert.AreEqual(440.0 * r.InputKg, r.EnergyWh, 1e-6);
             double scrap = sim.MassHeldKg(Material.IronScrap), iron = sim.MassHeldKg(Material.Iron), slag = sim.MassHeldKg(Material.Slag);
             var start = Materials.All.ToDictionary(m => m, m => sim.MassHeldKg(m));
             sim.MassBook.Clear();
@@ -77,6 +77,13 @@ namespace KardashevAscent.Simulation.Tests.Game
             Assert.AreEqual(r.EnergyWh / r.Hours, drawn, 1e-6, "the furnace drew its recipe energy over its hours, as a grid load");
             Assert.AreEqual("", MassLedgerTests.Reconcile(sim, start));
             Assert.Greater(scrap, 0.0);
+        }
+
+        [Test]
+        public void CopperScrap_TakesThePublishedSecondaryCopperEnergy()
+        {
+            RefineRecipe r = Refining.Of(RefineProcess.CopperRemelt);
+            Assert.AreEqual(5600.0 * r.InputKg, r.EnergyWh, 1e-6, "20 MJ per kg, refining included");
         }
 
         [Test]
