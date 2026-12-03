@@ -69,6 +69,7 @@ namespace KardashevAscent.Presentation.Planet
             d.FreeBuilding = GUILayout.Toggle(d.FreeBuilding, " Free, instant building");
             d.InfiniteMaterials = GUILayout.Toggle(d.InfiniteMaterials, " Unlimited materials");
             d.UnlockAll = GUILayout.Toggle(d.UnlockAll, " Unlock everything");
+            if (d.UnlockAll) GUILayout.Label("   panels use the top tier (farm-sized): huge output, especially with free building");
             d.FullBattery = GUILayout.Toggle(d.FullBattery, " Battery always full");
             d.StrongTides = GUILayout.Toggle(d.StrongTides, " Strong tides (x8)");
             GUILayout.Space(6f);
