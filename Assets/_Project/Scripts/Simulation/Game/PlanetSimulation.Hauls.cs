@@ -170,7 +170,15 @@ namespace KardashevAscent.Simulation.Game
                     double need = phase == 0 ? siteWanted[k] : allWanted[k];
                     double lack = need - StockAt(k.Tile)[k.Material] - haulBook.InFlightTo(k.Tile, k.Material);
                     // Only what the depot has room for: a haul into a full store would leave the robot with its cargo.
-                    lack = Math.Min(lack, RoomAt(k.Tile, k.Material) - haulBook.InFlightTo(k.Tile, k.Material));
+                    double room = RoomAt(k.Tile, k.Material) - haulBook.InFlightTo(k.Tile, k.Material);
+                    // A site short by under a gram of one material is sent a small load all the same (2026-12-03, Mars): Construction pays only when every material owed is there, so the missing
+                    // sliver held back the grams of the others and the site was never built. The depot takes what it needs; the rest goes back.
+                    if (siteWanted.ContainsKey(k) && lack > SliverKg && lack <= HaulPlanner.DustKg && room > SliverKg)
+                    {
+                        demands.Add(new HaulDemand(k.Tile, k.Material, 2.0 * HaulPlanner.DustKg));
+                        continue;
+                    }
+                    lack = Math.Min(lack, room);
                     if (lack > HaulPlanner.DustKg) demands.Add(new HaulDemand(k.Tile, k.Material, lack));
                 }
                 if (demands.Count == 0) continue;
@@ -249,6 +257,9 @@ namespace KardashevAscent.Simulation.Game
         const double HaulDustKg = 5.0;
 
         const double HaulStaleHours = 24.0;
+
+        /// <summary>Below this a site shortfall is rounding, kg.</summary>
+        const double SliverKg = 1e-9;
 
         bool HaulPickupReachable(HaulOrder o)
         {
