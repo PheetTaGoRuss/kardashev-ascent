@@ -30,7 +30,8 @@ namespace KardashevAscent.Presentation.UI
         /// <param name="select">Selects a tile in the world (null when there is no picker).</param>
         /// <param name="showStorage">Switches the build bar to the Storage category (null when there is no placer).</param>
         /// <param name="showSolar">Switches the build bar to the Solar category (null when there is no placer).</param>
-        public static Advice Evaluate(IPlanetSimulation sim, int selectedTile, Action<int> select, Action showStorage = null, Action showSolar = null)
+        /// <param name="measureLatitude">Does what V does on a selected base slot: selects the base tile and a slot and opens the sky view (null when there is no site view).</param>
+        public static Advice Evaluate(IPlanetSimulation sim, int selectedTile, Action<int> select, Action showStorage = null, Action showSolar = null, Action measureLatitude = null)
         {
             if (sim == null)
                 return null;
@@ -83,33 +84,22 @@ namespace KardashevAscent.Presentation.UI
                 }
             }
 
-            if (missing != null && !missing.IsEmpty)
-            {
-                var items = missing.Items();
-                Material first = items[0].Material;
-                var parts = new System.Collections.Generic.List<string>();
-                foreach (var (mat, kg) in items)
-                    parts.Add($"{(kg >= 10.0 ? kg.ToString("#,0") : kg.ToString("0.#"))} kg more {Materials.Name(mat).ToLowerInvariant()}");
-                string text = $"Solar panels need {string.Join(", ", parts)}: mine or refine it first.";
-                if (map != null && home >= 0 && CanMineHere(sim, home, first))
-                    return new Advice
-                    {
-                        Text = text,
-                        ButtonLabel = $"Mine {Materials.Name(first).ToLowerInvariant()}",
-                        ButtonAction = () => { if (!sim.IsMiningOrdered(home, first)) sim.OrderMining(home, first); }
-                    };
-                return new Advice
-                {
-                    Text = text,
-                    ButtonLabel = "Guide",
-                    ButtonAction = () => GuideWindow.Open(Materials.Name(first))
-                };
-            }
+            Advice switchOrder = SurplusAdvice(sim, home, panel);
+            if (switchOrder != null)
+                return switchOrder;
 
-            if (AnyPanel(sim) && sim.Notebook != null && !sim.Notebook.KnowsLatitude(home))
+            if (missing != null && !missing.IsEmpty)
+                return MissingAdvice(sim, home, missing, panel, select);
+
+            if (AnyPanel(sim) && sim.Notebook != null && !sim.Notebook.KnowsLatitude(home) && LatitudeAdviceDue(sim))
             {
                 var advice = new Advice { Text = "Measure your latitude (select a slot, press V) so panels can face the sun." };
-                if (select != null && selectedTile != home)
+                if (measureLatitude != null)
+                {
+                    advice.ButtonLabel = "Measure latitude (V)";
+                    advice.ButtonAction = measureLatitude;
+                }
+                else if (select != null && selectedTile != home)
                 {
                     advice.ButtonLabel = "Select base";
                     advice.ButtonAction = () => select(home);
@@ -125,6 +115,149 @@ namespace KardashevAscent.Presentation.UI
             {
                 Text = $"Build more solar panels to reach the next milestone ({Format.Power(sim.DayAveragePowerW)} of {Format.Power(target)})."
             };
+        }
+
+        // The latitude line shows for LatitudeShowDays; if nothing changed it steps aside for LatitudeAsideDays so later advice can show, then returns.
+        const double LatitudeShowDays = 2.0, LatitudeAsideDays = 1.0;
+        static double latitudeSinceHours = double.NaN;
+
+        /// <summary>False while the latitude line is stepping aside (it has shown for more than two game days). Call only when the rule applies.</summary>
+        static bool LatitudeAdviceDue(IPlanetSimulation sim)
+        {
+            double hours = sim.TimeHours, day = sim.DayLengthHours > 0.0 ? sim.DayLengthHours : 24.0;
+            if (double.IsNaN(latitudeSinceHours) || hours < latitudeSinceHours)
+                latitudeSinceHours = hours;
+            double days = (hours - latitudeSinceHours) / day;
+            if (days >= LatitudeShowDays + LatitudeAsideDays)
+            {
+                latitudeSinceHours = hours;
+                return true;
+            }
+            return days < LatitudeShowDays;
+        }
+
+        static string MassText(double kg) => kg >= 1000.0 ? $"{kg / 1000.0:0.#} t" : kg >= 10.0 ? $"{kg:#,0} kg" : $"{kg:0.#} kg";
+
+        static MaterialBill RobotBill()
+        {
+            var b = new MaterialBill();
+            foreach (var kv in WreckModel.BillOf(RobotKind.General, false))
+                b = b.Add(kv.Key, kv.Value);
+            return b;
+        }
+
+        static string Lower(Material m) => Materials.Name(m).ToLowerInvariant();
+
+        /// <summary>
+        /// A material is being mined that the colony already holds at least 3x what the next panel and the next robot need, while another needed
+        /// material is short and can be mined on the base tile: say so, and swap the orders (the tile panel's Stop mining, then Mine).
+        /// </summary>
+        static Advice SurplusAdvice(IPlanetSimulation sim, int home, MaterialBill panel)
+        {
+            DepositMap map = sim.Deposits;
+            if (map == null || home < 0 || panel == null)
+                return null;
+            MaterialBill need = panel.Plus(RobotBill());
+            Material? surplus = null;
+            foreach (Material m in Materials.Mined)
+                if (sim.IsMiningOrdered(home, m) && sim.Materials[m] > 0.0 && sim.Materials[m] >= 3.0 * need[m]
+                    && (!surplus.HasValue || sim.Materials[m] > sim.Materials[surplus.Value]))
+                    surplus = m;
+            if (!surplus.HasValue)
+                return null;
+            foreach (var (s, kg) in need.Items())
+            {
+                if (s == surplus.Value || sim.Materials[s] >= kg || !CanMineHere(sim, home, s))
+                    continue;
+                Material over = surplus.Value, want = s;
+                return new Advice
+                {
+                    Text = $"You have plenty of {Lower(over)} ({MassText(sim.Materials[over])}). Switch the robots to {Lower(want)}.",
+                    ButtonLabel = $"Mine {Lower(want)}",
+                    ButtonAction = () =>
+                    {
+                        if (sim.IsMiningOrdered(home, over)) sim.CancelMining(home, over);
+                        if (!sim.IsMiningOrdered(home, want)) sim.OrderMining(home, want);
+                    }
+                };
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Rule c: the panel is short of something. Names the first short material that is not already being mined and the step toward it:
+        /// mine it here, survey the base tile, or go to the nearest known tile with it. All short materials already being mined: wait, no button.
+        /// </summary>
+        static Advice MissingAdvice(IPlanetSimulation sim, int home, MaterialBill missing, MaterialBill panel, Action<int> select)
+        {
+            DepositMap map = sim.Deposits;
+            var notMined = new System.Collections.Generic.List<Material>();
+            var mining = new System.Collections.Generic.List<string>();
+            foreach (var item in missing.Items())
+            {
+                if (map != null && home >= 0 && sim.IsMiningOrdered(home, item.Material)) mining.Add(Lower(item.Material));
+                else notMined.Add(item.Material);
+            }
+            if (notMined.Count == 0)
+                return new Advice { Text = $"Mining {string.Join(", ", mining)}: wait for it." };
+
+            // the first one there is a step to take for; otherwise the first one (refine it: the Guide)
+            foreach (Material m in notMined)
+            {
+                Advice step = StepToward(sim, home, m, map, select, out string note);
+                if (step != null)
+                {
+                    step.Text = ReasonText(sim, m, panel) + note;
+                    return step;
+                }
+            }
+            Material pick = notMined[0];
+            return new Advice
+            {
+                Text = ReasonText(sim, pick, panel) + "mine or refine it first.",
+                ButtonLabel = "Guide",
+                ButtonAction = () => GuideWindow.Open(Materials.Name(pick))
+            };
+        }
+
+        static string ReasonText(IPlanetSimulation sim, Material m, MaterialBill panel) =>
+            $"Panels wait for {Lower(m)} ({MassText(sim.Materials[m])}, need {MassText(panel[m])}): ";
+
+        /// <summary>Mine it on the base tile; else survey the base tile; else go to the nearest surveyed tile that has it. Null when none of those can be done.</summary>
+        static Advice StepToward(IPlanetSimulation sim, int home, Material m, DepositMap map, Action<int> select, out string note)
+        {
+            note = "";
+            if (map == null || home < 0 || System.Array.IndexOf(Materials.Mined, m) < 0)
+                return null;
+            string name = Lower(m);
+            if (CanMineHere(sim, home, m))
+            {
+                note = $"mine {name}.";
+                return new Advice { ButtonLabel = $"Mine {name}", ButtonAction = () => { if (!sim.IsMiningOrdered(home, m)) sim.OrderMining(home, m); } };
+            }
+            if (!map.IsSurveyed(home))
+            {
+                if (sim.IsSurveyOrdered(home)) { note = "the survey of your tile is under way."; return new Advice(); }
+                note = $"survey your tile to find {name}.";
+                return new Advice { ButtonLabel = "Survey", ButtonAction = () => { if (!sim.IsSurveyOrdered(home)) sim.OrderSurvey(home); } };
+            }
+            if (select == null)
+                return null;
+            int best = -1; double bestDot = -2.0;
+            TileInfo h = sim.GetTile(home);
+            foreach (int t in map.Surveyed)
+            {
+                if (t == home || !map.IsKnown(t, m) || map.GradeOf(t, m) <= 0.0 || !sim.IsOpenGround(t))
+                    continue;
+                TileInfo ti = sim.GetTile(t);
+                double dot = Math.Sin(h.Latitude) * Math.Sin(ti.Latitude) + Math.Cos(h.Latitude) * Math.Cos(ti.Latitude) * Math.Cos(h.Longitude - ti.Longitude);
+                if (dot > bestDot) { bestDot = dot; best = t; }
+            }
+            if (best < 0)
+                return null;
+            int go = best;
+            note = $"no {name} on your tile; the nearest is tile {go}.";
+            return new Advice { ButtonLabel = $"Go to the nearest {name} tile", ButtonAction = () => select(go) };
         }
 
         /// <summary>

@@ -23,7 +23,7 @@ namespace KardashevAscent.Presentation.UI
 
         UIDocument document;
         Label speedNote;
-        Label date, time, season, power, demand, battery, kLabel, kPlanetLabel, kDetailLabel, kHeading, brownout, toast, buildStock, buildQueue;
+        Label batteryLeft, airLabel, date, time, season, power, demand, battery, kLabel, kPlanetLabel, kDetailLabel, kHeading, brownout, toast, buildStock, buildQueue;
         VisualElement stockChips;
         Label thinLines;
         string stockShape;
@@ -66,6 +66,20 @@ namespace KardashevAscent.Presentation.UI
                 demand.parent.Add(thinLines);
             }
             battery = root.Q<Label>("battery");
+            if (battery != null && battery.parent != null)
+            {
+                // the time the battery lasts on its own caption line, so the first line (level and flow) is not cut by an ellipsis
+                batteryLeft = new Label { pickingMode = PickingMode.Position };
+                batteryLeft.AddToClassList("caption");
+                battery.parent.Insert(battery.parent.IndexOf(battery) + 1, batteryLeft);
+            }
+            if (season != null && season.parent != null)
+            {
+                // the air temperature on its own caption line under the season
+                airLabel = new Label { pickingMode = PickingMode.Position };
+                airLabel.AddToClassList("caption");
+                season.parent.Insert(season.parent.IndexOf(season) + 1, airLabel);
+            }
             kLabel = root.Q<Label>("k");
             kPlanetLabel = root.Q<Label>("k-planet");
             kDetailLabel = root.Q<Label>("k-detail");
@@ -332,15 +346,17 @@ namespace KardashevAscent.Presentation.UI
                 ? "Star fixed in the sky"
                 : $"{(int)local:00}:{(int)(local % 1.0 * 60.0):00} at base · {(sim.IsDayAtBase ? "day" : "night")}";
             string airMark = "";
-            { var air = sim.TemperatureEstimate; airMark = $" · air {Marks.Glyph(Marks.Of(air))} {air.Value:0} °C"; }
+            { var air = sim.TemperatureEstimate; airMark = $"air {Marks.Glyph(Marks.Of(air))} {air.Value:0} °C"; }
             string planetName = runner.Record != null && !string.IsNullOrEmpty(runner.Record.displayName) ? runner.Record.displayName + " · " : "";
             if (runner.SolarParams.Obliquity < 0.5 * Math.PI / 180.0)
-                season.text = planetName + "no seasons" + airMark;
+                season.text = planetName + "no seasons";
             else
             {
                 Season s = SimClock.SeasonFromEclipticLongitude(SimClock.EclipticLongitude(runner.SolarParams, t));
-                season.text = $"{planetName}northern {s.ToString().ToLowerInvariant()}{airMark}";
+                season.text = $"{planetName}northern {s.ToString().ToLowerInvariant()}";
             }
+            if (airLabel != null)
+                airLabel.text = airMark;
 
             power.text = Format.Power(sim.GenerationW);
             demand.text = sim.IsColonyGrowing
@@ -355,7 +371,13 @@ namespace KardashevAscent.Presentation.UI
             string flow = sim.BatteryPowerW > 1.0 ? $"+{Format.Power(sim.BatteryPowerW)}"
                 : sim.BatteryPowerW < -1.0 ? $"−{Format.Power(-sim.BatteryPowerW)}"
                 : sim.CurtailedW > 1.0 ? "full" : "idle";
-            battery.text = $"{soc * 100.0:0} % of {Format.Energy(sim.BatteryCapacityWh)} · {flow}{TimeLeftText(sim.BatteryStoredWh, sim.BatteryPowerW)}";
+            string left = TimeLeftText(sim.BatteryStoredWh, sim.BatteryPowerW);
+            battery.text = $"{soc * 100.0:0} % of {Format.Energy(sim.BatteryCapacityWh)} · {flow}";
+            if (batteryLeft != null)
+            {
+                batteryLeft.text = left.StartsWith(" · ") ? left.Substring(3) : left;
+                batteryLeft.style.display = left.Length > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+            }
 
             if (buildStock != null)
             {
@@ -415,6 +437,10 @@ namespace KardashevAscent.Presentation.UI
             // The top-bar blocks have fixed widths and cut long text with an ellipsis: the full text is in the tooltip.
             foreach (Label l in new[] { date, time, season, power, demand, battery, buildQueue })
                 if (l != null) l.tooltip = l.text;
+            // the lines split into two captions keep the whole text in the tooltip
+            if (battery != null) battery.tooltip = battery.text + (batteryLeft != null ? batteryLeft.text.Length > 0 ? " · " + batteryLeft.text : "" : "");
+            if (batteryLeft != null) batteryLeft.tooltip = battery.tooltip;
+            if (season != null && airLabel != null) season.tooltip = airLabel.tooltip = season.text + " · " + airLabel.text;
 
             // The grid updates its brownout state on the next tick; while paused, don't warn once panels cover demand.
             bool brownoutNow = NextStepAdvisor.BrownoutNow(sim) && sim.GenerationW < sim.DemandW;

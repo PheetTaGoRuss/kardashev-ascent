@@ -746,10 +746,10 @@ namespace KardashevAscent.Presentation.UI
             if (reachWorkshop != null) reachWorkshop.style.display = upgrade && !string.IsNullOrEmpty(text) ? DisplayStyle.Flex : DisplayStyle.None;
         }
 
-        /// <summary>"Waste heat: X kW, +Y mK" (below 0.1 K) or "+Y K" (from 0.1 K up).</summary>
+        /// <summary>"Waste heat: X kW, &lt;1 mK" (below 1 mK), "+Y mK" (from 1 mK to under 0.1 K) or "+Y K" (from 0.1 K up).</summary>
         static string HeatLine(double watts, double warmingK)
         {
-            string warm = warmingK >= 0.1 ? $"+{warmingK:0.##} K" : $"+{warmingK * 1000.0:0.##} mK";
+            string warm = warmingK >= 0.1 ? $"+{warmingK:0.##} K" : warmingK >= 0.001 ? $"+{warmingK * 1000.0:0.##} mK" : "<1 mK";
             return $"Waste heat: {watts / 1000.0:0.##} kW, {warm}";
         }
 
