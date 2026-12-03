@@ -40,6 +40,8 @@ namespace KardashevAscent.Simulation.Robots
 
         /// <summary>The number of the range signature this robot shares with others in this pass (a lookup, so the memo needs no tuple hashing), or -1.</summary>
         internal int RangeSigId = -1;
+        /// <summary>The same for the trip-charge signature (everything of the range signature but the energy held), or -1.</summary>
+        internal int TripSigId = -1;
 
         /// <summary>True if it was built with a Na-ion battery (less capacity: <see cref="RobotTech.SodiumCapacityRatio"/>).</summary>
         public bool SodiumBattery { get; internal set; }

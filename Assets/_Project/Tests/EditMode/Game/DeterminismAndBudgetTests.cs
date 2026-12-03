@@ -93,20 +93,28 @@ namespace KardashevAscent.Simulation.Tests.Game
             Assert.AreEqual(plain, watched);
         }
 
+        [Test]
+        public void TheRememberedRangeAnswers_EqualTheFreshOnes_OverAWorkingColonyFor48Hours()
+        {
+            Workforce.SelfCheckMemos = true;   // every remembered answer is also worked out afresh; a difference throws
+            try { MeasureColony(true, double.PositiveInfinity, 48, 120); }
+            finally { Workforce.SelfCheckMemos = false; }
+        }
+
         [Test, Category("Performance"), Explicit("500 robots, no open work, for 48 game hours")]
         public void AColonyOf500RobotsWithNoWork_RunsInsideItsBudget() => MeasureColony(false, IdleBudgetMsPerHour);
 
         [Test, Category("Performance"), Explicit("500 robots with chargers, waiting sites and mining orders, for 48 game hours")]
         public void AWorkingColonyOf500Robots_RunsInsideItsBudget() => MeasureColony(true, WorkingBudgetMsPerHour);
 
-        void MeasureColony(bool working, double budgetMsPerHour)
+        void MeasureColony(bool working, double budgetMsPerHour, int hoursAsked = 0, int robotCount = 500)
         {
             var sim = new PlanetSimulation(Sphere, Surface, Earthlike) { ConstructionTimeEnabled = false };
             sim.Debug.UnlockAll = true;
             sim.Debug.InfiniteMaterials = true;
             // a colony that is working, not stuck: chargers for the crew, a hundred waiting construction sites and mining orders, so robots take work, charge and queue
             if (working) for (int c = 0; c < 6; c++) KardashevAscent.Simulation.Tests.TestColony.AddCharger(sim);
-            for (int i = 0; i < 500; i++) sim.DebugAddRobot(i % 5 == 0 ? RobotKind.Mining : RobotKind.General);
+            for (int i = 0; i < robotCount; i++) sim.DebugAddRobot(i % 5 == 0 ? RobotKind.Mining : RobotKind.General);
             int built = 0;
             for (int t = 0; t < sim.TileCount && built < (working ? 200 : 300); t++)
                 for (int s = 0; s < 3 && built < (working ? 200 : 300); s++)
@@ -124,7 +132,7 @@ namespace KardashevAscent.Simulation.Tests.Game
             SimProfile.Reset();
             SimProfile.On = true;
             var watch = Stopwatch.StartNew();
-            int hours = int.Parse(Environment.GetEnvironmentVariable("KA_PERFHOURS") ?? "48");   // shorter or longer, to measure quickly or to attach a profiler
+            int hours = hoursAsked > 0 ? hoursAsked : int.Parse(Environment.GetEnvironmentVariable("KA_PERFHOURS") ?? "48");   // shorter or longer, to measure quickly or to attach a profiler
             for (int h = 0; h < hours; h++) sim.Tick(1.0);
             watch.Stop();
             SimProfile.On = false;
