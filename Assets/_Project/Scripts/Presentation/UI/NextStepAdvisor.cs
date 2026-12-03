@@ -23,6 +23,9 @@ namespace KardashevAscent.Presentation.UI
             public string Text;
             public string ButtonLabel;
             public Action ButtonAction;
+            /// <summary>An optional second, smaller button (for example "Not now"); the hint box shows it only when both are set.</summary>
+            public string SecondaryLabel;
+            public Action SecondaryAction;
             /// <summary>Set by a button action to say what happened (a refused wire); the hint box shows it once under the line.</summary>
             public string Result;
         }
@@ -500,9 +503,13 @@ namespace KardashevAscent.Presentation.UI
                 };
             }
 
-            // S4: most of what the panels make goes unused over a whole day, and the milestone is not met
-            if (showStorage != null && sim.MilestonesReached >= 1 && sim.MilestonesReached < 10 && DayCurtailShare(sim) > WasteShare)
-                return new Advice { Text = $"Over a whole day much of your solar is wasted: the batteries are full and nothing else uses it. {WasteAdvice}", ButtonLabel = "Storage", ButtonAction = showStorage };
+            // S4: most of what the panels make goes unused over a whole day, and the milestone is not met (snoozed by "Not now")
+            if (showStorage != null && sim.MilestonesReached >= 1 && sim.MilestonesReached < 10 && DayCurtailShare(sim) > WasteShare && !WasteSnoozed(sim))
+                return new Advice
+                {
+                    Text = WasteText(sim), ButtonLabel = "Storage", ButtonAction = showStorage,
+                    SecondaryLabel = "Not now", SecondaryAction = () => wasteSnoozeUntilHours = sim.TimeHours + WasteSnoozeDays * DayHours(sim)
+                };
             return null;
         }
 
@@ -539,6 +546,37 @@ namespace KardashevAscent.Presentation.UI
         const int OneClickWireMax = 3;
         /// <summary>Curtailed above this share of what is made counts as a lot (game rule).</summary>
         public const double WasteShare = 0.2;
+        /// <summary>"Not now" on the wasted-solar line hides it for this many game days (kept here, not saved).</summary>
+        public const double WasteSnoozeDays = 3.0;
+        static double wasteSnoozeUntilHours = double.NegativeInfinity;
+        const int WasteYardsMax = 10;
+
+        static double DayHours(IPlanetSimulation sim) => sim.DayLengthHours > 0.0 ? sim.DayLengthHours : 24.0;
+
+        static bool WasteSnoozed(IPlanetSimulation sim)
+        {
+            double now = sim.TimeHours;
+            if (now < wasteSnoozeUntilHours - WasteSnoozeDays * DayHours(sim))
+                wasteSnoozeUntilHours = double.NegativeInfinity;   // time went back (a new or loaded game): the snooze is stale
+            return now < wasteSnoozeUntilHours;
+        }
+
+        /// <summary>
+        /// S4 line with numbers: yesterday's curtailed energy (the last closed day of the "energy.curtailed" daily series, else CurtailedWhYesterday),
+        /// what one battery yard stores (BatteryUnitWh) and how many more yards that makes, rounded up, at most ten.
+        /// </summary>
+        static string WasteText(IPlanetSimulation sim)
+        {
+            double wasted = sim.Records != null ? sim.Records.Latest("energy.curtailed") : 0.0;
+            if (wasted <= 0.0)
+                wasted = sim.CurtailedWhYesterday;
+            double yard = sim.BatteryUnitWh;
+            if (wasted <= 0.0 || yard <= 0.0)
+                return $"Over a whole day much of your solar is wasted: the batteries are full and nothing else uses it. {WasteAdvice}";
+            int n = (int)Math.Max(1.0, Math.Min(WasteYardsMax, Math.Ceiling(wasted / yard)));
+            return $"Yesterday {wasted / 1e6:0.#} MWh of solar was wasted (batteries full). One battery yard stores about {yard / 1e6:0.#} MWh: build about {n} more.";
+        }
+
         public const string WasteAdvice = "Build battery yards to carry it into the night, or industry that uses it.";
 
         /// <summary>The colony is in a brownout, or the battery is empty and demand exceeds generation (S0; not gated by milestone).</summary>

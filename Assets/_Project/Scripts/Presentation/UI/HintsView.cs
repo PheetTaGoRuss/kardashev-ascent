@@ -23,7 +23,13 @@ namespace KardashevAscent.Presentation.UI
 
         VisualElement panelRoot, advisorBox, firstSteps;
         Label stepLabel, textLabel, advisorText;
-        Button advisorButton;
+        Button advisorButton, advisorButton2;
+        System.Action advisorAction2;
+        // What the last advice button opened, so the next one can close it. Only things the advice itself opened are tracked, and only while they
+        // are still as it left them (see PruneAdviceOpened): a window or selection the player opened or changed is never closed.
+        readonly System.Collections.Generic.HashSet<string> adviceTabs = new System.Collections.Generic.HashSet<string>();
+        bool adviceSky, touchedSky, touchedSlot;
+        int adviceSlot = -1;
         int step;
         bool skipped, colonyOpened;
         float nextCheck;
@@ -53,13 +59,20 @@ namespace KardashevAscent.Presentation.UI
             firstSteps = root.Q("first-steps");
             advisorText = root.Q<Label>("advisor-text");
             advisorButton = root.Q<Button>("advisor-button");
+            advisorButton2 = root.Q<Button>("advisor-button2");
             if (advisorButton != null)
                 advisorButton.clicked += () =>
                 {
                     if (advice != null) advice.Result = null;
-                    advisorAction?.Invoke();
+                    RunAdviceAction(advisorAction);
                     advisorNote = advice?.Result;
                     nextAdviceHours = double.NegativeInfinity;   // look again at once
+                };
+            if (advisorButton2 != null)
+                advisorButton2.clicked += () =>
+                {
+                    advisorAction2?.Invoke();   // a side button such as "Not now": it opens nothing
+                    nextAdviceHours = double.NegativeInfinity;
                 };
             stepLabel = root.Q<Label>("step");
             textLabel = root.Q<Label>("text");
@@ -145,9 +158,105 @@ namespace KardashevAscent.Presentation.UI
                     advisorAction = advice.ButtonAction;
                     advisorButton.text = advice.ButtonLabel ?? "";
                     advisorButton.style.display = advice.ButtonAction != null ? DisplayStyle.Flex : DisplayStyle.None;
+                    advisorAction2 = advice.SecondaryAction;
+                    bool second = advice.SecondaryAction != null && !string.IsNullOrEmpty(advice.SecondaryLabel);
+                    if (advisorButton2 != null)
+                    {
+                        advisorButton2.text = advice.SecondaryLabel ?? "";
+                        advisorButton2.style.display = second ? DisplayStyle.Flex : DisplayStyle.None;
+                    }
                 }
             }
             return advice != null;
+        }
+
+        static bool TabOpen(SystemTabs.Tab t) => t.IsOpen != null && t.IsOpen();
+
+        static SystemTabs.Tab FindTab(string id)
+        {
+            foreach (SystemTabs.Tab t in SystemTabs.All)
+                if (t.Id == id)
+                    return t;
+            return null;
+        }
+
+        /// <summary>Forget what the advice opened once it is no longer so (the player closed the window, left the sky view or picked another slot).</summary>
+        void PruneAdviceOpened(SiteView site, SkyView sky)
+        {
+            adviceTabs.RemoveWhere(id => { SystemTabs.Tab t = FindTab(id); return t == null || !TabOpen(t); });
+            if (adviceSky && (sky == null || !sky.Active))
+                adviceSky = false;
+            if (adviceSlot >= 0 && (site == null || site.Site == null || site.SelectedSlot != adviceSlot))
+                adviceSlot = -1;
+        }
+
+        /// <summary>
+        /// Runs a NEXT STEP button so that only one advice view is up: the windows and views the previous button opened are closed when this one opens
+        /// a different kind. A window the action targets that is already open stays (the action focuses it: scroll, tab); one the player opened
+        /// is never closed except by the tab system's own switch to the new window.
+        /// </summary>
+        void RunAdviceAction(System.Action action)
+        {
+            if (action == null)
+                return;
+            SiteView site = FindFirstObjectByType<SiteView>();
+            SkyView sky = FindFirstObjectByType<SkyView>();
+            PruneAdviceOpened(site, sky);
+            var tabsBefore = new System.Collections.Generic.HashSet<string>();
+            foreach (SystemTabs.Tab t in SystemTabs.All)
+                if (TabOpen(t))
+                    tabsBefore.Add(t.Id);
+            bool skyBefore = sky != null && sky.Active;
+            int slotBefore = site != null && site.Site != null ? site.SelectedSlot : -1;
+            touchedSky = touchedSlot = false;
+            action();
+
+            var tabsNow = new System.Collections.Generic.List<string>();   // windows this action opened or focused
+            foreach (SystemTabs.Tab t in SystemTabs.All)
+                if (TabOpen(t) && (!tabsBefore.Contains(t.Id) || adviceTabs.Contains(t.Id)))
+                    tabsNow.Add(t.Id);
+            bool openedTab = false;
+            foreach (SystemTabs.Tab t in SystemTabs.All)
+                if (TabOpen(t) && !tabsBefore.Contains(t.Id))
+                    openedTab = true;
+            bool skyNow = sky != null && sky.Active;
+            int slotAfter = site != null && site.Site != null ? site.SelectedSlot : -1;
+            bool viewTarget = touchedSky || touchedSlot;
+
+            // A new view (sky, slot panel) closes the advice window; a new window closes the advice sky and the slot the advice picked.
+            if (viewTarget && !openedTab)
+                foreach (string id in new System.Collections.Generic.List<string>(adviceTabs))
+                {
+                    SystemTabs.Tab t = FindTab(id);
+                    if (t != null && TabOpen(t))
+                        t.SetOpen(false);
+                    adviceTabs.Remove(id);
+                }
+            if (touchedSlot && !touchedSky && adviceSky && sky != null && sky.Active)
+            {
+                sky.Close();   // a plain slot pick (Solar panel) replaces the sky view the advice opened before
+                adviceSky = false;
+            }
+            if (openedTab && !viewTarget)
+            {
+                if (adviceSky && sky != null && sky.Active)
+                    sky.Close();
+                if (adviceSlot >= 0 && site != null && site.Site != null && site.SelectedSlot == adviceSlot)
+                    site.SetSelected(-1);
+                adviceSky = false;
+                adviceSlot = -1;
+            }
+
+            // Remember what is up from this press and was opened by it (or by the advice before it and still up).
+            adviceTabs.RemoveWhere(id => !tabsNow.Contains(id));
+            foreach (string id in tabsNow)
+                if (!tabsBefore.Contains(id) || adviceTabs.Contains(id))
+                    adviceTabs.Add(id);
+            if (viewTarget && !openedTab)
+            {
+                if (skyNow && (!skyBefore || adviceSky)) adviceSky = true;
+                if (slotAfter >= 0 && (slotAfter != slotBefore || adviceSlot == slotAfter)) adviceSlot = slotAfter;
+            }
         }
 
         /// <summary>
@@ -168,6 +277,7 @@ namespace KardashevAscent.Presentation.UI
             for (int s = 0; s < sim.SlotCount(home); s++)
                 if (sim.GetBuilding(home, s) == BuildingType.None && sim.CanPlace(BuildingType.SolarPanel, home, s))
                 {
+                    touchedSlot = true;
                     site.SetSelected(s);
                     return;
                 }
@@ -188,6 +298,7 @@ namespace KardashevAscent.Presentation.UI
             if (site == null || site.Site == null || sky == null)
                 return;
             int slot = site.SelectedSlot >= 0 ? site.SelectedSlot : 0;
+            touchedSky = touchedSlot = true;
             site.SetSelected(slot);
             sky.Open(slot);
         }
