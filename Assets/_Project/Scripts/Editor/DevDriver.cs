@@ -215,6 +215,24 @@ namespace KardashevAscent.EditorTools
                     Log($"islanddemo tile {far}: island gen {sim.IslandGenerationW(far):0} W, island battery {st / 1000.0:0} of {cp / 1000.0:0} kWh, robot {before:0} -> {rb.Battery.UsableWh:0} Wh, colony battery cap {sim.BatteryCapacityWh / 1e6:0} MWh");
                     return true;
                 }
+                case "historynames":
+                {
+                    var rec = Runner()?.Simulation?.Records;
+                    Log(rec == null ? "HISTNAMES no simulation" : $"HISTNAMES days={rec.Days} count={rec.Count} names={string.Join(",", rec.SeriesNames)}");
+                    return true;
+                }
+                case "history":
+                {
+                    var rec = Runner()?.Simulation?.Records;
+                    string[] parts = argument.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                    if (rec == null || parts.Length == 0) { Log("history needs a series name"); return true; }
+                    int last = parts.Length > 1 && int.TryParse(parts[1], out int n) ? Math.Max(1, n) : 5;
+                    double[] v = rec.Series(parts[0]);
+                    if (v.Length == 0) { Log($"HIST {parts[0]} none"); return true; }
+                    for (int i = Math.Max(0, v.Length - last); i < v.Length; i++)
+                        Log($"HIST {parts[0]} day={rec.FirstDay + i + 1} value={v[i].ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)}");
+                    return true;
+                }
                 case "tab":
                     SystemTabs.Toggle(argument);
                     return true;
