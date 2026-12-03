@@ -531,8 +531,8 @@ namespace KardashevAscent.EditorTools
                         var button = root.Q<UnityEngine.UIElements.Button>("advisor-button");
                         if (text == null && button == null) continue;
                         bool shown = button != null && button.resolvedStyle.display != UnityEngine.UIElements.DisplayStyle.None && button.worldBound.width > 0f;
-                        Log($"NEXTSTEP text=\"{text?.text?.Replace("
-", " ")}\" button=\"{(shown ? button.text : "-")}\"");
+                        string adviceText = text != null && text.text != null ? text.text.Replace('\n', ' ') : "";
+                        Log($"NEXTSTEP text=\"{adviceText}\" button=\"{(shown ? button.text : "-")}\"");
                         if (shown)
                             using (var e = UnityEngine.UIElements.NavigationSubmitEvent.GetPooled()) { e.target = button; button.SendEvent(e); }
                         return true;
