@@ -123,9 +123,53 @@ namespace KardashevAscent.Presentation.UI
             return n;
         }
 
+        /// <summary>Under the tree: for each measured experiment, what measuring it gained (cautious plan against known value). Rebuilt only when the text changes.</summary>
+        public VisualElement DividendsBox { get; } = new VisualElement();
+        string shownDividends;
+
+        void RefreshDividends(IPlanetSimulation sim)
+        {
+            var real = sim as PlanetSimulation;   // Dividends is on the concrete simulation, not the interface (like GridSourcesPanel)
+            var lines = new List<(string Name, List<string> Rows)>();
+            if (real != null)
+                foreach (ExperimentKind k in Experiments.All)
+                {
+                    IReadOnlyList<Dividend> list = real.Dividends(k);
+                    if (list.Count == 0) continue;
+                    var rows = new List<string>();
+                    foreach (Dividend d in list) rows.Add($"{d.What}: {d.Before:0.##} → {d.After:0.##} {d.Unit}");
+                    lines.Add((Experiments.Name(k), rows));
+                }
+            string shape = string.Join("\n", lines.ConvertAll(l => l.Name + "\n" + string.Join("\n", l.Rows)));
+            if (shape == shownDividends) return;
+            shownDividends = shape;
+            DividendsBox.Clear();
+            foreach (var (name, rows) in lines)
+            {
+                var head = new Label(name);
+                head.AddToClassList("robot-name");
+                head.style.marginTop = 4;
+                DividendsBox.Add(head);
+                var gained = new Label("Measuring this gained:");
+                gained.AddToClassList("job-text");
+                DividendsBox.Add(gained);
+                foreach (string row in rows)
+                {
+                    var l = new Label(row);
+                    l.AddToClassList("job-text");
+                    l.style.whiteSpace = WhiteSpace.Normal;
+                    l.style.color = UiPalette.Good;
+                    l.style.marginLeft = 8;
+                    DividendsBox.Add(l);
+                }
+            }
+            DividendsBox.style.display = lines.Count > 0 ? DisplayStyle.Flex : DisplayStyle.None;
+        }
+
         public void Refresh(IPlanetSimulation sim)
         {
             if (sim == null) return;
+            RefreshDividends(sim);
             bool changed = false;
             int station = sim.FinishedStationTile(sim.BaseTileId);
             foreach (Node n in nodes)

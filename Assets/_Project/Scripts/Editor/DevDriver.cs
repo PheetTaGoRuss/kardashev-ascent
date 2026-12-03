@@ -1175,6 +1175,39 @@ namespace KardashevAscent.EditorTools
                         Log($"known {kind}={sim.IsExperimentKnown(kind)} station={sim.HasResearchStation} turbineBlocker={sim.KnowledgeBlocker(Simulation.Game.BuildingType.TidalTurbine) ?? "none"} result={sim.ExperimentResult(kind) ?? "-"}");
                     return true;
                 }
+                case "force":
+                {
+                    // force impact [tile] | force discovery [tile]: the event debug hooks; the tile defaults to the base tile.
+                    var sim = Runner()?.Simulation;
+                    string[] fw = argument.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                    if (sim != null && fw.Length > 0)
+                    {
+                        int ft = fw.Length > 1 ? int.Parse(fw[1]) : sim.BaseTileId;
+                        bool done = fw[0] == "impact" ? sim.DebugForceImpact(ft) : fw[0] == "discovery" && sim.DebugForceDiscovery(ft);
+                        Log($"force {fw[0]} tile={ft}: {done} events={sim.ColonyEvents.Count}");
+                    }
+                    return true;
+                }
+                case "events":
+                {
+                    var sim = Runner()?.Simulation;
+                    if (sim != null)
+                        for (int i = Math.Max(0, sim.ColonyEvents.Count - 5); i < sim.ColonyEvents.Count; i++)
+                        {
+                            var ev = sim.ColonyEvents[i];
+                            Log($"EVENT day={ev.TimeHours / 24.0:0.0} text={ev.Text} tile={ev.Tile}");
+                        }
+                    return true;
+                }
+                case "dividends":
+                {
+                    var sim = Runner()?.Simulation as Simulation.Game.PlanetSimulation;
+                    var kind = (Simulation.Planet.ExperimentKind)Enum.Parse(typeof(Simulation.Planet.ExperimentKind), argument);
+                    if (sim != null)
+                        foreach (var d in sim.Dividends(kind))
+                            Log($"DIVIDEND {kind} {d.What}: {d.Before:0.###} -> {d.After:0.###} {d.Unit}");
+                    return true;
+                }
                 case "bay":
                 {
                     // bay: open the site of a shallow-sea tile that can hold a barrage.

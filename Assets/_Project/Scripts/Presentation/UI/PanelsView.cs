@@ -548,6 +548,8 @@ namespace KardashevAscent.Presentation.UI
                 siteLine = $"⚠ Waiting: {unreachable}\n" + siteLine;
             if (hasPanel && placer.SelectedSalvageOrdered)
                 siteLine = "Salvage ordered (Del: cancel).\n" + siteLine;
+            if (hasPanel && !isSite && placer.Sim != null && placer.Sim.IsDamaged(tile, slot))
+                siteLine = "⚠ DAMAGED by an impact: idle until a robot repairs it.\n" + siteLine;
             // The Recycler's own controls sit under its title: queue, blocker, power and the three remelt orders.
             bool recyclerSelected = hasPanel && !isSite && placer.SelectedBuilding == BuildingType.Recycler;
             recyclerPanel ??= new RecyclerPanel();
