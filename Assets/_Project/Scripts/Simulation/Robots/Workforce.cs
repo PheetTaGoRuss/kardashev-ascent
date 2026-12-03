@@ -265,6 +265,13 @@ namespace KardashevAscent.Simulation.Robots
             ((int)r.Kind, (int)r.Modules, r.Tile, BitConverter.DoubleToInt64Bits(r.BodyTempC), BitConverter.DoubleToInt64Bits(r.Battery.CapacityWh),
              BitConverter.DoubleToInt64Bits(r.Battery.ColdFactor), BitConverter.DoubleToInt64Bits(r.Battery.UsableWh));
 
+        /// <summary>Test only: every remembered range or trip-charge answer is worked out afresh as well and the two must be equal (throws if not).</summary>
+        public static bool SelfCheckMemos;
+
+        /// <summary>Everything <see cref="TripChargeFor"/> reads of a robot apart from its identity: the range signature without the energy held (the share needed does not depend on what is in the battery now).</summary>
+        static (int, int, int, long, long, long) TripSignature(Robot r) =>
+            ((int)r.Kind, (int)r.Modules, r.Tile, BitConverter.DoubleToInt64Bits(r.BodyTempC), BitConverter.DoubleToInt64Bits(r.Battery.CapacityWh), BitConverter.DoubleToInt64Bits(r.Battery.ColdFactor));
+
         /// <summary>A signature is remembered only when at least this many robots share it: with fewer, the table costs more than the answers it saves (measured: 500 robots with 2-3 alike made a step twice as slow).</summary>
         const int MinSharedSignature = 2;
 
@@ -289,6 +296,7 @@ namespace KardashevAscent.Simulation.Robots
             if (roundTripMemo == null || r.RangeSigId < 0 || !Movement.HasCharger) return InRangeUncached(r, t);   // with no charger the check is a few operations: not worth a table
             var key = new MemoKey(r.RangeSigId, t);
             if (!roundTripMemo.TryGetValue(key, out bool roundTrip)) roundTripMemo[key] = roundTrip = InRangeUncached(r, t, true);
+            else if (SelfCheckMemos && roundTrip != InRangeUncached(r, t, true)) throw new InvalidOperationException($"Remembered range answer for {r.Name} and {t.Kind}@{t.Tile} is {roundTrip}, worked out afresh it is not.");
             if (roundTrip) return true;
             // the only exception to the round-trip rule: a one-way trip to an outpost whose own panels will charge the robot (see PlanetSimulation.Outposts)
             return t.Kind == TaskKind.Build && OneWayOutpostOk != null && OneWayOutpostOk(r, t.Tile);
@@ -813,6 +821,16 @@ namespace KardashevAscent.Simulation.Robots
                 if (sigCounts[sig] < MinSharedSignature) { r.RangeSigId = -1; continue; }
                 if (!sigIds.TryGetValue(sig, out int id)) sigIds[sig] = id = sigIds.Count;
                 r.RangeSigId = id;
+            }
+            var tripCounts = new Dictionary<(int, int, int, long, long, long), int>(robots.Count);
+            foreach (Robot r in robots) { var sig = TripSignature(r); tripCounts[sig] = tripCounts.TryGetValue(sig, out int n) ? n + 1 : 1; }
+            var tripIds = new Dictionary<(int, int, int, long, long, long), int>();
+            foreach (Robot r in robots)
+            {
+                var sig = TripSignature(r);
+                if (tripCounts[sig] < MinSharedSignature) { r.TripSigId = -1; continue; }
+                if (!tripIds.TryGetValue(sig, out int id)) tripIds[sig] = id = tripIds.Count;
+                r.TripSigId = id;
             }
             roundTripMemo = new Dictionary<MemoKey, bool>();
             tripChargeMemo = new Dictionary<MemoKey, double>();
@@ -1357,7 +1375,7 @@ namespace KardashevAscent.Simulation.Robots
             var first = new Dictionary<int, int>();
             var depth = new Dictionary<int, int> { [home] = 0 };
             var queue = new Queue<int>(); queue.Enqueue(home);
-            int signature = r.RangeSigId; r.RangeSigId = -1;   // the robot is moved about to ask the question from other tiles: its remembered answers are for the tile it stands on
+            int signature = r.RangeSigId, tripSignature = r.TripSigId; r.RangeSigId = -1; r.TripSigId = -1;   // the robot is moved about to ask the question from other tiles: its remembered answers are for the tile it stands on
             try
             {
                 while (queue.Count > 0)
@@ -1376,12 +1394,32 @@ namespace KardashevAscent.Simulation.Robots
                     }
                 }
             }
-            finally { r.Tile = home; r.RangeSigId = signature; }
+            finally { r.Tile = home; r.RangeSigId = signature; r.TripSigId = tripSignature; }
             return (-1, 0);
         }
 
         /// <summary>Range with a full battery (a robot charging now could go later; long trips charge to full).</summary>
-        bool InRangeWhenCharged(Robot r, WorkTask t) => TripChargeFor(r, t) <= 1.0 + 1e-9;
+        bool InRangeWhenCharged(Robot r, WorkTask t) => !OutOfReachForSure(r, t) && TripChargeFor(r, t) <= 1.0 + 1e-9;
+
+        /// <summary>
+        /// True when a full battery cannot do the trip even with no heating at all: the driving and the climb alone are more than the reserve leaves of the capacity the battery holds now. Heating only adds to
+        /// the energy and the cold only takes from the capacity, so <see cref="TripChargeFor"/> is then above 1 as well; asked first, it spares the hour-by-hour heater loop for far tiles. Haul pickups, whose
+        /// need is the first segment, are never judged here.
+        /// </summary>
+        bool OutOfReachForSure(Robot r, WorkTask t)
+        {
+            if (Movement == null || !Movement.HasCharger || (t.Kind == TaskKind.Haul && HaulSegmentNeed != null)) return false;
+            double speed = r.Attribute(RobotAttribute.Speed);
+            double go = Movement.RoutesFor(r).HoursBetween(r.Tile, t.Tile) / speed;
+            double back = Movement.HoursToChargerFor(r)[t.Tile] / speed;
+            if (double.IsInfinity(go) || double.IsInfinity(back)) return false;   // the full check answers that
+            double capacity = r.Battery.ColdFactor * r.Battery.CapacityWh;
+            if (capacity <= 0.0) return false;
+            double least = RobotSpecs.ReturnToChargeFraction + (Movement.EnergyWh(go + back) / r.Attribute(RobotAttribute.EnergyEfficiency) + Movement.TripClimbWh(r, r.Tile, t.Tile)) / capacity;
+            bool sure = least > 1.0 + 1e-6;
+            if (sure && SelfCheckMemos && TripChargeUncached(r, t) <= 1.0 + 1e-9) throw new InvalidOperationException($"{r.Name} was ruled out of reach of {t.Kind}@{t.Tile}, but the full check finds it in reach.");
+            return sure;
+        }
 
         /// <summary>
         /// Share of capacity a robot needs at the start to get to a task and back to a charger keeping 20 %
@@ -1413,9 +1451,10 @@ namespace KardashevAscent.Simulation.Robots
         {
             if (Movement == null || !Movement.HasCharger)
                 return 0.0;
-            if (tripChargeMemo == null || r.RangeSigId < 0) return TripChargeUncached(r, t);
-            var key = new MemoKey(r.RangeSigId, t);
+            if (tripChargeMemo == null || r.TripSigId < 0) return TripChargeUncached(r, t);
+            var key = new MemoKey(r.TripSigId, t);
             if (!tripChargeMemo.TryGetValue(key, out double c)) tripChargeMemo[key] = c = TripChargeUncached(r, t);
+            else if (SelfCheckMemos && !c.Equals(TripChargeUncached(r, t))) throw new InvalidOperationException($"Remembered trip charge for {r.Name} and {t.Kind}@{t.Tile} is {c}, worked out afresh it is {TripChargeUncached(r, t)}.");
             return c;
         }
 

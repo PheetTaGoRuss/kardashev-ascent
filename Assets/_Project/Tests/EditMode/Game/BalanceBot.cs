@@ -213,6 +213,14 @@ namespace KardashevAscent.Simulation.Tests.Game
             Assert.Fail(Environment.NewLine + r + Environment.NewLine + "YEARLY" + Environment.NewLine + string.Join(Environment.NewLine, yearlyOut) + Environment.NewLine + "PROBE" + Environment.NewLine + string.Join(Environment.NewLine, haulTrace));
         }
 
+        [Test, Explicit("Balance tool: two years of Viridia with every remembered range answer checked against a fresh one")]
+        public void ViridiaTwoYearsSelfCheck()
+        {
+            KardashevAscent.Simulation.Robots.Workforce.SelfCheckMemos = true;
+            try { ViridiaTwoYears(); }
+            finally { KardashevAscent.Simulation.Robots.Workforce.SelfCheckMemos = false; }
+        }
+
         [Test, Explicit("Balance tool: Mars-like for two game years with a yearly table")]
         public void MarsTwoYears()
         {
