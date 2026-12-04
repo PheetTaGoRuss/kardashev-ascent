@@ -1305,6 +1305,10 @@ namespace KardashevAscent.Simulation.Robots
         readonly HashSet<WorkTask> tooFar = new HashSet<WorkTask>();
         /// <summary>The far tasks some busy or broken robot could reach but no free one could, even on a full battery: only a robot with nothing it could reach moves toward them.</summary>
         readonly HashSet<WorkTask> farForFreeOnly = new HashSet<WorkTask>();
+        /// <summary>The tile a stranded robot heads back to when no task it could do is open (the lander); -1 when unknown.</summary>
+        public int HomeTile { get; set; } = -1;
+        /// <summary>Stranded robots head back toward work through chargers (2026-12-05); off only to measure it.</summary>
+        public bool HeadBackEnabled { get; set; } = true;
         double relocationPlannedAt = double.NegativeInfinity;
         /// <summary>The longest hop on a chain of chargers, as a share of a full battery with the 20 % reserve: a hop near 1 would trip the keep-enough-to-get-back
         /// rule halfway (from the middle the nearest charger is half a hop away) and turn the robot round ([rule] TBD).</summary>
@@ -1322,16 +1326,18 @@ namespace KardashevAscent.Simulation.Robots
             var heading = new HashSet<int>();
             foreach (Robot r in robots)
             {
+                if (Movement == null || r.Task.HasValue || r.IsShutDown || r.ManualTarget.HasValue) StopHeadingBack(r);
                 if (!r.RelocateTo.HasValue) continue;
+                bool back = r.ReturnGoal.HasValue;
                 if (Movement == null || r.Task.HasValue || r.IsShutDown || r.ManualTarget.HasValue || (r.Tile == r.RelocateTo.Value && !r.IsTravelling)
-                    || !r.RelocateFor.HasValue || !open.ContainsKey(r.RelocateFor.Value))   // kept on the way even when the task looks in range from a tile it passes
+                    || (!back && (!r.RelocateFor.HasValue || !open.ContainsKey(r.RelocateFor.Value))))   // kept on the way even when the task looks in range from a tile it passes
                 {
                     r.RelocateTo = null; r.RelocateFor = null; r.RelocateCharge = 0.0;
                     continue;
                 }
-                heading.Add(r.RelocateFor.Value.Tile);
+                if (!back) heading.Add(r.RelocateFor.Value.Tile);   // a robot heading back does not count against one-per-far-tile
             }
-            if (Movement == null || !Movement.HasCharger || tooFar.Count == 0 || NowHours - relocationPlannedAt < 1.0 - 1e-9)
+            if (Movement == null || !Movement.HasCharger || NowHours - relocationPlannedAt < 1.0 - 1e-9)
                 return;
             relocationPlannedAt = NowHours;
             var far = new List<WorkTask>(tooFar);
@@ -1354,7 +1360,7 @@ namespace KardashevAscent.Simulation.Robots
                 Robot best = null; int bestNext = -1, bestHops = int.MaxValue;
                 foreach (Robot r in robots)
                 {
-                    if (r.Task.HasValue || r.RelocateTo.HasValue || r.IsShutDown || Paused(r) || r.ManualTarget.HasValue || !r.Available || r.ReservedTask.HasValue
+                    if (r.Task.HasValue || r.RelocateTo.HasValue || r.ReturnGoal.HasValue || r.IsShutDown || Paused(r) || r.ManualTarget.HasValue || !r.Available || r.ReservedTask.HasValue
                         || r.OnTemporaryTask || r.Activity != RobotActivity.None || r.IsTravelling || !Capable(r, t.Kind) || ProgramPriority(r, t.Kind) == TaskPriority.Disabled)
                         continue;
                     OperatingProgram program = EffectiveProgram(r);
@@ -1369,6 +1375,68 @@ namespace KardashevAscent.Simulation.Robots
                 best.RelocateTo = bestNext;
                 best.RelocateCharge = Math.Min(0.99, Math.Max(RobotSpecs.ResumeWorkFraction, HopShare(best, best.Tile, bestNext) + 0.15));   // it sets off well charged: the keep-enough-to-get-back rule checks the way back on the way
             }
+            if (HeadBackEnabled) PlanHeadingBack(open, Stranded);
+        }
+
+        /// <summary>
+        /// Stranded robots head back toward work (2026-12-05). The 5-year Mars bot left a third of its robots idle at far outpost chargers, 12 to 88 h from the base where the
+        /// work was, because the move above only fires for a far task that names a tile at that hour and drops the robot wherever that task is taken. A free robot at a charger
+        /// with no task it could do even on a full charge, for an hour, picks the nearest open task it could do (home when there is none) and drives charger by charger toward
+        /// it. The goal stays fixed until a task comes into reach or it arrives, so it never re-plans into another outpost on the way.
+        /// </summary>
+        void PlanHeadingBack(Dictionary<WorkTask, WorkTask> open, Func<Robot, bool> stranded)
+        {
+            foreach (Robot r in robots)
+            {
+                OperatingProgram program = EffectiveProgram(r);
+                if (r.Task.HasValue || r.IsShutDown || r.ManualTarget.HasValue || program == OperatingProgram.TaskQueue
+                    || (program == OperatingProgram.Facility && GetGroup(r.GroupId).FacilityTile.HasValue)
+                    || (r.RelocateTo.HasValue && !r.ReturnGoal.HasValue))   // on a move toward a far task already
+                { StopHeadingBack(r); continue; }
+                if (r.IsTravelling || r.RelocateTo.HasValue || Paused(r) || !r.Available || r.ReservedTask.HasValue || r.OnTemporaryTask || r.Activity != RobotActivity.None
+                    || Movement.HoursToChargerFor(r)[r.Tile] > 1e-9)
+                    continue;   // on a hop, charging for one, or not at a charger: decided again when it stands free at a charger
+                if (!stranded(r) || (r.ReturnGoal.HasValue && r.Tile == r.ReturnGoal.Value)) { StopHeadingBack(r); continue; }   // work in reach, or it arrived
+                int next;
+                if (!r.ReturnGoal.HasValue)
+                {
+                    if (double.IsNaN(r.StrandedSince)) { r.StrandedSince = NowHours; continue; }
+                    if (NowHours - r.StrandedSince < 1.0 - 1e-9) continue;   // it waits an hour first: work may turn up where it is
+                    WorkTask? goal = null; double bestH = double.PositiveInfinity;
+                    var routes = Movement.RoutesFor(r);
+                    foreach (WorkTask o in open.Keys)
+                    {
+                        if (!Capable(r, o.Kind) || ProgramPriority(r, o.Kind) == TaskPriority.Disabled || robots.Exists(q => q.Task.HasValue && q.Task.Value.Equals(o))) continue;
+                        double h = routes.HoursBetween(r.Tile, o.Tile);
+                        if (h < bestH - 1e-9 || (Math.Abs(h - bestH) <= 1e-9 && goal.HasValue && Before(o, goal.Value))) { bestH = h; goal = o; }
+                    }
+                    next = -1;
+                    if (goal.HasValue && !double.IsInfinity(bestH)) { next = ChargerChainToward(r, goal.Value).Next; if (next >= 0) { r.ReturnFor = goal; r.ReturnGoal = goal.Value.Tile; } }
+                    if (next < 0 && HomeTile >= 0 && HomeTile != r.Tile) { next = ChargerChainTo(r, HomeTile).Next; if (next >= 0) { r.ReturnFor = null; r.ReturnGoal = HomeTile; } }
+                    if (next < 0) continue;
+                }
+                else
+                {
+                    if (r.ReturnFor.HasValue && !open.ContainsKey(r.ReturnFor.Value))   // its task is gone: home from here on, never another outpost
+                    {
+                        r.ReturnFor = null;
+                        if (HomeTile < 0 || HomeTile == r.Tile) { StopHeadingBack(r); continue; }
+                        r.ReturnGoal = HomeTile;
+                    }
+                    next = r.ReturnFor.HasValue ? ChargerChainToward(r, r.ReturnFor.Value).Next : ChargerChainTo(r, r.ReturnGoal.Value).Next;
+                    if (next < 0) { StopHeadingBack(r); continue; }
+                }
+                r.RelocateTo = next; r.RelocateFor = null;
+                r.RelocateCharge = Math.Min(0.99, Math.Max(RobotSpecs.ResumeWorkFraction, HopShare(r, r.Tile, next) + 0.15));
+            }
+        }
+
+        static bool Before(WorkTask a, WorkTask b) => a.Order != b.Order ? a.Order < b.Order : a.Tile != b.Tile ? a.Tile < b.Tile : a.Slot < b.Slot;
+
+        static void StopHeadingBack(Robot r)
+        {
+            if (r.ReturnGoal.HasValue && r.RelocateTo.HasValue && !r.RelocateFor.HasValue) { r.RelocateTo = null; r.RelocateCharge = 0.0; }
+            r.ReturnGoal = null; r.ReturnFor = null; r.StrandedSince = double.NaN;
         }
 
         /// <summary>The share of a full battery a drive from one tile to another takes, with the 20 % reserve (infinity when there is no way).</summary>
@@ -1387,7 +1455,13 @@ namespace KardashevAscent.Simulation.Robots
         /// The first charger on the shortest chain of chargers (in hops, each within a full charge) from the robot's tile to a charger from which it could do the task on
         /// a full battery, and the chain's length; (-1, 0) when there is none.
         /// </summary>
-        (int Next, int Hops) ChargerChainToward(Robot r, WorkTask t)
+        (int Next, int Hops) ChargerChainToward(Robot r, WorkTask t) => ChargerChain(r, () => InRangeWhenCharged(r, t));
+
+        /// <summary>The first charger on the shortest chain of chargers toward a charger tile (the lander), and the chain's length; (-1, 0) when there is none.</summary>
+        (int Next, int Hops) ChargerChainTo(Robot r, int tile) => ChargerChain(r, () => r.Tile == tile);
+
+        /// <summary>The shortest chain search; <paramref name="reach"/> is asked with the robot standing on each charger in turn.</summary>
+        (int Next, int Hops) ChargerChain(Robot r, Func<bool> reach)
         {
             double[] toCharger = Movement.HoursToChargerFor(r);
             var chargers = new List<int>();
@@ -1409,9 +1483,9 @@ namespace KardashevAscent.Simulation.Robots
                         depth[b] = depth[a] + 1;
                         first[b] = a == home ? b : first[a];
                         r.Tile = b;
-                        bool reach = InRangeWhenCharged(r, t);
+                        bool there = reach();
                         r.Tile = home;
-                        if (reach) return (first[b], depth[b]);
+                        if (there) return (first[b], depth[b]);
                         queue.Enqueue(b);
                     }
                 }

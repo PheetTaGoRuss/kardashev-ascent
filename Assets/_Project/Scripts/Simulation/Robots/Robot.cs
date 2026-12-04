@@ -170,6 +170,15 @@ namespace KardashevAscent.Simulation.Robots
         internal WorkTask? RelocateFor;
         internal double RelocateCharge;
 
+        /// <summary>
+        /// Heading back toward work (2026-12-05): an idle robot stranded at a far charger (nothing it could do within a full charge) drives charger by charger toward the
+        /// nearest task it could do, or toward home when there is none. The goal tile and its task (null when the goal is home) stay fixed until a task comes into reach or it
+        /// arrives, so it never re-plans into another outpost on the way; <see cref="StrandedSince"/> is when it was first seen stranded (it waits an hour first). Not saved.
+        /// </summary>
+        internal int? ReturnGoal;
+        internal WorkTask? ReturnFor;
+        internal double StrandedSince = double.NaN;
+
         public bool NeedsCharge => Activity == RobotActivity.None && ChargerExists
                                    && (CoolSoc < RobotSpecs.ReturnToChargeFraction + ReserveFraction
                                        || (TripCharge > 0.0 && CoolSoc < TripCharge - 1e-6)

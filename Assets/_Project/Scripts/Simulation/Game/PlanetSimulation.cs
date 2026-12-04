@@ -164,7 +164,7 @@ namespace KardashevAscent.Simulation.Game
             // colony and the rest top up from spare power (D6).
             { long pt = SimProfile.Start(); StepCircuits(dt); SimProfile.Stop("StepCircuits", pt); }   // a circuit in a charging station decides whether the station charges
             long ptm = SimProfile.Start(); Movement moving = CurrentMovement(); SimProfile.Stop("CurrentMovement", ptm);
-            Workforce.Movement = moving;
+            Workforce.Movement = moving; Workforce.HomeTile = BaseTileId;
             { long pt = SimProfile.Start(); Upkeep.Plan(Workforce, RobotFacilities(), dt, moving); SimProfile.Stop("UpkeepPlan", pt); }
             // The network hub and relays draw as a priority load: they stay up until the colony itself browns out.
             Grid.BaselineW = Colony.BaseW;
