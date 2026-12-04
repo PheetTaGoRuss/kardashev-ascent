@@ -361,16 +361,17 @@ namespace KardashevAscent.Presentation.UI
             if (robotsText == null)
                 return;
             var w = sim.Workforce;
-            int working = 0, charging = 0, down = 0;
+            int working = 0, charging = 0, down = 0, returning = 0;
             foreach (var r in w.Robots)
             {
                 if (r.State == KardashevAscent.Simulation.Robots.RobotState.Working) working++;
                 else if (r.State == KardashevAscent.Simulation.Robots.RobotState.Charging) charging++;
                 else if (r.State == KardashevAscent.Simulation.Robots.RobotState.Shutdown) down++;
+                else if (r.State == KardashevAscent.Simulation.Robots.RobotState.Returning) returning++;
             }
-            robotsText.text = $"{w.Robots.Count} robots · {working} working · {charging} charging" + (down > 0 ? $" · {down} down" : "");
+            robotsText.text = $"{w.Robots.Count} robots · {working} working" + (returning > 0 ? $" · {returning} returning" : "") + $" · {charging} charging" + (down > 0 ? $" · {down} down" : "");
             if (robotsTip != null)
-                robotsTip.Text = $"{w.Robots.Count} robots in {w.Groups.Count} group{(w.Groups.Count == 1 ? "" : "s")} · {working} working · " +
+                robotsTip.Text = $"{w.Robots.Count} robots in {w.Groups.Count} group{(w.Groups.Count == 1 ? "" : "s")} · {working} working · " + (returning > 0 ? $"{returning} returning toward work through chargers · " : "") +
                                  $"{charging} charging · {down} shut down. {sim.ConstructionQueueCount} construction sites waiting. " +
                                  "Details and orders: Robots (G).";
             string stock = "";

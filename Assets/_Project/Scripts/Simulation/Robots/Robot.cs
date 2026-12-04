@@ -259,7 +259,14 @@ namespace KardashevAscent.Simulation.Robots
             IsShutDown ? RobotState.Shutdown
             : Activity == RobotActivity.Charging ? RobotState.Charging
             : Activity == RobotActivity.Maintenance ? RobotState.Maintenance
-            : Task.HasValue ? RobotState.Working : RobotState.Idle;
+            : Task.HasValue ? RobotState.Working
+            : ReturningVia.HasValue ? RobotState.Returning : RobotState.Idle;
+
+        /// <summary>On a move toward work through chargers with no task (a far-task move or heading back): the next charger it drives to; null otherwise.</summary>
+        public int? ReturningVia => !Task.HasValue && !IsShutDown && Activity == RobotActivity.None ? RelocateTo : null;
+
+        /// <summary>The tile it is moving toward on such a move: the work, or home when it heads home; null when it is not on one.</summary>
+        public int? ReturningTo => !ReturningVia.HasValue ? (int?)null : ReturnGoal ?? (RelocateFor.HasValue ? RelocateFor.Value.Tile : (int?)null);
 
         /// <summary>The robot's own program, or null to follow its group.</summary>
         public OperatingProgram? ProgramOverride { get; internal set; }

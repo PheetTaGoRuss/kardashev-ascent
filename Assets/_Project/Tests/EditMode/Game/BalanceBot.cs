@@ -182,7 +182,7 @@ namespace KardashevAscent.Simulation.Tests.Game
                 { string rs = q.State + " " + (q.Reason ?? ""); if (rs.Length > 90) rs = rs.Substring(0, 90); copperTask[rs] = (copperTask.TryGetValue(rs, out int cc) ? cc : 0) + 1; }
                 foreach (var r in sim.Workforce.Robots)
                 {
-                    string k = r.Activity == RobotActivity.Charging ? (r.WarmingUp ? "charging:warming-battery" : r.LastChargeW > 1.0 ? "charging:taking-power" : "charging:no-power(queue/full)") + (r.Sheltered ? "" : "/outdoors") : r.Task.HasValue ? (r.Task.Value.Kind == TaskKind.Mine ? "mine-" + (Material)r.Task.Value.Slot : r.Task.Value.Kind.ToString().ToLower()) : "idle";
+                    string k = r.Activity == RobotActivity.Charging ? (r.WarmingUp ? "charging:warming-battery" : r.LastChargeW > 1.0 ? "charging:taking-power" : "charging:no-power(queue/full)") + (r.Sheltered ? "" : "/outdoors") : r.Task.HasValue ? (r.Task.Value.Kind == TaskKind.Mine ? "mine-" + (Material)r.Task.Value.Slot : r.Task.Value.Kind.ToString().ToLower()) : r.State == RobotState.Returning ? "returning" : "idle";
                     robotSteps[k] = (robotSteps.TryGetValue(k, out int c) ? c : 0) + 1; robotN++;
                 }
             }

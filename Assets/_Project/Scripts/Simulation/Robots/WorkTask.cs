@@ -6,7 +6,8 @@ namespace KardashevAscent.Simulation.Robots
     public enum RobotKind { General, Mining, Construction, Maintenance, Transport, Research }
 
     /// <summary>What a robot is doing (spec §5 overview). Phase 1 uses Idle and Working; the rest arrive with phase 2.</summary>
-    public enum RobotState { Idle, Working, Charging, Maintenance, Shutdown }
+    /// <summary>What a robot is doing. Returning (2026-12-05): no task, driving charger by charger toward work (a far-task move or heading back); it was counted as Idle.</summary>
+    public enum RobotState { Idle, Working, Charging, Maintenance, Shutdown, Returning }
 
     /// <summary>Task priority levels (spec §5). Lower value = more urgent; Disabled tasks are never taken.</summary>
     public enum TaskPriority { Critical, High, Normal, Low, Disabled }
