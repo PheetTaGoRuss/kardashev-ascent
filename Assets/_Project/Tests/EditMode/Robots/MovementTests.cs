@@ -159,6 +159,49 @@ namespace KardashevAscent.Simulation.Tests.Robots
         }
 
         [Test]
+        public void FarWork_WithOnlyABrokenRobotInRange_IsStillReachedThroughACharger()
+        {
+            // As above, but a robot broken down next to the work could reach it once charged. Free robots that cannot reach it even fully charged still move
+            // toward it through chargers: before, the task did not count as beyond every robot, no one moved, and it waited for ever (Mars bot 2026-12-03:
+            // 14 robots idle at a far depot while the one robot in range near the pickup sat in the workshop).
+            var sim = Create();
+            sim.WeatherEnabled = false;
+            sim.RescueEnabled = false;   // the broken robot stays where it is
+            TestColony.AddCharger(sim);
+            Robot r0 = sim.Workforce.Robots[0];
+            Movement mv = sim.Workforce.Movement;
+            double p = sim.Routes.DrivePowerW, cap = r0.Battery.CapacityWh;
+            double E(int a, int b, double h) => p * h + mv.TripClimbWh(r0, a, b);
+            double[] fromBase = sim.Routes.HoursFrom(sim.BaseTileId);
+            int mid = -1, far = -1;
+            for (int a = 0; a < sim.TileCount && far < 0; a++)
+            {
+                if (a == sim.BaseTileId || sim.GetTile(a).IsWater || double.IsInfinity(fromBase[a]) || 0.2 + E(sim.BaseTileId, a, fromBase[a]) / cap > 0.75) continue;
+                double[] fromA = sim.Routes.HoursFrom(a);
+                for (int t = 0; t < sim.TileCount; t++)
+                    if (!sim.GetTile(t).IsWater && !double.IsInfinity(fromA[t]) && 0.2 + E(a, t, 2.0 * fromA[t]) / cap < 0.9
+                        && 0.2 + E(sim.BaseTileId, t, fromBase[t] + fromA[t]) / cap > 1.1) { mid = a; far = t; break; }
+            }
+            Assert.GreaterOrEqual(far, 0, "a tile beyond one charge, near one within reach");
+            sim.MovementEnabled = false;
+            TestColony.AddCharger(sim, mid);
+            sim.MovementEnabled = true;
+            Robot broken = sim.Workforce.Robots[sim.Workforce.Robots.Count - 1];
+            broken.Tile = far;
+            broken.Condition = 0.0;   // shut down where the work is
+            Assert.IsTrue(broken.IsShutDown);
+            Assert.IsTrue(sim.OrderSurvey(far));
+            bool surveying = false;
+            for (int i = 0; i < 4 * 400 && !surveying; i++)
+            {
+                sim.Tick(0.25);
+                foreach (Robot q in sim.Workforce.Robots)
+                    surveying |= q != broken && q.Task.HasValue && q.Task.Value.Kind == TaskKind.Survey && q.Tile == far;
+            }
+            Assert.IsTrue(surveying, "a working robot reached the survey through the charger on the way");
+        }
+
+        [Test]
         public void LowBattery_FarFromTheLander_DrivesBackToCharge()
         {
             var sim = Create();
