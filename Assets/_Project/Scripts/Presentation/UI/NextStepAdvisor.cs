@@ -477,6 +477,7 @@ namespace KardashevAscent.Presentation.UI
                 return new Advice { Text = text, ButtonLabel = "Grid", ButtonAction = GridSchematicWindow.OpenUnwiredOnly };
             }
 
+            Advice waiting = null;   // a "wire is being built" line, shown only when no rule down to the sites rule has something to say
             // S2: the same count as the Robots header
             StallReport stall = StallReport.Of(sim);
             if (stall.Count > 0)
@@ -505,7 +506,7 @@ namespace KardashevAscent.Presentation.UI
                 {
                     var reach = ReachAdviceCache.For(sim, dest);
                     int go = ReachAdviceCache.GoTile(reach);
-                    string line = ReachAdviceCache.Line(reach);
+                    string line = ReachAdviceCache.Line(sim, reach);
                     if (reach.Kind == ReachKind.OneCharger) text += " " + line;
                     else if (line != null) text += $" To reach tile {dest}: {line}";
                     if (ReachAdviceCache.IsNearCharger(reach))
@@ -515,19 +516,25 @@ namespace KardashevAscent.Presentation.UI
                     if (ReachAdviceCache.NeedsUpgrade(reach))
                         return new Advice { Text = text, ButtonLabel = "Upgrade a robot (G)", ButtonAction = ReachAdviceCache.OpenUpgrades };
                     if (ReachAdviceCache.NeedsWire(reach))
-                        return new Advice { Text = text, ButtonLabel = ReachAdviceCache.WireLabel(reach), ButtonAction = ReachAdviceCache.WireAction(sim, reach) };
+                    {
+                        var wire = ReachAdviceCache.PlanWire(sim, reach.Tile);
+                        var wired = new Advice { Text = text, ButtonLabel = wire.Label, ButtonAction = wire.Action };
+                        if (!wire.Building || wire.Label != null) return wired;
+                        waiting = wired;   // nothing to click while the wire is built: a later rule with something to do goes first
+                    }
                 }
-                return new Advice { Text = text, ButtonLabel = "Show", ButtonAction = WorkforceView.ShowTasks };
+                if (waiting == null)
+                    return new Advice { Text = text, ButtonLabel = "Show", ButtonAction = WorkforceView.ShowTasks };
             }
 
             // S3: every waiting site no load can reach (no cap), cached per game hour by the simulation
-            (int Tile, string Why)? site = UnsuppliableSite(sim);
+            (int Tile, string Why)? site = waiting == null ? UnsuppliableSite(sim) : null;
             if (site.HasValue)
             {
                 int tile = site.Value.Tile;
                 var reach = ReachAdviceCache.For(sim, tile);
                 int go = ReachAdviceCache.GoTile(reach);
-                string line = ReachAdviceCache.Line(reach);
+                string line = ReachAdviceCache.Line(sim, reach);
                 string text = reach.Kind == ReachKind.OneCharger
                     ? $"Site on tile {tile} can't be supplied. Build a charger on tile {reach.Tile} to reach it."
                     : $"Site on tile {tile} can't be supplied: {StallReport.Shorten(site.Value.Why, 100)}";
@@ -535,22 +542,32 @@ namespace KardashevAscent.Presentation.UI
                 if (ReachAdviceCache.NeedsUpgrade(reach))
                     return new Advice { Text = text, ButtonLabel = "Upgrade a robot (G)", ButtonAction = ReachAdviceCache.OpenUpgrades };
                 if (ReachAdviceCache.NeedsWire(reach))
-                    return new Advice { Text = text, ButtonLabel = ReachAdviceCache.WireLabel(reach), ButtonAction = ReachAdviceCache.WireAction(sim, reach) };
-                if (ReachAdviceCache.IsNearCharger(reach))
-                    return new Advice { Text = text, ButtonLabel = ReachAdviceCache.ChargerLabel(reach), ButtonAction = ReachAdviceCache.ChargerAction(sim, reach) };
-                int target = go >= 0 ? go : tile;
-                return new Advice
                 {
-                    Text = text,
-                    ButtonLabel = select != null ? "Go" : null,
-                    ButtonAction = select != null ? (Action)(() => select(target)) : null
-                };
+                    var wire = ReachAdviceCache.PlanWire(sim, reach.Tile);
+                    var wired = new Advice { Text = text, ButtonLabel = wire.Label, ButtonAction = wire.Action };
+                    if (!wire.Building || wire.Label != null) return wired;
+                    waiting = wired;
+                }
+                else
+                {
+                    if (ReachAdviceCache.IsNearCharger(reach))
+                        return new Advice { Text = text, ButtonLabel = ReachAdviceCache.ChargerLabel(reach), ButtonAction = ReachAdviceCache.ChargerAction(sim, reach) };
+                    int target = go >= 0 ? go : tile;
+                    return new Advice
+                    {
+                        Text = text,
+                        ButtonLabel = select != null ? "Go" : null,
+                        ButtonAction = select != null ? (Action)(() => select(target)) : null
+                    };
+                }
             }
 
             // S3b: sites wait for a material the colony lacks. Before S4 and the panel and battery advice, which stay silent meanwhile (day 306: "build 1 more battery yard" 545 times with 20 sites short of lithium)
             Advice sites = SitesShortAdvice.For(sim, sim.BaseTileId, select, showBuild);
             if (sites != null)
                 return sites;
+            if (waiting != null)
+                return waiting;
 
             // S4: most of what the panels make goes unused over a whole day, and the milestone is not met (snoozed by "Not now")
             if (showStorage != null && sim.MilestonesReached >= 1 && sim.MilestonesReached < 10 && DayCurtailShare(sim) > WasteShare && !WasteSnoozed(sim)

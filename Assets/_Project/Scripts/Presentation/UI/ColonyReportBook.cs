@@ -329,12 +329,12 @@ namespace KardashevAscent.Presentation.UI
                 {
                     ReachAdvice reach = ReachAdviceCache.For(sim, dest);
                     int go = ReachAdviceCache.GoTile(reach);
-                    string line = ReachAdviceCache.Line(reach);
+                    string line = ReachAdviceCache.Line(sim, reach);
                     if (line != null) problem.Text += reach.Kind == ReachKind.OneCharger ? " " + line : $" To reach tile {dest}: {line}";
                     if (ReachAdviceCache.IsNearCharger(reach)) { problem.ButtonLabel = ReachAdviceCache.ChargerLabel(reach); problem.Go = ReachAdviceCache.ChargerAction(sim, reach); }
                     else if (go >= 0) { problem.ButtonLabel = $"Go to tile {go}"; problem.Go = () => SelectTile(go); }
                     else if (ReachAdviceCache.NeedsUpgrade(reach)) { problem.ButtonLabel = "Upgrade a robot (G)"; problem.Go = ReachAdviceCache.OpenUpgrades; }
-                    else if (ReachAdviceCache.NeedsWire(reach)) { problem.ButtonLabel = ReachAdviceCache.WireLabel(reach); problem.Go = ReachAdviceCache.WireAction(sim, reach); }
+                    else if (ReachAdviceCache.NeedsWire(reach)) { var wire = ReachAdviceCache.PlanWire(sim, reach.Tile); if (wire.Label != null) { problem.ButtonLabel = wire.Label; problem.Go = wire.Action; } }
                 }
                 list.Add(problem);
             }
@@ -347,7 +347,7 @@ namespace KardashevAscent.Presentation.UI
                         if (site.Site == sim.BaseTileId || list.Count >= max) continue;
                         ReachAdvice reach = ReachAdviceCache.For(sim, site.Site);
                         int go = ReachAdviceCache.GoTile(reach);
-                        string line = ReachAdviceCache.Line(reach);
+                        string line = ReachAdviceCache.Line(sim, reach);
                         string text = reach.Kind == ReachKind.OneCharger
                             ? $"Site on tile {site.Site} can't be supplied. Build a charger on tile {reach.Tile} to reach it."
                             : $"Site on tile {site.Site} can't be supplied: {StallReport.Shorten(site.Problem, 100)}" + (line != null ? $" ({line})" : "");
@@ -355,7 +355,7 @@ namespace KardashevAscent.Presentation.UI
                         var problem = new Problem { Text = text, ButtonLabel = "Go", Go = () => SelectTile(target) };
                         if (ReachAdviceCache.IsNearCharger(reach)) { problem.ButtonLabel = ReachAdviceCache.ChargerLabel(reach); problem.Go = ReachAdviceCache.ChargerAction(sim, reach); }
                         if (ReachAdviceCache.NeedsUpgrade(reach)) { problem.ButtonLabel = "Upgrade a robot (G)"; problem.Go = ReachAdviceCache.OpenUpgrades; }
-                        else if (ReachAdviceCache.NeedsWire(reach)) { problem.ButtonLabel = ReachAdviceCache.WireLabel(reach); problem.Go = ReachAdviceCache.WireAction(sim, reach); }
+                        else if (ReachAdviceCache.NeedsWire(reach)) { var wire = ReachAdviceCache.PlanWire(sim, reach.Tile); if (wire.Label != null) { problem.ButtonLabel = wire.Label; problem.Go = wire.Action; } }
                         list.Add(problem);
                     }
             }
