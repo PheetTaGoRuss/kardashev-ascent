@@ -145,7 +145,7 @@ namespace KardashevAscent.Presentation.UI
             bool outOfReach = reach.Kind != ReachKind.Nothing && reach.Kind != ReachKind.InReach;
             if (stop != null || outOfReach)
             {
-                string line = outOfReach ? ReachAdviceCache.Line(reach) : null;
+                string line = outOfReach ? ReachAdviceCache.Line(sim, reach) : null;
                 advice.Text += $" Nearest {name}: {where}. {line}{(line != null && stop != null ? " " : "")}{stop}".TrimEnd();
                 if (outOfReach && Unreachable(reach)) { far.Is = true; far.Where = where; far.Line = line; far.Chargers = reach.Chargers; }
                 int go = ReachAdviceCache.GoTile(reach);
@@ -156,8 +156,9 @@ namespace KardashevAscent.Presentation.UI
                 }
                 else if (outOfReach && ReachAdviceCache.NeedsWire(reach))
                 {
-                    advice.ButtonLabel = ReachAdviceCache.WireLabel(reach);
-                    advice.ButtonAction = ReachAdviceCache.WireAction(sim, reach);
+                    ReachAdviceCache.WirePlan wire = ReachAdviceCache.PlanWire(sim, reach.Tile);
+                    advice.ButtonLabel = wire.Label;
+                    advice.ButtonAction = wire.Action;
                 }
                 else if (outOfReach && ReachAdviceCache.IsNearCharger(reach))
                 {
@@ -285,7 +286,7 @@ namespace KardashevAscent.Presentation.UI
             bool outOfReach = reach.Kind != ReachKind.Nothing && reach.Kind != ReachKind.InReach;
             if (outOfReach)
             {
-                string line = ReachAdviceCache.Line(reach);
+                string line = ReachAdviceCache.Line(sim, reach);
                 advice.Text += $" No {name} found yet. {where} is a likely spot to survey. {line}".TrimEnd();
                 if (Unreachable(reach)) { far.Is = true; far.Where = where.Substring(0, 1).ToLowerInvariant() + where.Substring(1); far.Line = line; far.Chargers = reach.Chargers; }
                 int go = ReachAdviceCache.GoTile(reach);
@@ -296,8 +297,9 @@ namespace KardashevAscent.Presentation.UI
                 }
                 else if (ReachAdviceCache.NeedsWire(reach))
                 {
-                    advice.ButtonLabel = ReachAdviceCache.WireLabel(reach);
-                    advice.ButtonAction = ReachAdviceCache.WireAction(sim, reach);
+                    ReachAdviceCache.WirePlan wire = ReachAdviceCache.PlanWire(sim, reach.Tile);
+                    advice.ButtonLabel = wire.Label;
+                    advice.ButtonAction = wire.Action;
                 }
                 else if (ReachAdviceCache.IsNearCharger(reach))
                 {
@@ -521,6 +523,45 @@ namespace KardashevAscent.Presentation.UI
             return head + $" Enough {name}: the sites will switch to it after 7 days stuck (or at once when nothing is paid in yet).";
         }
 
+        enum SaltState { Ordered, Minable, Blocked, Unsurveyed, None }
+
+        /// <summary>
+        /// Where salt can come from now: a mine order that exists; else the base tile or the nearest known salt tile that has no <c>MiningBlocker</c> and that robots can reach;
+        /// else the first known one that is blocked; else none is known (on this world, or not yet surveyed).
+        /// </summary>
+        static SaltState SaltSource(IPlanetSimulation sim, int home, out int tile, out string why)
+        {
+            tile = -1; why = null;
+            DepositMap map = sim.Deposits;
+            if (map == null || home < 0) return SaltState.Unsurveyed;
+            tile = NextStepAdvisor.MiningTile(sim, home, Material.Salt);
+            if (tile >= 0) return SaltState.Ordered;
+            bool atHome = map.IsKnown(home, Material.Salt) && map.GradeOf(home, Material.Salt) > 0.0 && !map.IsExhausted(home, Material.Salt) && sim.IsOpenGround(home);
+            int blocked = -1; string blockedWhy = null;
+            foreach (int t in new[] { atHome ? home : -1, Nearest(sim, home, Material.Salt).Tile })
+            {
+                if (t < 0) continue;
+                string stop = sim.MiningBlocker(t, Material.Salt);
+                if (stop == null && t != home)
+                {
+                    ReachAdvice reach = ReachAdviceCache.For(sim, t);
+                    if (reach.Kind != ReachKind.Nothing && reach.Kind != ReachKind.InReach) stop = "Robots cannot reach it yet.";
+                }
+                if (stop == null) { tile = t; return SaltState.Minable; }
+                if (blocked < 0) { blocked = t; blockedWhy = stop; }
+            }
+            if (blocked >= 0) { tile = blocked; why = blockedWhy; return SaltState.Blocked; }
+            return WorldHas(sim, Material.Salt) ? SaltState.Unsurveyed : SaltState.None;
+        }
+
+        /// <summary>Order salt mining on the tile; a far mine also gets a base stock, so hauls bring the salt to the cell.</summary>
+        static void MineSalt(IPlanetSimulation sim, int home, int tile, Action<int> select, double kg)
+        {
+            if (tile != home) select?.Invoke(tile);
+            if (!sim.IsMiningOrdered(tile, Material.Salt)) sim.OrderMining(tile, Material.Salt);
+            if (tile != home && sim.StockTarget(home, Material.Salt) <= 0.0) sim.SetStockTarget(home, Material.Salt, Math.Max(StockTargetKg(Material.Salt), kg));
+        }
+
         /// <summary>
         /// What the sodium cell needs, read from the recipes and blockers (<c>Refining.Of</c>, <c>RefineryBlocker</c>): its input (salt, else rock), where that comes from, and a free slot
         /// that touches the Workshop. The first missing input comes back as a button (label and action); null when none is missing. Unlocks are not repeated here: the caller has checked them.
@@ -679,14 +720,16 @@ namespace KardashevAscent.Presentation.UI
 
         /// <summary>
         /// need = sum of <c>StandInNeedKg(tile, slot, Sodium)</c> over sites waiting on lithium, minus sodium in stock; rate = <c>Refining.Of(process).OutputKg / Hours</c> times
-        /// <c>RefineryCount(Electrolyser)</c>, where the process is SodiumFromSalt when its <c>RefineBlocker</c> is null or salt is in stock, else SodiumFromRock;
+        /// <c>RefineryCount(Electrolyser)</c>, where the process is SodiumFromSalt when its <c>RefineBlocker</c> is null, salt is in stock, or salt is being mined or can be mined now, else SodiumFromRock;
         /// days = need / rate / 24 (0 with nothing missing, infinity with no cell).
         /// </summary>
         public static BacklogInfo SodiumBacklog(IPlanetSimulation sim)
         {
             if (sim == null) return null;
             double need = Math.Max(0.0, StandInNeed(sim, Material.Lithium, Material.Sodium, -1, -1, out _));
-            bool salt = sim.RefineBlocker(RefineProcess.SodiumFromSalt) == null || sim.Materials[Material.Salt] > 1e-9;
+            SaltState source = SaltSource(sim, sim.BaseTileId, out _, out _);
+            bool salt = sim.RefineBlocker(RefineProcess.SodiumFromSalt) == null || sim.Materials[Material.Salt] > 1e-9
+                        || source == SaltState.Ordered || source == SaltState.Minable;
             RefineProcess process = salt ? RefineProcess.SodiumFromSalt : RefineProcess.SodiumFromRock;
             RefineRecipe r = Refining.Of(process);
             int cells = sim.RefineryCount(RefineryKind.Electrolyser);
@@ -703,7 +746,7 @@ namespace KardashevAscent.Presentation.UI
         /// <summary>
         /// The lithium card with the stand-in path on, cut to two lines: "N sites wait for lithium (need X)" and the single current step with its numbers, one button.
         /// The long text the stand-in step built (reach, batch, sodium, salt, rock) moves to the tooltip. Steps, first missing one wins: build the cell; its inputs (salt, else rock);
-        /// the backlog (more than <see cref="BacklogDays"/>); the running or queued batch; queue a batch.
+        /// salt that can be mined while none is ordered; a salt batch for an idle cell; the backlog (more than <see cref="BacklogDays"/>); the running or queued batch; queue a batch (rock only when no salt can be had).
         /// </summary>
         static void LithiumCard(IPlanetSimulation sim, int home, Action<int> select, Action<BuildingType> showBuild, double shortKg, NextStepAdvisor.Advice advice, Far far)
         {
@@ -742,18 +785,43 @@ namespace KardashevAscent.Presentation.UI
                 bool queued = false;
                 foreach (RefineProcess q in sim.RefineQueue)
                     if (Refining.Of(q).Output == Material.Sodium) queued = true;
+                SaltState salt = SaltSource(sim, home, out int saltTile, out string saltWhy);
                 RefineProcess? queueable = null;
                 if (sim.RefineBlocker(RefineProcess.SodiumFromSalt) == null) queueable = RefineProcess.SodiumFromSalt;
-                else if (sim.RefineBlocker(RefineProcess.SodiumFromRock) == null) queueable = RefineProcess.SodiumFromRock;
+                else if (salt != SaltState.Ordered && salt != SaltState.Minable && sim.RefineBlocker(RefineProcess.SodiumFromRock) == null) queueable = RefineProcess.SodiumFromRock;
                 double wholeKg = Math.Max(b.NeedKg, shortKg * StandIns.SodiumPerLithiumKg);
                 string needs = CellNeeds(sim, home, select, wholeKg, out string inLabel, out Action inAction, out string brief);
                 if (needs != null) tip += " " + needs;
-                if (left < 0.0 && !queued && !queueable.HasValue)
+                RefineRecipe saltRecipe = Refining.Of(RefineProcess.SodiumFromSalt);
+                double saltNeed = Math.Max(b.MissingKg, saltRecipe.OutputKg) * saltRecipe.InputKg / saltRecipe.OutputKg;
+                bool saltShort = sim.Materials[Material.Salt] < saltNeed - 1e-9;
+                bool saltSaid = false;
+                if (salt == SaltState.Minable && saltShort)
                 {
-                    step += " " + (brief ?? sim.RefineBlocker(RefineProcess.SodiumFromSalt) ?? sod + ".");
-                    label = inLabel; action = inAction;
+                    // salt that can be mined now comes before the backlog, the batch and the queue: without it only the slow rock recipe runs
+                    bool here = saltTile == home;
+                    step += $" {sod}. " + (here ? "Mine salt on your tile." : $"Nearest salt is tile {saltTile}.");
+                    label = here ? "Mine salt" : "Go and mine salt";
+                    action = () => MineSalt(sim, home, saltTile, select, saltNeed);
+                    saltSaid = true;
                 }
-                else if (b.Days > BacklogDays)
+                else if (left < 0.0 && !queued && !queueable.HasValue)
+                {
+                    if (salt != SaltState.Ordered)
+                    {
+                        step += " " + (brief ?? sim.RefineBlocker(RefineProcess.SodiumFromSalt) ?? sod + ".");
+                        label = inLabel; action = inAction;
+                    }
+                    else if (saltTile != home && sim.StockTarget(home, Material.Salt) <= 0.0)
+                    {
+                        step += $" {sod}; salt is mined on tile {saltTile}: keep a stock at the base.";
+                        label = "Keep salt at base"; action = () => MineSalt(sim, home, saltTile, null, saltNeed);
+                    }
+                    else
+                        step += $" {sod}; salt is being mined on tile {saltTile}: wait.";
+                    saltSaid = true;
+                }
+                else if (b.Days > BacklogDays && !(left < 0.0 && !queued && queueable == RefineProcess.SodiumFromSalt))   // an idle cell with salt in stock is queued first
                 {
                     // the backlog wins over "batch running / queued", and says both
                     string status = left >= 0.0 ? $"{sod}; batch running, {DaysLeft(left)}. " : queued ? $"{sod}; batch queued. " : "";
@@ -762,15 +830,22 @@ namespace KardashevAscent.Presentation.UI
                     string head = status.Length > 0 ? $"Backlog {days} days with {cellsText}:" : $"Sodium backlog: {days} days with {cellsText}.";
                     RefineRecipe rr = Refining.Of(b.Process);
                     tip += $" Backlog: need {b.NeedKg:#,0.#} kg minus {b.HaveKg:#,0.#} kg in stock; {rr.Name} makes {rr.OutputKg:0.#} kg in {rr.Hours:0.#} h per cell ({b.KgPerHourPerCell:0.###} kg/h), {cellsText}.";
-                    if (WorkshopWithoutCell(sim, out int wt, out int ws))
+                    if (WorkshopWithoutCell(sim, out int wt, out int ws) && CellSlotNextTo(sim, wt, ws) >= 0)
                     {
                         step = status + head + (status.Length > 0 ? " build an electrolysis cell touching the new Workshop." : " Build an electrolysis cell touching the new Workshop.");
                         label = cellLabel; action = () => PlaceCellNextTo(sim, wt, ws, advice);
                     }
-                    else
+                    else if (FindWorkshopSpot(sim, home, out int shopTile, out int shopSlot))
                     {
                         step = status + head + (status.Length > 0 ? " build another Robot Workshop and an electrolysis cell touching it." : " Build another Robot Workshop and an electrolysis cell touching it.");
-                        label = "Build Workshop"; action = () => PlaceWorkshopSpot(sim, home, advice);
+                        label = "Build Workshop"; action = () => PresetAt(sim, BuildMode.Workshop, shopTile, shopSlot);
+                    }
+                    else
+                    {
+                        ReachAdviceCache.WirePlan wire = WireForWorkshop(sim, home);
+                        step = status + head + (wire != null ? " No powered tile has room for another Workshop and cell. " + wire.Line
+                            : " No room for another Workshop and cell: no powered tile has the free slots, and no wire can be ordered to a tile next to the grid that has them.");
+                        label = wire?.Label; action = wire?.Action;
                     }
                 }
                 else if (left >= 0.0)
@@ -782,6 +857,11 @@ namespace KardashevAscent.Presentation.UI
                     RefineProcess go = queueable.Value;
                     step += $" {sod}; queue a batch.";
                     label = "Queue sodium"; action = () => sim.OrderRefine(go);
+                }
+                if (!saltSaid && saltShort)
+                {
+                    if (salt == SaltState.Blocked) step += $" Salt on tile {saltTile} is blocked: {saltWhy}";
+                    else if (salt == SaltState.Unsurveyed) step += " No salt is known: survey for it.";
                 }
             }
             advice.Text = line1 + "\n" + step;
@@ -870,7 +950,8 @@ namespace KardashevAscent.Presentation.UI
             if (site != null && site.Site != null) site.SetSelected(slot);
         }
 
-        static void PlaceCellNextTo(IPlanetSimulation sim, int wTile, int wSlot, NextStepAdvisor.Advice advice)
+        /// <summary>The first slot of the Workshop's tile where a cell can be placed now touching it, or -1.</summary>
+        static int CellSlotNextTo(IPlanetSimulation sim, int wTile, int wSlot)
         {
             TileSite site = SiteAt(sim, wTile);
             List<int> wf = sim.FootprintFor(BuildingType.Workshop, wTile, wSlot);
@@ -878,26 +959,58 @@ namespace KardashevAscent.Presentation.UI
             {
                 if (sim.GetBuilding(wTile, c) != BuildingType.None || !sim.CanPlace(BuildingType.Electrolyser, wTile, c) || sim.RefineryBlocker(BuildingType.Electrolyser, wTile, c) != null) continue;
                 List<int> cf = sim.FootprintFor(BuildingType.Electrolyser, wTile, c);
-                if (Overlap(cf, wf) || !Touching(site, wf, cf)) continue;
-                PresetAt(sim, BuildMode.Electrolyser, wTile, c);
-                return;
+                if (!Overlap(cf, wf) && Touching(site, wf, cf)) return c;
             }
-            if (advice != null) advice.Result = $"No free slot touches the Workshop on tile {wTile}.";
+            return -1;
         }
 
-        static void PlaceWorkshopSpot(IPlanetSimulation sim, int home, NextStepAdvisor.Advice advice)
+        static void PlaceCellNextTo(IPlanetSimulation sim, int wTile, int wSlot, NextStepAdvisor.Advice advice)
         {
-            if (FindWorkshopSpot(sim, home, out int tile, out int slot))
-                PresetAt(sim, BuildMode.Workshop, tile, slot);
+            int c = CellSlotNextTo(sim, wTile, wSlot);
+            if (c >= 0)
+                PresetAt(sim, BuildMode.Electrolyser, wTile, c);
             else if (advice != null)
-                advice.Result = "No powered tile near the base has room for a Workshop with a cell beside it.";
+                advice.Result = $"No free slot touches the Workshop on tile {wTile}.";
         }
 
         /// <summary>The base tile first, then the nearest powered tile (searched outward, at most 8 tiles and 400 visited): the first tile with a Workshop slot that leaves a free cell slot touching it.</summary>
         static bool FindWorkshopSpot(IPlanetSimulation sim, int home, out int tile, out int slot)
         {
             tile = slot = -1;
-            if (home < 0 || sim.Sphere == null) return false;
+            foreach (int t in Around(sim, home))
+                if (sim.IsPowered(t) && BestWorkshopSlot(sim, t, true, out slot)) { tile = t; return true; }
+            slot = -1;
+            return false;
+        }
+
+        /// <summary>
+        /// No powered tile has room: the wire step toward a tile next to the grid that would have room once powered (one whose wire is being built comes first, so a second one is not ordered),
+        /// or null when there is none.
+        /// </summary>
+        static ReachAdviceCache.WirePlan WireForWorkshop(IPlanetSimulation sim, int home)
+        {
+            ReachAdviceCache.WirePlan first = null;
+            foreach (int t in Around(sim, home))
+            {
+                if (sim.IsPowered(t) || !NextToGrid(sim, t) || !BestWorkshopSlot(sim, t, false, out _)) continue;
+                ReachAdviceCache.WirePlan plan = ReachAdviceCache.PlanWire(sim, t);
+                if (plan.Building) return plan;
+                if (first == null && plan.Label != null) first = plan;
+            }
+            return first;
+        }
+
+        static bool NextToGrid(IPlanetSimulation sim, int tile)
+        {
+            foreach (int n in sim.Sphere.Neighbors[tile])
+                if (sim.IsPowered(n)) return true;
+            return false;
+        }
+
+        /// <summary>The tiles outward from the base, nearest first (at most 8 tiles out and 400 tiles).</summary>
+        static IEnumerable<int> Around(IPlanetSimulation sim, int home)
+        {
+            if (home < 0 || sim.Sphere == null) yield break;
             var seen = new HashSet<int> { home };
             var queue = new Queue<(int Tile, int Depth)>();
             queue.Enqueue((home, 0));
@@ -906,32 +1019,42 @@ namespace KardashevAscent.Presentation.UI
             {
                 var (t, depth) = queue.Dequeue();
                 visited++;
-                if ((t == home || sim.IsPowered(t)) && BestWorkshopSlot(sim, t, out slot)) { tile = t; return true; }
+                yield return t;
                 if (depth >= 8) continue;
                 var near = new List<int>(sim.Sphere.Neighbors[t]);
                 near.Sort();
                 foreach (int n in near)
                     if (seen.Add(n)) queue.Enqueue((n, depth + 1));
             }
-            slot = -1;
-            return false;
         }
 
-        /// <summary>The free Workshop slot of the tile with the most free cell slots touching its footprint (a tie goes to the lower slot); false with no room for a cell.</summary>
-        static bool BestWorkshopSlot(IPlanetSimulation sim, int tile, out int best)
+        static bool FreeSlots(IPlanetSimulation sim, int tile, List<int> footprint)
+        {
+            foreach (int s in footprint)
+                if (sim.GetBuilding(tile, s) != BuildingType.None) return false;
+            return true;
+        }
+
+        /// <summary>
+        /// The Workshop slot of the tile with the most free cell footprints touching it (a tie goes to the lower slot); false with no room for both. The cell's room is judged by free slots,
+        /// because <c>CanPlace</c> refuses a cell until a Workshop touches it. With <paramref name="powered"/> false the tile is judged as it would be once wired (free open land).
+        /// </summary>
+        static bool BestWorkshopSlot(IPlanetSimulation sim, int tile, bool powered, out int best)
         {
             best = -1;
             TileSite site = SiteAt(sim, tile);
-            if (site == null) return false;
+            if (site == null || !Terrains.IsBuildableLand(sim.GetTile(tile).Terrain) || !sim.IsOpenGround(tile)) return false;
             var cellFoot = new List<List<int>>();
             for (int c = 0; c < sim.SlotCount(tile); c++)
-                if (sim.GetBuilding(tile, c) == BuildingType.None && sim.CanPlace(BuildingType.Electrolyser, tile, c))
-                    cellFoot.Add(sim.FootprintFor(BuildingType.Electrolyser, tile, c));
+            {
+                List<int> cf = sim.FootprintFor(BuildingType.Electrolyser, tile, c);
+                if (FreeSlots(sim, tile, cf)) cellFoot.Add(cf);
+            }
             int bestCount = 0;
             for (int s = 0; s < sim.SlotCount(tile); s++)
             {
-                if (sim.GetBuilding(tile, s) != BuildingType.None || !sim.CanPlace(BuildingType.Workshop, tile, s)) continue;
                 List<int> wf = sim.FootprintFor(BuildingType.Workshop, tile, s);
+                if (!FreeSlots(sim, tile, wf) || (powered && !sim.CanPlace(BuildingType.Workshop, tile, s))) continue;
                 int count = 0;
                 foreach (List<int> cf in cellFoot)
                     if (!Overlap(cf, wf) && Touching(site, wf, cf)) count++;

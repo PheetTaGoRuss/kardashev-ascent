@@ -102,7 +102,7 @@ namespace KardashevAscent.Presentation.UI
                 reachText = new Label(); reachText.AddToClassList("caption"); reachText.AddToClassList("wrap"); reachText.style.flexShrink = 1; reachText.style.flexGrow = 1;
                 reachGo = new Button(() => { if (reachGoTile < 0) return; if (reachGoBuild) ReachAdviceCache.BuildCharger(runner != null ? runner.Simulation : null, reachGoTile); else if (picker != null) picker.Select(reachGoTile); }) { text = "Go" }; reachGo.AddToClassList("small-button");
                 reachWorkshop = new Button(ReachAdviceCache.OpenUpgrades) { text = "Upgrade a robot (G)" }; reachWorkshop.AddToClassList("small-button"); reachWorkshop.style.display = DisplayStyle.None;
-                reachWire = new Button(() => { var sm = runner != null ? runner.Simulation : null; if (sm != null) ReachAdviceCache.Wire(sm, reachWireAdvice.Tile); }) { text = "Wire tile" }; reachWire.AddToClassList("small-button"); reachWire.style.display = DisplayStyle.None;
+                reachWire = new Button(() => { var sm = runner != null ? runner.Simulation : null; if (sm != null) ReachAdviceCache.PlanWire(sm, reachWireAdvice.Tile).Action?.Invoke(); }) { text = "Wire tile" }; reachWire.AddToClassList("small-button"); reachWire.style.display = DisplayStyle.None;
                 reachRow.Add(reachText); reachRow.Add(reachGo); reachRow.Add(reachWorkshop); reachRow.Add(reachWire);
                 foreach (VisualElement e in new VisualElement[] { measuredMore, measuredText, measuredHead, storageMore, storageText, storageHead, weatherForecast, weatherNow, weatherHead, reachRow, heatText, supplyText })
                     parent.Insert(at, e);
@@ -626,10 +626,11 @@ namespace KardashevAscent.Presentation.UI
                 w.AddToClassList("small-button");
                 line.Add(w);
             }
-            if (ReachAdviceCache.NeedsWire(wire))
+            IPlanetSimulation wireSim = runner != null ? runner.Simulation : null;
+            ReachAdviceCache.WirePlan plan = ReachAdviceCache.NeedsWire(wire) ? ReachAdviceCache.PlanWire(wireSim, wire.Tile) : null;
+            if (plan != null && plan.Label != null)
             {
-                IPlanetSimulation wireSim = runner != null ? runner.Simulation : null;
-                var w = new Button(ReachAdviceCache.WireAction(wireSim, wire)) { text = ReachAdviceCache.WireLabel(wire) };
+                var w = new Button(plan.Action) { text = plan.Label };
                 w.AddToClassList("small-button");
                 line.Add(w);
             }
@@ -648,7 +649,7 @@ namespace KardashevAscent.Presentation.UI
                 wire = answer;
                 go = ReachAdviceCache.GoTile(answer);
                 upgrade = ReachAdviceCache.NeedsUpgrade(answer);
-                string line = ReachAdviceCache.Line(answer);
+                string line = ReachAdviceCache.Line(sim, answer);
                 if (line != null) warning += " " + line;
             }
             catch (Exception e) { Debug.LogWarning("ReachOpener failed for tile " + tile + ": " + e.Message); }
@@ -798,6 +799,7 @@ namespace KardashevAscent.Presentation.UI
             reachGoBuild = false;
             bool upgrade = false;
             bool wire = false;
+            string wireLabel = null;
             if (stuck)
             {
                 try
@@ -805,10 +807,11 @@ namespace KardashevAscent.Presentation.UI
                     var answer = ReachAdviceCache.For(sim, tile);
                     reachWireAdvice = answer;
                     reachGoBuild = ReachAdviceCache.IsNearCharger(answer);
-                    wire = ReachAdviceCache.NeedsWire(answer);
+                    wireLabel = ReachAdviceCache.NeedsWire(answer) ? ReachAdviceCache.PlanWire(sim, answer.Tile).Label : null;
+                    wire = wireLabel != null;
                     reachGoTile = ReachAdviceCache.GoTile(answer);
                     upgrade = ReachAdviceCache.NeedsUpgrade(answer);
-                    text = answer.Kind == ReachKind.OneCharger ? "Out of reach. " + ReachAdviceCache.Line(answer) : ReachAdviceCache.Line(answer);
+                    text = answer.Kind == ReachKind.OneCharger ? "Out of reach. " + ReachAdviceCache.Line(sim, answer) : ReachAdviceCache.Line(sim, answer);
                 }
                 catch (Exception e) { Debug.LogWarning("ReachOpener failed for tile " + tile + ": " + e.Message); }
             }
@@ -820,7 +823,7 @@ namespace KardashevAscent.Presentation.UI
             if (reachWire != null)
             {
                 reachWire.style.display = wire && !string.IsNullOrEmpty(text) ? DisplayStyle.Flex : DisplayStyle.None;
-                if (wire) reachWire.text = ReachAdviceCache.WireLabel(reachWireAdvice);
+                if (wire) reachWire.text = wireLabel;
             }
         }
 

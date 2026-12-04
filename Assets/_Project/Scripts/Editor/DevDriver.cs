@@ -574,7 +574,13 @@ namespace KardashevAscent.EditorTools
                         var advSim = Runner()?.Simulation;
                         if (advSim != null) Log(KardashevAscent.Presentation.UI.NextStepAdvisor.DescribeRobotRule(advSim));
                         if (shown)
+                        {
+                            bool wireButton = advSim != null && button.text != null && button.text.StartsWith("Wire", StringComparison.Ordinal);
+                            int wiresBefore = wireButton ? System.Linq.Enumerable.Count(advSim.WireLinks()) : 0;
+                            if (wireButton) KardashevAscent.Presentation.UI.ReachAdviceCache.LastWireMessage = null;
                             using (var e = UnityEngine.UIElements.NavigationSubmitEvent.GetPooled()) { e.target = button; button.SendEvent(e); }
+                            if (wireButton) Log($"WIRE result=\"{KardashevAscent.Presentation.UI.ReachAdviceCache.LastWireMessage ?? "-"}\" wires={wiresBefore}->{System.Linq.Enumerable.Count(advSim.WireLinks())} poweredTiles={advSim.PoweredTileCount}");
+                        }
                         return true;
                     }
                     Log("NEXTSTEP none");
