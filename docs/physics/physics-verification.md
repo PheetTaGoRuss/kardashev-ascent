@@ -795,3 +795,15 @@ Code: `Simulation/Planet/ReliefScale.cs`, `Simulation/Logistics/HaulPhysics.cs`;
 - Every other world: Earth's relief times g_earth / g (h proportional to 1/g, the first-order rule for the height a mountain of rock can reach, set by the strength of rock against its own weight) **[assumption, cite: e.g. Weisskopf's estimate of the maximum mountain height; to be replaced by real topography where it exists]**.
 - Climbing energy is potential energy $E = m g \Delta h / \eta$, uphill only, no regeneration downhill (assumption, MO-04); water tiles are at height 0 (boats stay at sea level). The robots pay a share of it, 0.15 (game rule, TBD, see KI-42): the true value would drain the starting robots' batteries on the first hill.
 - Energy conservation: the 60-day energy runs and the energy ledger tests still close with the climb on (the climb is drawn from the robot's own battery, which is charged from the grid).
+
+## Viridia's clouds against real surface sunlight (2026-12-04)
+
+Test: `ViridiaInsolationTests`. Yearly mean on level ground at 20 deg N (record Viridia lands at 19.8 deg N), kWh/m²/day. Real figures: NASA POWER 25-year climatology 2001-2025, `ALLSKY_SFC_SW_DWN` and `CLRSKY_SFC_SW_DWN`, mean of 8 longitudes (`tools/nasa_power/cache/cloud_points.json`).
+
+| | clear sky | with clouds |
+|---|---|---|
+| NASA POWER, 20 deg N | 6.58 | 5.64 |
+| game, record Viridia (landing tile) | 6.46 | 5.53 |
+| game, clouds "none" (no cloud factor, no NASA haze change) | 6.89 | 6.89 |
+
+Conclusion: Earth's clouds in the game take what the real record says (cloud share 0.856 against 0.857), about 2 % below the real surface figure. Viridia is simply cloudy; the cloud factor is unchanged. A world without clouds gets 25 % more light than record Viridia.
