@@ -232,18 +232,25 @@ namespace KardashevAscent.Simulation.Tests.Robots
             TestColony.AddCharger(sim, far);
             foreach (Robot q in sim.Workforce.Robots) q.Tile = far;   // all of them stranded at the far charger
             sim.MovementEnabled = true;
-            bool leftFar = false;
+            bool leftFar = false, returningSeen = false;
             int offChain = 0;
             void Watch()
             {
                 foreach (Robot q in sim.Workforce.Robots)
                 {
                     leftFar |= q.Tile != far;
+                    if (q.State == RobotState.Returning)
+                    {
+                        returningSeen = true;   // counted apart from idle in the robot-time breakdown (2026-12-05)
+                        Assert.AreEqual(q.RelocateTo, q.ReturningVia, "a returning robot names the next charger it drives to");
+                        Assert.IsTrue(q.ReturningTo.HasValue, "and where it is heading");
+                    }
                     if (q.ReturnGoal.HasValue && q.RelocateTo.HasValue && q.RelocateTo.Value != mid && q.RelocateTo.Value != sim.BaseTileId) offChain++;
                 }
             }
             for (int i = 0; i < 4 * 6; i++) { sim.Tick(0.25); Watch(); }   // no work anywhere: only the head-back move sends them home
             Assert.AreEqual(headBack, leftFar, headBack ? "stranded robots set off for home after the hour's wait" : "with the move off they stay at the far charger");
+            Assert.AreEqual(headBack, returningSeen, headBack ? "on the way they count as returning, not idle" : "a robot that stays is idle, not returning");
             if (!headBack) return;
             int near = LandNeighbour(sim, sim.BaseTileId);
             Assert.IsTrue(sim.OrderSurvey(near), "work turns up at the base");

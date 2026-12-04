@@ -215,14 +215,15 @@ namespace KardashevAscent.Presentation.UI
         void Refresh(IPlanetSimulation sim)
         {
             Workforce w = sim.Workforce;
-            int working = 0;
+            int working = 0, returning = 0;
             foreach (Robot r in w.Robots)
                 if (r.State == RobotState.Working) working++;
+                else if (r.State == RobotState.Returning) returning++;
             subtitle.text = $"{toggleKey}: close";
             int blocked = w.Tasks.Count(TaskState.Blocked), help = w.Tasks.Count(TaskState.AssistanceNeeded);
             StallReport stall = StallReport.Of(sim);
             bool shortOf = !sim.ConstructionShortfall.IsEmpty;
-            summary.text = $"{w.Robots.Count} robots · {working} working · {sim.ConstructionQueueCount} sites" +
+            summary.text = $"{w.Robots.Count} robots · {working} working" + (returning > 0 ? $" · {returning} returning" : "") + $" · {sim.ConstructionQueueCount} sites" +
                            (shortOf ? " · short" : "") + (stall.Count > 0 ? $" · {stall.Count} order{(stall.Count == 1 ? "" : "s")} stuck" : "");
             summary.tooltip = stall.Count > 0 ? stall.Describe() + "\nClick to jump to the task list." : "";
             if (chargerWait != null)
@@ -516,7 +517,7 @@ namespace KardashevAscent.Presentation.UI
         {
             switch (f)
             {
-                case RobotFilter.Active: return r.State == RobotState.Working || r.State == RobotState.Idle;
+                case RobotFilter.Active: return r.State == RobotState.Working || r.State == RobotState.Idle || r.State == RobotState.Returning;
                 case RobotFilter.Charging: return r.State == RobotState.Charging;
                 case RobotFilter.Maintenance: return r.State == RobotState.Maintenance;
                 case RobotFilter.Disabled: return r.State == RobotState.Shutdown;
@@ -1220,6 +1221,8 @@ namespace KardashevAscent.Presentation.UI
             string repairNote = !r.NeedsMaintenance ? ""
                 : r.Battery.WornOut ? " · battery worn out: waits for a place at the lander"
                 : " · needs repair: waits for a place at the lander";
+            if (r.State == RobotState.Returning)
+                return (r.ReturningTo.HasValue ? $"Returning toward work at tile {r.ReturningTo.Value}" : "Returning toward work") + $": next charger at tile {r.ReturningVia.Value}" + repairNote;
             if (!r.Task.HasValue)
                 return "No task: waiting for work" + repairNote;
             WorkTask t = r.Task.Value;
