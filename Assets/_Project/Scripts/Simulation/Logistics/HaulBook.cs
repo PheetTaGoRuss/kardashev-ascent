@@ -17,6 +17,8 @@ namespace KardashevAscent.Simulation.Logistics
         public int Stage;
         /// <summary>The robot carrying it once loaded (-1 before).</summary>
         public int RobotId = -1;
+        /// <summary>Mixed loads (2026-12-05): a load that rides along with another haul on the same route (the lead), picked up and dropped with it; -1 for a haul with its own task.</summary>
+        public int LeadId = -1;
         /// <summary>The stops (chargers and shelters) the haul is staged through, from the plan made when it was ordered or last checked (not saved: a load re-plans).</summary>
         public List<int> Stops = new List<int>();
         /// <summary>Why the plan no longer holds (a stop lost power, no chain fits the battery), or null. A blocked haul is not offered to robots.</summary>

@@ -27,6 +27,9 @@ namespace KardashevAscent.Simulation.Game
         /// <summary>Mines push their output home when it makes a full load (on by default; tests of a full store turn it off).</summary>
         public bool MinePushEnabled { get; set; } = true;
 
+        /// <summary>Loads on the same route ride along with a haul (see LoadRiders); off only for comparisons.</summary>
+        public bool MixedLoadsEnabled { get; set; } = true;
+
         /// <summary>What this robot carries, kg: its base payload times its transport capacity.</summary>
         double PayloadKg(Robot r) => BasePayloadKg * r.Attribute(RobotAttribute.TransportCapacity);
 
@@ -83,12 +86,13 @@ namespace KardashevAscent.Simulation.Game
             foreach (HaulOrder o in new List<HaulOrder>(haulBook.Orders))
             {
                 if (o.Stage != 1) continue;
+                if (o.LeadId >= 0 && !haulBook.Orders.Any(l => l.Id == o.LeadId && l.Stage == 1 && l.RobotId == o.RobotId && l.LeadId < 0)) o.LeadId = -1;   // its lead is gone: it is a haul of its own
                 if (Workforce.GetRobot(o.RobotId) == null)
                 {
                     inventories.Move(PlaceId.Cargo(o.RobotId), PlaceId.Depot(o.FromTile), o.Material, o.Kg);
                     haulBook.Remove(o.Id);
                 }
-                else if (Workforce.ReservedRobotFor(HaulTaskOf(o)) == null)
+                else if (o.LeadId < 0 && Workforce.ReservedRobotFor(HaulTaskOf(o)) == null)
                     Workforce.Reserve(o.RobotId, HaulTaskOf(o));
             }
 
@@ -299,14 +303,23 @@ namespace KardashevAscent.Simulation.Game
         double LegChargeShareFor(Robot r)
         {
             HaulOrder o = null;
-            foreach (HaulOrder q in haulBook.Orders) if (q.Stage == 1 && q.RobotId == r.Id) { o = q; break; }
+            foreach (HaulOrder q in haulBook.Orders) if (q.Stage == 1 && q.RobotId == r.Id && q.LeadId < 0) { o = q; break; }
             if (o == null || Routes == null || r.Tile == o.ToTile) return 0.0;
+            return LegShareFor(r, o, CargoKg(r));
+        }
+
+        /// <summary>Everything the robot carries, kg (a lead haul and the loads riding with it).</summary>
+        double CargoKg(Robot r) => inventories.MassAt(PlaceId.Cargo(r.Id));
+
+        /// <summary>The share of a full battery the next leg of a loaded haul takes with this much aboard (see LegChargeShareFor), 0 when this tile is not on the haul.</summary>
+        double LegShareFor(Robot r, HaulOrder o, double cargoKg)
+        {
             int idx = o.Stops.IndexOf(r.Tile);
             if (idx < 0 && r.Tile != o.FromTile) return 0.0;
             int next = idx >= 0 && idx + 1 < o.Stops.Count ? o.Stops[idx + 1] : o.ToTile;
             legAnomalyK = ForecastAnomalyK;   // the leg is checked at the forecast air where the weather is known, else the climate
             HaulLeg leg;
-            leg = HaulLegCost(r.Tile, next, o.Kg);
+            leg = HaulLegCost(r.Tile, next, cargoKg);
             if (!leg.Reachable) { legAnomalyK = null; return 0.0; }
             double wh = leg.TotalWh, minC = leg.MinBodyC;
             if (next == o.ToTile)
@@ -329,6 +342,7 @@ namespace KardashevAscent.Simulation.Game
             int i = 0;
             foreach (HaulOrder o in haulBook.Orders)
             {
+                if (o.LeadId >= 0) { i++; continue; }   // a load riding with another haul is moved with it
                 // A robot starts only if the plan still holds: a load not yet picked up whose stops or battery chain failed waits, with its reason.
                 if (o.Stage == 0)
                 {
@@ -396,10 +410,12 @@ namespace KardashevAscent.Simulation.Game
                     o.Kg = moved;
                     o.Stage = 1;
                     o.RobotId = r.Id;
+                    LoadRiders(o, r);
                     Workforce.Reserve(r.Id, HaulTaskOf(o));
                 }
                 else
                 {
+                    DropRiders(o);
                     double moved = inventories.Move(PlaceId.Cargo(o.RobotId), PlaceId.Depot(o.ToTile), o.Material, o.Kg);
                     if (moved > 0.0)
                     {
@@ -427,6 +443,62 @@ namespace KardashevAscent.Simulation.Game
             }
         }
 
+        /// <summary>Loads moved as riders with another haul on the same route (a count for reports).</summary>
+        public int MixedLoadsCarried { get; private set; }
+
+        /// <summary>
+        /// Mixed loads ([rule] 2026-12-05): a robot that has just loaded a haul also takes the other waiting loads from the same depot to the same depot, as far as its payload and the
+        /// battery's chain of legs allow, and drops them with its own. On the bot's worlds lithium and copper went to each build site as their own round trips of 5-20 kg on the same
+        /// routes the rock hauls drove with a 490 kg payload: a fifth of all robot hours. A load that is short at the depot goes as far as it is (the rest is planned again); no robot waits
+        /// for a load that is not there. Away from a charger or shelter a load is added only while the robot's present charge covers the next leg with it aboard.
+        /// </summary>
+        void LoadRiders(HaulOrder lead, Robot r)
+        {
+            if (!MixedLoadsEnabled || lead.WreckId != 0) return;
+            double cargo = CargoKg(r);
+            double limit = Math.Min(PayloadKg(r), FeasiblePayloadKg(lead.FromTile, lead.ToTile, PayloadKg(r)));
+            bool atStop = StagingStops().Contains(lead.FromTile);
+            bool added = false;
+            foreach (HaulOrder q in new List<HaulOrder>(haulBook.Orders))
+            {
+                if (q == lead || q.Stage != 0 || q.RobotId >= 0 || q.WreckId != 0 || q.LeadId >= 0 || q.FromTile != lead.FromTile || q.ToTile != lead.ToTile || q.Blocked != null) continue;
+                WorkTask qt = HaulTaskOf(q);
+                if (Workforce.WorkerOf(qt) != null || Workforce.ReservedRobotFor(qt) != null) continue;   // another robot is on its way for it
+                double room = limit - cargo;
+                if (room <= HaulPlanner.DustKg) break;
+                double take = Math.Min(q.Kg, room);
+                if (!atStop)
+                {
+                    double share = LegShareFor(r, lead, cargo + take);
+                    if (share <= 0.0 || share > r.Battery.StateOfCharge) continue;
+                }
+                double moved = inventories.Move(PlaceId.Depot(q.FromTile), PlaceId.Cargo(r.Id), q.Material, take);
+                if (moved <= 1e-9) continue;
+                q.Kg = moved; q.Stage = 1; q.RobotId = r.Id; q.LeadId = lead.Id;
+                cargo += moved; added = true; MixedLoadsCarried++;
+            }
+            if (added) { HaulPlan plan = PlanHaul(lead.FromTile, lead.ToTile, cargo); if (plan.Feasible) lead.Stops = plan.Stops; }
+        }
+
+        /// <summary>The loads riding with a haul are dropped with it; what the depot has no room for goes back where it came from (mass kept), so no robot is tied to a rider.</summary>
+        void DropRiders(HaulOrder lead)
+        {
+            foreach (HaulOrder q in new List<HaulOrder>(haulBook.Orders))
+            {
+                if (q.LeadId != lead.Id || q.Stage != 1 || q.RobotId != lead.RobotId) continue;
+                double moved = inventories.Move(PlaceId.Cargo(q.RobotId), PlaceId.Depot(q.ToTile), q.Material, q.Kg);
+                if (moved > 0.0)
+                {
+                    haulLedger.RecordMove(q.Material, moved, DistanceKm(q.FromTile, q.ToTile));
+                    flows.Add(TimeHours, FlowStage.Hauled, -1, q.Material, moved);
+                    haulBook.CancelUncounted(q.ToTile, q.Material, moved);
+                }
+                q.Kg -= moved;
+                if (q.Kg > 1e-9) inventories.Move(PlaceId.Cargo(q.RobotId), PlaceId.Depot(q.FromTile), q.Material, q.Kg);
+                haulBook.Remove(q.Id);
+            }
+        }
+
         /// <summary>Straight-line distance between two tile centres, km (a lower bound of the route).</summary>
         double DistanceKm(int a, int b)
         {
@@ -441,7 +513,7 @@ namespace KardashevAscent.Simulation.Game
         {
             state.NextHaulId = haulBook.NextId;
             foreach (HaulOrder o in haulBook.Orders)
-                state.HaulOrders.Add(new HaulOrderRecord { Id = o.Id, FromTile = o.FromTile, ToTile = o.ToTile, Material = o.Material, Kg = o.Kg, Stage = o.Stage, RobotId = o.RobotId, GoAnyway = o.GoAnyway, WreckId = o.WreckId });
+                state.HaulOrders.Add(new HaulOrderRecord { Id = o.Id, FromTile = o.FromTile, ToTile = o.ToTile, Material = o.Material, Kg = o.Kg, Stage = o.Stage, RobotId = o.RobotId, GoAnyway = o.GoAnyway, WreckId = o.WreckId, LeadId = o.LeadId });
             foreach (StockTarget t in haulBook.Targets())
                 state.StockTargets.Add(new StockTargetRecord { Tile = t.Tile, Material = t.Material, Kg = t.Kg });
         }
@@ -455,7 +527,7 @@ namespace KardashevAscent.Simulation.Game
                 if (state.HaulOrders != null)
                     foreach (HaulOrderRecord r in state.HaulOrders)
                         if (r.FromTile >= 0 && r.FromTile < TileCount && r.ToTile >= 0 && r.ToTile < TileCount && r.Kg > 0.0)
-                            orders.Add(new HaulOrder { Id = r.Id, FromTile = r.FromTile, ToTile = r.ToTile, Material = r.Material, Kg = r.Kg, Stage = r.Stage == 1 ? 1 : 0, RobotId = r.RobotId, GoAnyway = state.Version >= 57 && r.GoAnyway, WreckId = state.Version >= 59 ? r.WreckId : 0 });
+                            orders.Add(new HaulOrder { Id = r.Id, FromTile = r.FromTile, ToTile = r.ToTile, Material = r.Material, Kg = r.Kg, Stage = r.Stage == 1 ? 1 : 0, RobotId = r.RobotId, GoAnyway = state.Version >= 57 && r.GoAnyway, WreckId = state.Version >= 59 ? r.WreckId : 0 , LeadId = state.Version >= 80 && r.Stage == 1 ? r.LeadId : -1 });
                 if (state.StockTargets != null)
                     foreach (StockTargetRecord r in state.StockTargets)
                         if (r.Tile >= 0 && r.Tile < TileCount && r.Kg > 0.0)
