@@ -201,6 +201,63 @@ namespace KardashevAscent.Simulation.Tests.Robots
             Assert.IsTrue(surveying, "a working robot reached the survey through the charger on the way");
         }
 
+        [TestCase(true)]
+        [TestCase(false)]
+        public void StrandedAtAFarCharger_HeadsBackThroughChargers_AndTakesBaseWork(bool headBack)
+        {
+            // Robots idle at a far charger with nothing they could do there, even fully charged, drive back charger by charger and take work at the base (2026-12-05;
+            // the Mars bot left a third of its robots idle at far outposts 12 to 88 h from the base where the work was). The far task move needs a far task to name a
+            // tile, so with the head-back move off they stay where they are.
+            var sim = Create();
+            sim.WeatherEnabled = false;
+            sim.Workforce.HeadBackEnabled = headBack;
+            TestColony.AddCharger(sim);
+            Robot r0 = sim.Workforce.Robots[0];
+            Movement mv = sim.Workforce.Movement;
+            double p = sim.Routes.DrivePowerW, cap = r0.Battery.CapacityWh;
+            double E(int a, int b, double h) => p * h + mv.TripClimbWh(r0, a, b);
+            double[] fromBase = sim.Routes.HoursFrom(sim.BaseTileId);
+            int mid = -1, far = -1;
+            for (int a = 0; a < sim.TileCount && far < 0; a++)
+            {
+                if (a == sim.BaseTileId || sim.GetTile(a).IsWater || double.IsInfinity(fromBase[a]) || 0.2 + E(sim.BaseTileId, a, fromBase[a]) / cap > 0.75) continue;
+                double[] fromA = sim.Routes.HoursFrom(a);
+                for (int t = 0; t < sim.TileCount; t++)
+                    if (!sim.GetTile(t).IsWater && !double.IsInfinity(fromA[t]) && 0.2 + E(a, t, 2.0 * fromA[t]) / cap < 0.9
+                        && 0.2 + E(sim.BaseTileId, t, fromBase[t] + fromA[t]) / cap > 1.1) { mid = a; far = t; break; }
+            }
+            Assert.GreaterOrEqual(far, 0, "a tile beyond one charge, near one within reach");
+            sim.MovementEnabled = false;
+            TestColony.AddCharger(sim, mid);
+            TestColony.AddCharger(sim, far);
+            foreach (Robot q in sim.Workforce.Robots) q.Tile = far;   // all of them stranded at the far charger
+            sim.MovementEnabled = true;
+            bool leftFar = false;
+            int offChain = 0;
+            void Watch()
+            {
+                foreach (Robot q in sim.Workforce.Robots)
+                {
+                    leftFar |= q.Tile != far;
+                    if (q.ReturnGoal.HasValue && q.RelocateTo.HasValue && q.RelocateTo.Value != mid && q.RelocateTo.Value != sim.BaseTileId) offChain++;
+                }
+            }
+            for (int i = 0; i < 4 * 6; i++) { sim.Tick(0.25); Watch(); }   // no work anywhere: only the head-back move sends them home
+            Assert.AreEqual(headBack, leftFar, headBack ? "stranded robots set off for home after the hour's wait" : "with the move off they stay at the far charger");
+            if (!headBack) return;
+            int near = LandNeighbour(sim, sim.BaseTileId);
+            Assert.IsTrue(sim.OrderSurvey(near), "work turns up at the base");
+            bool surveying = false;
+            for (int i = 0; i < 4 * 600 && !surveying; i++)
+            {
+                sim.Tick(0.25); Watch();
+                foreach (Robot q in sim.Workforce.Robots) surveying |= q.Task.HasValue && q.Task.Value.Kind == TaskKind.Survey && q.Tile == near;
+            }
+            Assert.AreEqual(0, offChain, "heading back goes only along the chain far, mid, base: never into another outpost");
+            Assert.IsTrue(surveying, "one got back and works on the base task");
+            foreach (Robot q in sim.Workforce.Robots) Assert.IsFalse(q.IsShutDown, "no robot ran empty on the way");
+        }
+
         [Test]
         public void LowBattery_FarFromTheLander_DrivesBackToCharge()
         {
