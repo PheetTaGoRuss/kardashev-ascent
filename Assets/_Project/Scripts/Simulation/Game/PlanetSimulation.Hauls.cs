@@ -316,12 +316,24 @@ namespace KardashevAscent.Simulation.Game
         {
             int idx = o.Stops.IndexOf(r.Tile);
             if (idx < 0 && r.Tile != o.FromTile) return 0.0;
-            int next = idx >= 0 && idx + 1 < o.Stops.Count ? o.Stops[idx + 1] : o.ToTile;
+            // A stop with no charger (a shelter) is not where the charge is taken: the robot would drive back to the charger, fill up, and reach this stop short again, for ever
+            // (Viridia bot 2026-12-05: a loaded robot went 514 to 515 and back for a year, and every panel after waited for its power line). So the check is made only at a
+            // charger (or the pickup) and counts the whole way on to the next charger stop or the drop-off.
+            double[] toCharger = Workforce.Movement?.HoursToChargerFor(r);
+            bool Charger(int t) => toCharger == null || toCharger[t] <= 1e-9;
+            if (idx >= 0 && r.Tile != o.FromTile && !Charger(r.Tile)) return 0.0;
             legAnomalyK = ForecastAnomalyK;   // the leg is checked at the forecast air where the weather is known, else the climate
-            HaulLeg leg;
-            leg = HaulLegCost(r.Tile, next, cargoKg);
-            if (!leg.Reachable) { legAnomalyK = null; return 0.0; }
-            double wh = leg.TotalWh, minC = leg.MinBodyC;
+            double wh = 0.0, minC = double.MaxValue;
+            int at = r.Tile, i = idx, next;
+            while (true)
+            {
+                next = i >= 0 && i + 1 < o.Stops.Count ? o.Stops[i + 1] : o.ToTile;
+                HaulLeg leg = HaulLegCost(at, next, cargoKg);
+                if (!leg.Reachable) { legAnomalyK = null; return 0.0; }
+                wh += leg.TotalWh; minC = Math.Min(minC, leg.MinBodyC);
+                if (next == o.ToTile || Charger(next) || i < 0) break;
+                at = next; i++;
+            }
             if (next == o.ToTile)
             {
                 double back = double.MaxValue;

@@ -345,6 +345,33 @@ namespace KardashevAscent.Simulation.Tests.Game
         }
 
         [Test]
+        public void AStopWithNoCharger_AsksNoCharge_TheChargerBeforeItCountsTheWayThrough()
+        {
+            // Viridia bot 2026-12-05: a loaded robot checked its next leg at a shelter stop with no charger, drove back to the charger before it, filled up, reached the
+            // shelter short again, and did that for a year. The check is now made at the charger and counts the whole way on to the next charger or the drop-off.
+            var sim = new PlanetSimulation(Sphere, Surface, Earthlike) { LogisticsEnabled = true, WeatherEnabled = false, DiurnalTemperature = false };
+            sim.Debug.FreeBuilding = true;
+            sim.PlaceChargingStation(sim.BaseTileId, 0); sim.PlacePanel(sim.BaseTileId, 1, 0.35, Math.PI); sim.PlaceBattery(sim.BaseTileId, 2); sim.WireAllBuildings();
+            sim.Tick(0.5);
+            int far = Enumerable.Range(0, sim.TileCount).Where(q => !sim.GetTile(q).IsWater && q != sim.BaseTileId && sim.IsOpenGround(q) && sim.Routes.HoursBetween(sim.BaseTileId, q) > 8.0 && sim.Routes.HoursBetween(sim.BaseTileId, q) < 20.0).OrderBy(q => sim.Routes.HoursBetween(sim.BaseTileId, q)).First();
+            sim.PlaceChargingStation(far, 0); sim.PlacePanel(far, 1, 0.35, Math.PI); sim.WireAllBuildings();
+            sim.Debug.FreeBuilding = false;
+            sim.Tick(0.1);
+            int mid = Sphere.Neighbors[far].Where(q => !sim.GetTile(q).IsWater && q != sim.BaseTileId && !double.IsInfinity(sim.Routes.HoursBetween(q, sim.BaseTileId)))
+                                           .OrderBy(q => sim.Routes.HoursBetween(q, sim.BaseTileId)).First();   // the next stop on, with no charger
+            var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            var book = typeof(PlanetSimulation).GetField("haulBook", flags).GetValue(sim);
+            var order = (KardashevAscent.Simulation.Logistics.HaulOrder)book.GetType().GetMethod("Add").Invoke(book, new object[] { far, sim.BaseTileId, KardashevAscent.Simulation.Resources.Material.Rock, 300.0 });
+            var r = sim.Workforce.Robots[0];
+            order.Stage = 1; order.RobotId = r.Id;
+            double Share(int at, params int[] stops) { order.Stops = new System.Collections.Generic.List<int>(stops); r.Tile = at; return (double)typeof(PlanetSimulation).GetMethod("LegChargeShareFor", flags).Invoke(sim, new object[] { r }); }
+            double direct = Share(far, far), through = Share(far, far, mid), atShelter = Share(mid, far, mid);
+            Assert.Greater(direct, 0.0, "the leg home from the far charger asks for charge");
+            Assert.AreEqual(0.0, atShelter, 1e-12, "no charge is asked where the robot cannot charge");
+            Assert.GreaterOrEqual(through, direct * 0.95, $"at the charger it counts the way through the shelter to the drop, not only to the shelter (direct {direct:0.000}, through {through:0.000})");
+        }
+
+        [Test]
         public void BeforeEachLaterLeg_TheNextLegIsCheckedAtTheAirOfThatHour_ColderAirAsksForMoreCharge()
         {
             double mild = LegShare(15.0, out _), cold = LegShare(-60.0, out _);
