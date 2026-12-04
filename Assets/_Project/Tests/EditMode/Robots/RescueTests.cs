@@ -45,6 +45,7 @@ namespace KardashevAscent.Simulation.Tests.Robots
         public void ARobotChargingForAFarCharger_WithNoRouteAndNoCharge_PlugsInWhereItIs()
         {
             var sim = Colony(15.0, out int tile);
+            sim.Workforce.HeadBackEnabled = false;   // charged and with no work in reach it would head home after an hour: right, but not what this test checks
             int slot = Enumerable.Range(0, sim.SlotCount(sim.BaseTileId)).First(sl => sim.GetBuilding(sim.BaseTileId, sl) == BuildingType.ChargingStation);
             sim.Debug.FreeBuilding = true;
             bool placed = Enumerable.Range(0, sim.SlotCount(tile)).Any(sl => sim.PlaceChargingStation(tile, sl));
