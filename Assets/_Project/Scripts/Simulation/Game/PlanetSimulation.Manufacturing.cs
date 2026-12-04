@@ -280,7 +280,8 @@ namespace KardashevAscent.Simulation.Game
         /// <summary>A colony on a planet from planets.json: its orbit and star, size, star colour and weather.</summary>
         public PlanetSimulation(HexSphere sphere, PlanetSurface surface, PlanetRecord record, int baseTileId = -1)
             : this(sphere, surface, (record ?? throw new ArgumentNullException(nameof(record))).ToSolarParams(),
-                   record.planet.radiusM > 0.0 ? record.planet.radiusM : Kardashev.EarthRadiusM, baseTileId)
+                   record.planet.radiusM > 0.0 ? record.planet.radiusM : Kardashev.EarthRadiusM,
+                   baseTileId >= 0 || sphere == null || surface == null ? baseTileId : RecordLanding(sphere, surface, record))
         {
             PlanetId = record.id ?? "";
             TerrainSeed = record.look?.terrainSeed ?? DefaultTerrainSeed;
