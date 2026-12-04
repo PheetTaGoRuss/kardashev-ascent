@@ -455,6 +455,65 @@ namespace KardashevAscent.Simulation.Game
             }
         }
 
+        /// <summary>
+        /// Loop guard ([rule] 2026-12-05): a loaded robot that goes back to the same charger <see cref="HaulLoopLimit"/> times with no progress along its haul (no stop past the
+        /// furthest it reached) gives the haul up: the loads go down where it stands (or back at the source when there is no room there), the order leaves the book so the demand is
+        /// planned again, and the operations log says who, where and why. A charge loop was found once (a shelter stop with no charger, 2026-12-05) and burned a year in silence;
+        /// this stops the next one of its kind within a few trips. Not saved: a load starts the count again.
+        /// </summary>
+        public const int HaulLoopLimit = 3;
+        /// <summary>Hauls given up by the loop guard (a count for reports and tests).</summary>
+        public int HaulLoopsBroken { get; private set; }
+        sealed class LoopWatch { public int Charger = -1, Count, Best = -1; public bool WasCharging, Left = true; }
+        readonly Dictionary<int, LoopWatch> loopWatch = new Dictionary<int, LoopWatch>();
+
+        void WatchHaulLoops()
+        {
+            if (!LogisticsEnabled) return;
+            var live = new HashSet<int>();
+            foreach (HaulOrder o in new List<HaulOrder>(haulBook.Orders))
+            {
+                if (o.Stage != 1 || o.RobotId < 0 || o.LeadId >= 0 || o.WreckId != 0) continue;
+                Robot r = Workforce.GetRobot(o.RobotId);
+                if (r == null) continue;
+                live.Add(o.Id);
+                if (!loopWatch.TryGetValue(o.Id, out LoopWatch w)) loopWatch[o.Id] = w = new LoopWatch();
+                int at = r.Tile == o.ToTile ? o.Stops.Count : o.Stops.IndexOf(r.Tile);
+                if (at > w.Best) { w.Best = at; w.Count = 0; }   // got further along the haul
+                bool charging = r.Activity == RobotActivity.Charging && r.Facility.HasValue;
+                int charger = charging ? r.Facility.Value.Tile : -1;
+                if (w.Charger >= 0 && r.Tile != w.Charger) w.Left = true;
+                if (charging && !w.WasCharging)
+                {
+                    if (charger == w.Charger && w.Left) w.Count++;
+                    else if (charger != w.Charger) { w.Charger = charger; w.Count = 1; }
+                    w.Left = false;
+                    if (w.Count >= HaulLoopLimit) { BreakHaulLoop(o, r, charger, w.Count); live.Remove(o.Id); }
+                }
+                w.WasCharging = charging;
+            }
+            if (loopWatch.Count > live.Count) foreach (int id in new List<int>(loopWatch.Keys)) if (!live.Contains(id)) loopWatch.Remove(id);
+        }
+
+        void BreakHaulLoop(HaulOrder lead, Robot r, int charger, int trips)
+        {
+            var orders = new List<HaulOrder> { lead };
+            foreach (HaulOrder q in haulBook.Orders) if (q != lead && q.LeadId == lead.Id && q.Stage == 1 && q.RobotId == lead.RobotId) orders.Add(q);
+            foreach (HaulOrder q in orders)
+            {
+                double left = q.Kg - inventories.Move(PlaceId.Cargo(r.Id), PlaceId.Depot(r.Tile), q.Material, q.Kg);
+                if (left > 1e-9) inventories.Move(PlaceId.Cargo(r.Id), PlaceId.Depot(q.FromTile), q.Material, left);   // no room where it stands: back at the source, mass kept
+                Workforce.Release(HaulTaskOf(q));
+                haulBook.Remove(q.Id);
+            }
+            Workforce.Unreserve(r.Id);
+            r.LegChargeShare = 0.0;
+            loopWatch.Remove(lead.Id);
+            HaulLoopsBroken++;
+            Log($"Haul {lead.Id}", "Haul loop", trips, "trips", $"H{lead.Id}",
+                $"{r.Name} went back to the charger at tile {charger} {trips} times on haul {lead.Id} ({Resources.Materials.Name(lead.Material)} {lead.FromTile} to {lead.ToTile}) without getting further: the load is left at tile {r.Tile} and the haul is planned again.", r.Id);
+        }
+
         /// <summary>Loads moved as riders with another haul on the same route (a count for reports).</summary>
         public int MixedLoadsCarried { get; private set; }
 

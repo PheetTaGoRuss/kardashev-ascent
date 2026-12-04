@@ -372,6 +372,45 @@ namespace KardashevAscent.Simulation.Tests.Game
         }
 
         [Test]
+        public void ALoadedRobotGoingBackToTheSameChargerThreeTimes_GivesTheHaulUp_AndTheLogSaysWhy()
+        {
+            // Loop guard (2026-12-05): whatever makes a loaded robot go back to the same charger again and again without getting further, the third time it leaves the load
+            // where it stands, the haul is planned again, and the operations log names the robot, the tile and the reason. Mass is kept.
+            var sim = new PlanetSimulation(Sphere, Surface, Earthlike) { LogisticsEnabled = true, WeatherEnabled = false, DiurnalTemperature = false };
+            sim.Debug.FreeBuilding = true;
+            sim.PlaceChargingStation(sim.BaseTileId, 0); sim.PlacePanel(sim.BaseTileId, 1, 0.35, Math.PI); sim.PlaceBattery(sim.BaseTileId, 2); sim.WireAllBuildings();
+            sim.Debug.FreeBuilding = false;
+            var rock = KardashevAscent.Simulation.Resources.Material.Rock;
+            sim.Materials.Add(rock, 300.0);
+            sim.Tick(0.1);
+            int near = Sphere.Neighbors[sim.BaseTileId].First(q => !sim.GetTile(q).IsWater && sim.IsOpenGround(q));
+            int dest = Enumerable.Range(0, sim.TileCount).First(q => !sim.GetTile(q).IsWater && q != sim.BaseTileId && q != near && sim.IsOpenGround(q) && !Sphere.Neighbors[sim.BaseTileId].Contains(q));
+            var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            var book = typeof(PlanetSimulation).GetField("haulBook", flags).GetValue(sim);
+            var order = (KardashevAscent.Simulation.Logistics.HaulOrder)book.GetType().GetMethod("Add").Invoke(book, new object[] { sim.BaseTileId, dest, rock, 100.0 });
+            var r = sim.Workforce.Robots[0];
+            var inv = typeof(PlanetSimulation).GetField("inventories", flags).GetValue(sim);
+            var place = typeof(KardashevAscent.Simulation.Logistics.PlaceId);
+            object depot = place.GetMethod("Depot").Invoke(null, new object[] { sim.BaseTileId }), cargo = place.GetMethod("Cargo").Invoke(null, new object[] { r.Id });
+            double loaded = (double)inv.GetType().GetMethod("Move").Invoke(inv, new object[] { depot, cargo, rock, 100.0 });
+            Assert.AreEqual(100.0, loaded, 1e-9, "the robot carries the load");
+            order.Stage = 1; order.RobotId = r.Id;
+            double before = sim.KgAt(sim.BaseTileId, rock) + sim.KgAt(near, rock) + loaded;
+            int slot = Enumerable.Range(0, sim.SlotCount(sim.BaseTileId)).First(sl => sim.GetBuilding(sim.BaseTileId, sl) == BuildingType.ChargingStation);
+            var watch = typeof(PlanetSimulation).GetMethod("WatchHaulLoops", flags);
+            for (int trip = 1; trip <= 3; trip++)
+            {
+                r.Tile = near; r.Activity = RobotActivity.None; r.Facility = null; watch.Invoke(sim, null);   // out on the way, no further than before
+                Assert.AreEqual(0, sim.HaulLoopsBroken, "not before the third trip back");
+                r.Activity = RobotActivity.Charging; r.Facility = (sim.BaseTileId, slot); watch.Invoke(sim, null);   // and back to the same charger
+            }
+            Assert.AreEqual(1, sim.HaulLoopsBroken, "the third trip back gives the haul up");
+            Assert.IsFalse(sim.HaulOrders().Any(o => o.Id == order.Id), "the order left the book: the demand is planned again");
+            Assert.AreEqual(before, sim.KgAt(sim.BaseTileId, rock) + sim.KgAt(near, rock), 1e-6, "the load went down where the robot stood (or at the source): mass kept");
+            Assert.IsTrue(sim.OperationsLog.Any(e => e.Text.Contains("went back to the charger at tile " + sim.BaseTileId) && e.Text.Contains(r.Name) && e.Text.Contains("tile " + near)), "the log names the robot, the charger and where the load is");
+        }
+
+        [Test]
         public void BeforeEachLaterLeg_TheNextLegIsCheckedAtTheAirOfThatHour_ColderAirAsksForMoreCharge()
         {
             double mild = LegShare(15.0, out _), cold = LegShare(-60.0, out _);

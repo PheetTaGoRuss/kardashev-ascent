@@ -185,6 +185,7 @@ namespace KardashevAscent.Simulation.Game
                 fieldWork[t] = (fieldWork.TryGetValue(t, out double h) ? h : 0.0) + dt * speed;
             }
             AdvanceHauls();
+            WatchHaulLoops();
             AdvanceRefineries(dt);
             // Refinery modules draw from the grid as part of the industrial load.
             WorkshopPowerW = workshopW + RefineryPowerW;
