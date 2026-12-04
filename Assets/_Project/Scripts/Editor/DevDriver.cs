@@ -951,6 +951,33 @@ namespace KardashevAscent.EditorTools
                     Log(page != null ? page.LogLine() : $"report: no page {n} (the book holds {book.Pages.Count})");
                     return true;
                 }
+                case "m2":
+                {
+                    // m2: the next milestone's one requirement (day-average used power) and what holds it back, to the log
+                    var inv = System.Globalization.CultureInfo.InvariantCulture;
+                    var sim = Runner()?.Simulation;
+                    if (sim == null) { Log("m2: needs a running game"); return true; }
+                    int next = Math.Min(10, sim.MilestonesReached + 1);
+                    double need = Simulation.Civilization.Kardashev.PowerForMilestone(next, sim.TypeITargetW);
+                    Log(string.Format(inv, "M2 t={0:0}h next={1} needW={2:0} dayAvgW={3:0} share={4:0.###} genW={5:0} demandW={6:0} brownout={7} batteryMWh={8:0.0} queue={9}",
+                        sim.TimeHours, next, need, sim.DayAveragePowerW, need > 0 ? sim.DayAveragePowerW / need : 0, sim.GenerationW, sim.DemandW, sim.IsBrownout, sim.BatteryStoredWh / 1e6, sim.ConstructionQueueCount));
+                    var count = new SortedDictionary<string, int[]>();
+                    var owed = new SortedDictionary<string, double>();
+                    foreach (var b in sim.CaptureState().Buildings)
+                    {
+                        string key = b.Type.ToString();
+                        if (!count.TryGetValue(key, out var c)) count[key] = c = new int[2];
+                        c[b.UnderConstruction ? 1 : 0]++;
+                        if (!b.UnderConstruction) continue;
+                        var rest = sim.ConstructionRemainingAt(b.Tile, b.Slot);
+                        foreach (Simulation.Resources.Material mat in Enum.GetValues(typeof(Simulation.Resources.Material)))
+                            if (rest[mat] > 1e-9) { owed.TryGetValue(mat.ToString(), out double kg); owed[mat.ToString()] = kg + rest[mat]; }
+                    }
+                    foreach (var kv in count) Log($"M2 buildings {kv.Key} built={kv.Value[0]} sites={kv.Value[1]}");
+                    foreach (var kv in owed)
+                        Log(string.Format(inv, "M2 sites owe {0} {1:0.#} kg, stock {2:0.#} kg", kv.Key, kv.Value, sim.Materials[(Simulation.Resources.Material)Enum.Parse(typeof(Simulation.Resources.Material), kv.Key)]));
+                    return true;
+                }
                 case "status":
                 {
                     var sim = Runner()?.Simulation;
