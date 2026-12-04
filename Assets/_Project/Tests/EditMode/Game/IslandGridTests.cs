@@ -371,11 +371,13 @@ namespace KardashevAscent.Simulation.Tests.Game
             Assert.GreaterOrEqual(through, direct * 0.95, $"at the charger it counts the way through the shelter to the drop, not only to the shelter (direct {direct:0.000}, through {through:0.000})");
         }
 
-        [Test]
-        public void ALoadedRobotGoingBackToTheSameChargerThreeTimes_GivesTheHaulUp_AndTheLogSaysWhy()
+        [TestCase(true)]
+        [TestCase(false)]
+        public void ALoadedRobotGoingBackToTheSameChargerThreeTimes_GivesTheHaulUp_AndTheLogSaysWhy(bool roomWhereItStands)
         {
             // Loop guard (2026-12-05): whatever makes a loaded robot go back to the same charger again and again without getting further, the third time it leaves the load
-            // where it stands, the haul is planned again, and the operations log names the robot, the tile and the reason. Mass is kept.
+            // where it stands, the haul is planned again, and the operations log names the robot, the tile and the reason. Mass is kept. With no room where it stands it keeps
+            // the load and the haul is planned again from its tile: nothing is put where the robot is not.
             var sim = new PlanetSimulation(Sphere, Surface, Earthlike) { LogisticsEnabled = true, WeatherEnabled = false, DiurnalTemperature = false };
             sim.Debug.FreeBuilding = true;
             sim.PlaceChargingStation(sim.BaseTileId, 0); sim.PlacePanel(sim.BaseTileId, 1, 0.35, Math.PI); sim.PlaceBattery(sim.BaseTileId, 2); sim.WireAllBuildings();
@@ -389,10 +391,15 @@ namespace KardashevAscent.Simulation.Tests.Game
             var book = typeof(PlanetSimulation).GetField("haulBook", flags).GetValue(sim);
             var order = (KardashevAscent.Simulation.Logistics.HaulOrder)book.GetType().GetMethod("Add").Invoke(book, new object[] { sim.BaseTileId, dest, rock, 100.0 });
             var r = sim.Workforce.Robots[0];
-            var inv = typeof(PlanetSimulation).GetField("inventories", flags).GetValue(sim);
-            var place = typeof(KardashevAscent.Simulation.Logistics.PlaceId);
-            object depot = place.GetMethod("Depot").Invoke(null, new object[] { sim.BaseTileId }), cargo = place.GetMethod("Cargo").Invoke(null, new object[] { r.Id });
-            double loaded = (double)inv.GetType().GetMethod("Move").Invoke(inv, new object[] { depot, cargo, rock, 100.0 });
+            var inv = (KardashevAscent.Simulation.Logistics.InventoryBook)typeof(PlanetSimulation).GetField("inventories", flags).GetValue(sim);
+            var cargo = KardashevAscent.Simulation.Logistics.PlaceId.Cargo(r.Id);
+            double loaded = inv.Move(KardashevAscent.Simulation.Logistics.PlaceId.Depot(sim.BaseTileId), cargo, rock, 100.0);
+            if (!roomWhereItStands)
+            {
+                var nearDepot = KardashevAscent.Simulation.Logistics.PlaceId.Depot(near);
+                var cap = inv.Capacity;
+                inv.Capacity = pl => pl.Equals(nearDepot) ? 0.0 : cap?.Invoke(pl);   // the tile where the robot stands is full
+            }
             Assert.AreEqual(100.0, loaded, 1e-9, "the robot carries the load");
             order.Stage = 1; order.RobotId = r.Id;
             double before = sim.KgAt(sim.BaseTileId, rock) + sim.KgAt(near, rock) + loaded;
@@ -405,9 +412,20 @@ namespace KardashevAscent.Simulation.Tests.Game
                 r.Activity = RobotActivity.Charging; r.Facility = (sim.BaseTileId, slot); watch.Invoke(sim, null);   // and back to the same charger
             }
             Assert.AreEqual(1, sim.HaulLoopsBroken, "the third trip back gives the haul up");
-            Assert.IsFalse(sim.HaulOrders().Any(o => o.Id == order.Id), "the order left the book: the demand is planned again");
-            Assert.AreEqual(before, sim.KgAt(sim.BaseTileId, rock) + sim.KgAt(near, rock), 1e-6, "the load went down where the robot stood (or at the source): mass kept");
             Assert.IsTrue(sim.OperationsLog.Any(e => e.Text.Contains("went back to the charger at tile " + sim.BaseTileId) && e.Text.Contains(r.Name) && e.Text.Contains("tile " + near)), "the log names the robot, the charger and where the load is");
+            if (roomWhereItStands)
+            {
+                Assert.IsFalse(sim.HaulOrders().Any(o => o.Id == order.Id), "the order left the book: the demand is planned again");
+                Assert.AreEqual(100.0, sim.KgAt(near, rock), 1e-6, "the load went down where the robot stood");
+                Assert.AreEqual(before, sim.KgAt(sim.BaseTileId, rock) + sim.KgAt(near, rock), 1e-6, "mass kept");
+            }
+            else
+            {
+                Assert.AreEqual(near, order.FromTile, "no room where it stands: the haul is planned again from the robot's tile as its source");
+                Assert.AreEqual(100.0, inv.MassAt(cargo), 1e-6, "the robot keeps the load: nothing is put where the robot is not");
+                Assert.AreEqual(before - 100.0, sim.KgAt(sim.BaseTileId, rock) + sim.KgAt(near, rock), 1e-6, "nothing went to the source or the full tile");
+                Assert.IsTrue(sim.OperationsLog.Any(e => e.Text.Contains("no room at tile " + near)), "the log says it kept the load");
+            }
         }
 
         [Test]

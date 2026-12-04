@@ -457,8 +457,8 @@ namespace KardashevAscent.Simulation.Game
 
         /// <summary>
         /// Loop guard ([rule] 2026-12-05): a loaded robot that goes back to the same charger <see cref="HaulLoopLimit"/> times with no progress along its haul (no stop past the
-        /// furthest it reached) gives the haul up: the loads go down where it stands (or back at the source when there is no room there), the order leaves the book so the demand is
-        /// planned again, and the operations log says who, where and why. A charge loop was found once (a shelter stop with no charger, 2026-12-05) and burned a year in silence;
+        /// furthest it reached) gives the haul up: the loads go down where it stands and the order leaves the book so the demand is planned again; with no room there it keeps the
+        /// loads and the haul is planned again from its tile (nothing is put where the robot is not). The operations log says who, where and why. A charge loop was found once (a shelter stop with no charger, 2026-12-05) and burned a year in silence;
         /// this stops the next one of its kind within a few trips. Not saved: a load starts the count again.
         /// </summary>
         public const int HaulLoopLimit = 3;
@@ -499,19 +499,35 @@ namespace KardashevAscent.Simulation.Game
         {
             var orders = new List<HaulOrder> { lead };
             foreach (HaulOrder q in haulBook.Orders) if (q != lead && q.LeadId == lead.Id && q.Stage == 1 && q.RobotId == lead.RobotId) orders.Add(q);
-            foreach (HaulOrder q in orders)
+            var want = new Dictionary<Material, double>();
+            foreach (HaulOrder q in orders) want[q.Material] = (want.TryGetValue(q.Material, out double k) ? k : 0.0) + q.Kg;
+            bool room = true;
+            foreach (var kv in want) if (inventories.FreeFor(PlaceId.Depot(r.Tile), kv.Key) < kv.Value - 1e-9) { room = false; break; }
+            string what = $"{r.Name} went back to the charger at tile {charger} {trips} times on haul {lead.Id} ({Resources.Materials.Name(lead.Material)} {lead.FromTile} to {lead.ToTile}) without getting further: ";
+            if (room)
             {
-                double left = q.Kg - inventories.Move(PlaceId.Cargo(r.Id), PlaceId.Depot(r.Tile), q.Material, q.Kg);
-                if (left > 1e-9) inventories.Move(PlaceId.Cargo(r.Id), PlaceId.Depot(q.FromTile), q.Material, left);   // no room where it stands: back at the source, mass kept
-                Workforce.Release(HaulTaskOf(q));
-                haulBook.Remove(q.Id);
+                foreach (HaulOrder q in orders)
+                {
+                    inventories.Move(PlaceId.Cargo(r.Id), PlaceId.Depot(r.Tile), q.Material, q.Kg);
+                    Workforce.Release(HaulTaskOf(q));
+                    haulBook.Remove(q.Id);
+                }
+                Workforce.Unreserve(r.Id);
+                what += $"the load is left at tile {r.Tile} and the haul is planned again.";
             }
-            Workforce.Unreserve(r.Id);
+            else
+            {
+                // no room where it stands: nothing is put where the robot is not. It keeps the load and the haul is planned again from its tile as the new source.
+                double cargo = CargoKg(r);
+                HaulPlan plan = PlanHaul(r.Tile, lead.ToTile, cargo);
+                foreach (HaulOrder q in orders) q.FromTile = r.Tile;
+                if (plan.Feasible) lead.Stops = plan.Stops;
+                what += $"no room at tile {r.Tile}, so it keeps the load and the haul is planned again from there" + (plan.Feasible ? "." : " (no chain of legs fits the battery now: it keeps the old stops).");
+            }
             r.LegChargeShare = 0.0;
             loopWatch.Remove(lead.Id);
             HaulLoopsBroken++;
-            Log($"Haul {lead.Id}", "Haul loop", trips, "trips", $"H{lead.Id}",
-                $"{r.Name} went back to the charger at tile {charger} {trips} times on haul {lead.Id} ({Resources.Materials.Name(lead.Material)} {lead.FromTile} to {lead.ToTile}) without getting further: the load is left at tile {r.Tile} and the haul is planned again.", r.Id);
+            Log($"Haul {lead.Id}", "Haul loop", trips, "trips", $"H{lead.Id}", what, r.Id);
         }
 
         /// <summary>Loads moved as riders with another haul on the same route (a count for reports).</summary>
