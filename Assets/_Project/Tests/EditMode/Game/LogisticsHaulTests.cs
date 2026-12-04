@@ -26,6 +26,67 @@ namespace KardashevAscent.Simulation.Tests.Game
 
         static double Everything(PlanetSimulation sim) => Materials.All.Sum(m => sim.TotalKg(m));
 
+        /// <summary>Two loads waiting on one route, and one robot allowed to haul (the others are kept off hauls).</summary>
+        static PlanetSimulation TwoLoadsOneRoute(out int tile, out Robot hauler)
+        {
+            var sim = Make();
+            sim.WeatherEnabled = false;
+            tile = LandNeighbour(sim);
+            hauler = sim.Workforce.Robots[0];
+            foreach (Robot r in sim.Workforce.Robots.Skip(1)) sim.Workforce.SetRobotPriorityOverride(r.Id, TaskKind.Haul, TaskPriority.Disabled);
+            Assert.IsTrue(sim.SetStockTarget(tile, Material.Iron, 200.0));
+            Assert.IsTrue(sim.SetStockTarget(tile, Material.Rock, 100.0));
+            return sim;
+        }
+
+        /// <summary>Two loads to one tile: a robot picking up one also takes the other, and both arrive in one trip (mixed loads, 2026-12-05).</summary>
+        [Test]
+        public void TwoLoadsOnOneRoute_GoInOneTrip()
+        {
+            var sim = TwoLoadsOneRoute(out int tile, out Robot hauler);
+            double before = Everything(sim);
+            int pickups = 0;
+            bool together = false, wasCarrying = false;
+            for (int i = 0; i < 4 * 300 && (sim.KgAt(tile, Material.Iron) < 200.0 - 1e-6 || sim.KgAt(tile, Material.Rock) < 100.0 - 1e-6); i++)
+            {
+                sim.Tick(0.25);
+                var loaded = sim.HaulOrders().Where(o => o.Loaded).ToList();
+                together |= loaded.Count == 2 && loaded.All(o => o.RobotId == hauler.Id);
+                bool carrying = sim.Holdings().Any(h => h.Kind == PlaceKind.Cargo && h.Id == hauler.Id && h.Kg > 0.0);
+                if (carrying && !wasCarrying) pickups++;
+                wasCarrying = carrying;
+            }
+            Assert.AreEqual(200.0, sim.KgAt(tile, Material.Iron), 1e-6, "the iron arrived");
+            Assert.AreEqual(100.0, sim.KgAt(tile, Material.Rock), 1e-6, "the rock arrived");
+            Assert.IsTrue(together, "both loads were aboard the one robot at once");
+            Assert.AreEqual(1, pickups, "one trip");
+            Assert.GreaterOrEqual(sim.MixedLoadsCarried, 1);
+            Assert.AreEqual(before, Everything(sim), 5.0, "no mass made or lost beyond repairs");
+            for (int i = 0; i < 8; i++) sim.Tick(1.0);
+            Assert.IsEmpty(sim.HaulOrders(), "nothing is left tied to the robot");
+        }
+
+        /// <summary>A robot carrying a mixed load is saved and loaded mid-trip: it still carries both loads and drops both (save v80).</summary>
+        [Test]
+        public void AMixedLoad_SurvivesSaveAndLoad_MidTrip()
+        {
+            var sim = TwoLoadsOneRoute(out int tile, out Robot hauler);
+            for (int i = 0; i < 4 * 300 && sim.HaulOrders().Count(o => o.Loaded) < 2; i++) sim.Tick(0.25);
+            Assert.AreEqual(2, sim.HaulOrders().Count(o => o.Loaded), "both loads aboard");
+            SimulationState state = sim.CaptureState();
+            Assert.AreEqual(SimulationState.CurrentVersion, state.Version);
+            var other = Make();
+            other.WeatherEnabled = false;
+            Assert.IsTrue(other.RestoreState(state));
+            Assert.AreEqual(2, other.HaulOrders().Count(o => o.Loaded && o.RobotId == hauler.Id), "both loads still aboard after the load");
+            double before = Everything(other);
+            for (int i = 0; i < 4 * 300 && other.HaulOrders().Count > 0; i++) other.Tick(0.25);
+            Assert.IsEmpty(other.HaulOrders());
+            Assert.AreEqual(200.0, other.KgAt(tile, Material.Iron), 1e-6);
+            Assert.AreEqual(100.0, other.KgAt(tile, Material.Rock), 1e-6);
+            Assert.AreEqual(before, Everything(other), 5.0);
+        }
+
         [Test]
         public void ADepotTarget_MakesHaulsUntilItIsMet_ThenStops()
         {
