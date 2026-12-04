@@ -345,6 +345,90 @@ namespace KardashevAscent.Simulation.Tests.Game
         }
 
         [Test]
+        public void AStopWithNoCharger_AsksNoCharge_TheChargerBeforeItCountsTheWayThrough()
+        {
+            // Viridia bot 2026-12-05: a loaded robot checked its next leg at a shelter stop with no charger, drove back to the charger before it, filled up, reached the
+            // shelter short again, and did that for a year. The check is now made at the charger and counts the whole way on to the next charger or the drop-off.
+            var sim = new PlanetSimulation(Sphere, Surface, Earthlike) { LogisticsEnabled = true, WeatherEnabled = false, DiurnalTemperature = false };
+            sim.Debug.FreeBuilding = true;
+            sim.PlaceChargingStation(sim.BaseTileId, 0); sim.PlacePanel(sim.BaseTileId, 1, 0.35, Math.PI); sim.PlaceBattery(sim.BaseTileId, 2); sim.WireAllBuildings();
+            sim.Tick(0.5);
+            int far = Enumerable.Range(0, sim.TileCount).Where(q => !sim.GetTile(q).IsWater && q != sim.BaseTileId && sim.IsOpenGround(q) && sim.Routes.HoursBetween(sim.BaseTileId, q) > 8.0 && sim.Routes.HoursBetween(sim.BaseTileId, q) < 20.0).OrderBy(q => sim.Routes.HoursBetween(sim.BaseTileId, q)).First();
+            sim.PlaceChargingStation(far, 0); sim.PlacePanel(far, 1, 0.35, Math.PI); sim.WireAllBuildings();
+            sim.Debug.FreeBuilding = false;
+            sim.Tick(0.1);
+            int mid = Sphere.Neighbors[far].Where(q => !sim.GetTile(q).IsWater && q != sim.BaseTileId && !double.IsInfinity(sim.Routes.HoursBetween(q, sim.BaseTileId)))
+                                           .OrderBy(q => sim.Routes.HoursBetween(q, sim.BaseTileId)).First();   // the next stop on, with no charger
+            var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            var book = typeof(PlanetSimulation).GetField("haulBook", flags).GetValue(sim);
+            var order = (KardashevAscent.Simulation.Logistics.HaulOrder)book.GetType().GetMethod("Add").Invoke(book, new object[] { far, sim.BaseTileId, KardashevAscent.Simulation.Resources.Material.Rock, 300.0 });
+            var r = sim.Workforce.Robots[0];
+            order.Stage = 1; order.RobotId = r.Id;
+            double Share(int at, params int[] stops) { order.Stops = new System.Collections.Generic.List<int>(stops); r.Tile = at; return (double)typeof(PlanetSimulation).GetMethod("LegChargeShareFor", flags).Invoke(sim, new object[] { r }); }
+            double direct = Share(far, far), through = Share(far, far, mid), atShelter = Share(mid, far, mid);
+            Assert.Greater(direct, 0.0, "the leg home from the far charger asks for charge");
+            Assert.AreEqual(0.0, atShelter, 1e-12, "no charge is asked where the robot cannot charge");
+            Assert.GreaterOrEqual(through, direct * 0.95, $"at the charger it counts the way through the shelter to the drop, not only to the shelter (direct {direct:0.000}, through {through:0.000})");
+        }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void ALoadedRobotGoingBackToTheSameChargerThreeTimes_GivesTheHaulUp_AndTheLogSaysWhy(bool roomWhereItStands)
+        {
+            // Loop guard (2026-12-05): whatever makes a loaded robot go back to the same charger again and again without getting further, the third time it leaves the load
+            // where it stands, the haul is planned again, and the operations log names the robot, the tile and the reason. Mass is kept. With no room where it stands it keeps
+            // the load and the haul is planned again from its tile: nothing is put where the robot is not.
+            var sim = new PlanetSimulation(Sphere, Surface, Earthlike) { LogisticsEnabled = true, WeatherEnabled = false, DiurnalTemperature = false };
+            sim.Debug.FreeBuilding = true;
+            sim.PlaceChargingStation(sim.BaseTileId, 0); sim.PlacePanel(sim.BaseTileId, 1, 0.35, Math.PI); sim.PlaceBattery(sim.BaseTileId, 2); sim.WireAllBuildings();
+            sim.Debug.FreeBuilding = false;
+            var rock = KardashevAscent.Simulation.Resources.Material.Rock;
+            sim.Materials.Add(rock, 300.0);
+            sim.Tick(0.1);
+            int near = Sphere.Neighbors[sim.BaseTileId].First(q => !sim.GetTile(q).IsWater && sim.IsOpenGround(q));
+            int dest = Enumerable.Range(0, sim.TileCount).First(q => !sim.GetTile(q).IsWater && q != sim.BaseTileId && q != near && sim.IsOpenGround(q) && !Sphere.Neighbors[sim.BaseTileId].Contains(q));
+            var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            var book = typeof(PlanetSimulation).GetField("haulBook", flags).GetValue(sim);
+            var order = (KardashevAscent.Simulation.Logistics.HaulOrder)book.GetType().GetMethod("Add").Invoke(book, new object[] { sim.BaseTileId, dest, rock, 100.0 });
+            var r = sim.Workforce.Robots[0];
+            var inv = (KardashevAscent.Simulation.Logistics.InventoryBook)typeof(PlanetSimulation).GetField("inventories", flags).GetValue(sim);
+            var cargo = KardashevAscent.Simulation.Logistics.PlaceId.Cargo(r.Id);
+            double loaded = inv.Move(KardashevAscent.Simulation.Logistics.PlaceId.Depot(sim.BaseTileId), cargo, rock, 100.0);
+            if (!roomWhereItStands)
+            {
+                var nearDepot = KardashevAscent.Simulation.Logistics.PlaceId.Depot(near);
+                var cap = inv.Capacity;
+                inv.Capacity = pl => pl.Equals(nearDepot) ? 0.0 : cap?.Invoke(pl);   // the tile where the robot stands is full
+            }
+            Assert.AreEqual(100.0, loaded, 1e-9, "the robot carries the load");
+            order.Stage = 1; order.RobotId = r.Id;
+            double before = sim.KgAt(sim.BaseTileId, rock) + sim.KgAt(near, rock) + loaded;
+            int slot = Enumerable.Range(0, sim.SlotCount(sim.BaseTileId)).First(sl => sim.GetBuilding(sim.BaseTileId, sl) == BuildingType.ChargingStation);
+            var watch = typeof(PlanetSimulation).GetMethod("WatchHaulLoops", flags);
+            for (int trip = 1; trip <= 3; trip++)
+            {
+                r.Tile = near; r.Activity = RobotActivity.None; r.Facility = null; watch.Invoke(sim, null);   // out on the way, no further than before
+                Assert.AreEqual(0, sim.HaulLoopsBroken, "not before the third trip back");
+                r.Activity = RobotActivity.Charging; r.Facility = (sim.BaseTileId, slot); watch.Invoke(sim, null);   // and back to the same charger
+            }
+            Assert.AreEqual(1, sim.HaulLoopsBroken, "the third trip back gives the haul up");
+            Assert.IsTrue(sim.OperationsLog.Any(e => e.Text.Contains("went back to the charger at tile " + sim.BaseTileId) && e.Text.Contains(r.Name) && e.Text.Contains("tile " + near)), "the log names the robot, the charger and where the load is");
+            if (roomWhereItStands)
+            {
+                Assert.IsFalse(sim.HaulOrders().Any(o => o.Id == order.Id), "the order left the book: the demand is planned again");
+                Assert.AreEqual(100.0, sim.KgAt(near, rock), 1e-6, "the load went down where the robot stood");
+                Assert.AreEqual(before, sim.KgAt(sim.BaseTileId, rock) + sim.KgAt(near, rock), 1e-6, "mass kept");
+            }
+            else
+            {
+                Assert.AreEqual(near, order.FromTile, "no room where it stands: the haul is planned again from the robot's tile as its source");
+                Assert.AreEqual(100.0, inv.MassAt(cargo), 1e-6, "the robot keeps the load: nothing is put where the robot is not");
+                Assert.AreEqual(before - 100.0, sim.KgAt(sim.BaseTileId, rock) + sim.KgAt(near, rock), 1e-6, "nothing went to the source or the full tile");
+                Assert.IsTrue(sim.OperationsLog.Any(e => e.Text.Contains("no room at tile " + near)), "the log says it kept the load");
+            }
+        }
+
+        [Test]
         public void BeforeEachLaterLeg_TheNextLegIsCheckedAtTheAirOfThatHour_ColderAirAsksForMoreCharge()
         {
             double mild = LegShare(15.0, out _), cold = LegShare(-60.0, out _);

@@ -316,12 +316,24 @@ namespace KardashevAscent.Simulation.Game
         {
             int idx = o.Stops.IndexOf(r.Tile);
             if (idx < 0 && r.Tile != o.FromTile) return 0.0;
-            int next = idx >= 0 && idx + 1 < o.Stops.Count ? o.Stops[idx + 1] : o.ToTile;
+            // A stop with no charger (a shelter) is not where the charge is taken: the robot would drive back to the charger, fill up, and reach this stop short again, for ever
+            // (Viridia bot 2026-12-05: a loaded robot went 514 to 515 and back for a year, and every panel after waited for its power line). So the check is made only at a
+            // charger (or the pickup) and counts the whole way on to the next charger stop or the drop-off.
+            double[] toCharger = Workforce.Movement?.HoursToChargerFor(r);
+            bool Charger(int t) => toCharger == null || toCharger[t] <= 1e-9;
+            if (idx >= 0 && r.Tile != o.FromTile && !Charger(r.Tile)) return 0.0;
             legAnomalyK = ForecastAnomalyK;   // the leg is checked at the forecast air where the weather is known, else the climate
-            HaulLeg leg;
-            leg = HaulLegCost(r.Tile, next, cargoKg);
-            if (!leg.Reachable) { legAnomalyK = null; return 0.0; }
-            double wh = leg.TotalWh, minC = leg.MinBodyC;
+            double wh = 0.0, minC = double.MaxValue;
+            int at = r.Tile, i = idx, next;
+            while (true)
+            {
+                next = i >= 0 && i + 1 < o.Stops.Count ? o.Stops[i + 1] : o.ToTile;
+                HaulLeg leg = HaulLegCost(at, next, cargoKg);
+                if (!leg.Reachable) { legAnomalyK = null; return 0.0; }
+                wh += leg.TotalWh; minC = Math.Min(minC, leg.MinBodyC);
+                if (next == o.ToTile || Charger(next) || i < 0) break;
+                at = next; i++;
+            }
             if (next == o.ToTile)
             {
                 double back = double.MaxValue;
@@ -441,6 +453,81 @@ namespace KardashevAscent.Simulation.Game
                     // else: the target depot is full; the carrier keeps what is left and tries again
                 }
             }
+        }
+
+        /// <summary>
+        /// Loop guard ([rule] 2026-12-05): a loaded robot that goes back to the same charger <see cref="HaulLoopLimit"/> times with no progress along its haul (no stop past the
+        /// furthest it reached) gives the haul up: the loads go down where it stands and the order leaves the book so the demand is planned again; with no room there it keeps the
+        /// loads and the haul is planned again from its tile (nothing is put where the robot is not). The operations log says who, where and why. A charge loop was found once (a shelter stop with no charger, 2026-12-05) and burned a year in silence;
+        /// this stops the next one of its kind within a few trips. Not saved: a load starts the count again.
+        /// </summary>
+        public const int HaulLoopLimit = 3;
+        /// <summary>Hauls given up by the loop guard (a count for reports and tests).</summary>
+        public int HaulLoopsBroken { get; private set; }
+        sealed class LoopWatch { public int Charger = -1, Count, Best = -1; public bool WasCharging, Left = true; }
+        readonly Dictionary<int, LoopWatch> loopWatch = new Dictionary<int, LoopWatch>();
+
+        void WatchHaulLoops()
+        {
+            if (!LogisticsEnabled) return;
+            var live = new HashSet<int>();
+            foreach (HaulOrder o in new List<HaulOrder>(haulBook.Orders))
+            {
+                if (o.Stage != 1 || o.RobotId < 0 || o.LeadId >= 0 || o.WreckId != 0) continue;
+                Robot r = Workforce.GetRobot(o.RobotId);
+                if (r == null) continue;
+                live.Add(o.Id);
+                if (!loopWatch.TryGetValue(o.Id, out LoopWatch w)) loopWatch[o.Id] = w = new LoopWatch();
+                int at = r.Tile == o.ToTile ? o.Stops.Count : o.Stops.IndexOf(r.Tile);
+                if (at > w.Best) { w.Best = at; w.Count = 0; }   // got further along the haul
+                bool charging = r.Activity == RobotActivity.Charging && r.Facility.HasValue;
+                int charger = charging ? r.Facility.Value.Tile : -1;
+                if (w.Charger >= 0 && r.Tile != w.Charger) w.Left = true;
+                if (charging && !w.WasCharging)
+                {
+                    if (charger == w.Charger && w.Left) w.Count++;
+                    else if (charger != w.Charger) { w.Charger = charger; w.Count = 1; }
+                    w.Left = false;
+                    if (w.Count >= HaulLoopLimit) { BreakHaulLoop(o, r, charger, w.Count); live.Remove(o.Id); }
+                }
+                w.WasCharging = charging;
+            }
+            if (loopWatch.Count > live.Count) foreach (int id in new List<int>(loopWatch.Keys)) if (!live.Contains(id)) loopWatch.Remove(id);
+        }
+
+        void BreakHaulLoop(HaulOrder lead, Robot r, int charger, int trips)
+        {
+            var orders = new List<HaulOrder> { lead };
+            foreach (HaulOrder q in haulBook.Orders) if (q != lead && q.LeadId == lead.Id && q.Stage == 1 && q.RobotId == lead.RobotId) orders.Add(q);
+            var want = new Dictionary<Material, double>();
+            foreach (HaulOrder q in orders) want[q.Material] = (want.TryGetValue(q.Material, out double k) ? k : 0.0) + q.Kg;
+            bool room = true;
+            foreach (var kv in want) if (inventories.FreeFor(PlaceId.Depot(r.Tile), kv.Key) < kv.Value - 1e-9) { room = false; break; }
+            string what = $"{r.Name} went back to the charger at tile {charger} {trips} times on haul {lead.Id} ({Resources.Materials.Name(lead.Material)} {lead.FromTile} to {lead.ToTile}) without getting further: ";
+            if (room)
+            {
+                foreach (HaulOrder q in orders)
+                {
+                    inventories.Move(PlaceId.Cargo(r.Id), PlaceId.Depot(r.Tile), q.Material, q.Kg);
+                    Workforce.Release(HaulTaskOf(q));
+                    haulBook.Remove(q.Id);
+                }
+                Workforce.Unreserve(r.Id);
+                what += $"the load is left at tile {r.Tile} and the haul is planned again.";
+            }
+            else
+            {
+                // no room where it stands: nothing is put where the robot is not. It keeps the load and the haul is planned again from its tile as the new source.
+                double cargo = CargoKg(r);
+                HaulPlan plan = PlanHaul(r.Tile, lead.ToTile, cargo);
+                foreach (HaulOrder q in orders) q.FromTile = r.Tile;
+                if (plan.Feasible) lead.Stops = plan.Stops;
+                what += $"no room at tile {r.Tile}, so it keeps the load and the haul is planned again from there" + (plan.Feasible ? "." : " (no chain of legs fits the battery now: it keeps the old stops).");
+            }
+            r.LegChargeShare = 0.0;
+            loopWatch.Remove(lead.Id);
+            HaulLoopsBroken++;
+            Log($"Haul {lead.Id}", "Haul loop", trips, "trips", $"H{lead.Id}", what, r.Id);
         }
 
         /// <summary>Loads moved as riders with another haul on the same route (a count for reports).</summary>
