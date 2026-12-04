@@ -1349,7 +1349,8 @@ namespace KardashevAscent.Simulation.Robots
             }
             foreach (WorkTask t in far)
             {
-                if (!open.ContainsKey(t) || !heading.Add(t.Tile)) continue;   // one robot toward each far tile at a time
+                // one robot toward each far tile at a time, but every stranded robot may head home: they have nothing to do where they are
+                if (!open.ContainsKey(t) || (!heading.Add(t.Tile) && !farForFreeOnly.Contains(t))) continue;
                 Robot best = null; int bestNext = -1, bestHops = int.MaxValue;
                 foreach (Robot r in robots)
                 {
