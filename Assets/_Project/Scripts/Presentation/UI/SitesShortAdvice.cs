@@ -35,6 +35,8 @@ namespace KardashevAscent.Presentation.UI
             {
                 Text = $"{sites} site{(sites == 1 ? "" : "s")} wait{(sites == 1 ? "s" : "")} for {name} (need {NextStepAdvisor.MassText(need)}, have {NextStepAdvisor.MassText(have)})."
             };
+            if (m == Material.Copper && sim.Materials[Material.Aluminium] > 1e-9)
+                advice.Text += $" Aluminium in stock stands in for {NextStepAdvisor.MassText(sim.Materials[Material.Aluminium] / StandIns.AluminiumPerCopperKg)} of copper on sites not yet paid.";
             DepositMap map = sim.Deposits;
             bool minable = Array.IndexOf(Materials.Mined, m) >= 0 && map != null && home >= 0;
             var far = new Far { Head = advice.Text, Sites = sites, Need = need, Have = have };
@@ -47,8 +49,28 @@ namespace KardashevAscent.Presentation.UI
                 advice.ButtonAction = () => GuideWindow.Open(Materials.Name(m));
                 RefineStep(sim, m, need - have, advice);
             }
+            if (m == Material.Copper && !far.Is && !CopperNearEnough(sim, home))
+            {
+                // copper cannot be brought home within the landing rule's charger chain: the aluminium route leads
+                far.Is = true; far.Chargers = 0; far.Line = null;
+                far.Where = $"more than {PlanetSimulation.LandingChargers} chargers away";
+            }
             StandInStep(sim, home, select, m, need - have, showBuild, advice, far);
             return advice;
+        }
+
+        static IPlanetSimulation copperFor;
+        static int copperHome = -1;
+        static bool copperNear = true;
+
+        /// <summary>Copper can be brought to the base within <see cref="PlanetSimulation.LandingChargers"/> chargers. Worked out once per colony (it can take about 2 s on Mars).</summary>
+        static bool CopperNearEnough(IPlanetSimulation sim, int home)
+        {
+            if (ReferenceEquals(sim, copperFor) && home == copperHome) return copperNear;
+            var real = sim as PlanetSimulation;
+            copperNear = real == null || home < 0 || real.CanReachMetal(home, Material.Copper);
+            copperFor = sim; copperHome = home;
+            return copperNear;
         }
 
         /// <summary>The short material with the biggest share of its need missing (a tie goes to the larger gap).</summary>

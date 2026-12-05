@@ -48,7 +48,7 @@ namespace KardashevAscent.Presentation.UI
                 return null;
             Advice a = EvaluateRules(sim, selectedTile, select, showStorage, showSolar, measureLatitude, buildPanels, showWorkshop, showBuild, out bool afterStall);
             if (!BrownoutNow(sim) && sim.MilestonesReached >= 1 && sim.MilestonesReached < 10)
-                return MilestoneCard(sim, a, showStorage, buildPanels);
+                return MilestoneCard(sim, a, showStorage, buildPanels, select);
             if (!afterStall)
                 return a;   // a brownout or a stall comes alone
             // Too much of a mined material: the main line when nothing else applies, else one note line under the main line (its button stays the main line's).
@@ -67,7 +67,7 @@ namespace KardashevAscent.Presentation.UI
         /// day asks for batteries; a colony that has caught up with its supply asks for panels. Only a step that can be done now takes the button; the rule that applied
         /// before stays as a second line and a second button.
         /// </summary>
-        static Advice MilestoneCard(IPlanetSimulation sim, Advice other, Action showStorage, Action buildPanels)
+        static Advice MilestoneCard(IPlanetSimulation sim, Advice other, Action showStorage, Action buildPanels, Action<int> selectTile)
         {
             int n = sim.MilestonesReached, home = sim.BaseTileId;
             double target = Kardashev.PowerForMilestone(n + 1, sim.TypeITargetW);
@@ -77,6 +77,8 @@ namespace KardashevAscent.Presentation.UI
             Action action = null;
             if (sim.HoursSinceBrownout < day)
             {
+                if (StuckOnMaterial(sim, BuildingType.Battery, "Batteries", head, other, selectTile) is Advice stuckBattery)
+                    return stuckBattery;
                 if (showStorage != null && CanBuildNow(sim, BuildingType.Battery))
                 {
                     step = "A brownout in the last day stops the colony growing: build battery yards.";
@@ -93,6 +95,8 @@ namespace KardashevAscent.Presentation.UI
                 if (each > 0.0 && short_ > 0.0)
                 {
                     int count = (int)Math.Max(1.0, Math.Ceiling(short_ / each));
+                    if (count > sites && StuckOnMaterial(sim, BuildingType.SolarPanel, "More panels", head, other, selectTile) is Advice stuckPanel)
+                        return stuckPanel;
                     if (count > sites && buildPanels != null && CanBuildNow(sim, BuildingType.SolarPanel))
                     {
                         step = $"The colony grows to {ColonyDemand.UsableShare * 100.0:0} % of your average generation (day and night): build about {count - sites} more solar panel{(count - sites == 1 ? "" : "s")}"
@@ -123,6 +127,28 @@ namespace KardashevAscent.Presentation.UI
             card.Text += "\n" + other.Text;
             card.Tooltip = other.Tooltip;
             return card;
+        }
+
+        /// <summary>
+        /// The step the card would ask for is short of a material: the card shows the step toward that material instead (mine it, survey for it, go to it), or the stand-in
+        /// route the sites advice leads with for copper and lithium. Null when nothing is missing, or there is nothing to press (the rule that applied before then stays).
+        /// </summary>
+        static Advice StuckOnMaterial(IPlanetSimulation sim, BuildingType type, string what, string head, Advice other, Action<int> select)
+        {
+            MaterialBill bill = sim.BillToBuild(type);
+            MaterialBill missing = bill != null ? bill.Minus(sim.Materials) : null;
+            if (missing == null || missing.IsEmpty) return null;
+            Advice blocker = MissingAdvice(sim, sim.BaseTileId, missing, bill, select);
+            if (blocker == null || blocker.ButtonAction == null)
+                blocker = other;   // nothing to press for the missing material: the earlier rule (sites, stand-ins) has the working step
+            if (blocker == null || blocker.ButtonAction == null) return null;
+            string names = string.Join(" and ", missing.Items().Select(i => Lower(i.Material)));
+            return new Advice
+            {
+                Text = $"{head} {what} wait for {names}.\n{blocker.Text}",
+                ButtonLabel = blocker.ButtonLabel, ButtonAction = blocker.ButtonAction,
+                SecondaryLabel = blocker.SecondaryLabel, SecondaryAction = blocker.SecondaryAction, Tooltip = blocker.Tooltip
+            };
         }
 
         /// <summary>One more of this building can be ordered now: its materials are in stock and the base tile has a free slot for it.</summary>
