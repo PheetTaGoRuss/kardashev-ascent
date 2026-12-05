@@ -11,7 +11,7 @@ namespace KardashevAscent.Simulation.Tests.Advisor
     public class AdvisorRoundNineSimTests
     {
         /// <summary>A new landing on the Mars record of Data/Planets/mars.asset, on its own map at the game's tile frequency (Main.unity), nothing built yet.</summary>
-        static PlanetSimulation NewMars()
+        static PlanetSimulation NewMars(bool surveyAll = true)
         {
             var r = new PlanetRecord { id = "mars", displayName = "Mars" };
             r.solar.luminosityW = 3.828e26; r.solar.semiMajorAxisM = 227956038589.6944; r.solar.eccentricity = 0.0935;
@@ -26,7 +26,7 @@ namespace KardashevAscent.Simulation.Tests.Advisor
             var sphere = HexSphere.Create(24);
             var sim = new PlanetSimulation(sphere, PlanetSurface.Generate(sphere, r.ToSurfaceSettings()), r) { WiredGrid = true, LogisticsEnabled = true };
             sim.InstallStarterRulebook();
-            sim.DebugSurveyAll();
+            if (surveyAll) sim.DebugSurveyAll();
             return sim;
         }
 
@@ -50,6 +50,21 @@ namespace KardashevAscent.Simulation.Tests.Advisor
             TestContext.WriteLine($"copper at the order {copper:0} kg, bill {BuildCosts.CableCopperKg:0} kg, powered {before} -> {sim.PoweredTileCount} on day {sim.TimeHours / 24.0:0.0}");
             Assert.Greater(sim.PoweredTileCount, before);
             Assert.IsTrue(sim.IsPowered(target));
+        }
+
+        [Test]
+        public void SurveyingTheRecordMarsBaseTile_RevealsItsSalt()
+        {
+            var sim = NewMars(surveyAll: false);
+            int home = sim.BaseTileId;
+            Assert.Greater(sim.Deposits.GradeOf(home, Material.Salt), 0.0);
+            if (!sim.Deposits.IsKnown(home, Material.Salt))
+            {
+                Assert.IsTrue(sim.OrderSurvey(home) || sim.IsSurveyOrdered(home) || sim.SurveyPuzzles.Any(p => p.Tile == home), "the base tile can be surveyed");
+                Run(sim, 60, () => sim.Deposits.IsKnown(home, Material.Salt) || sim.SurveyPuzzles.Any(p => p.Tile == home));
+            }
+            TestContext.WriteLine($"base {home}: known {sim.Deposits.IsKnown(home, Material.Salt)}, cores waiting {sim.SurveyPuzzles.Any(p => p.Tile == home)}, day {sim.TimeHours / 24.0:0.0}");
+            Assert.IsTrue(sim.Deposits.IsKnown(home, Material.Salt) || sim.SurveyPuzzles.Any(p => p.Tile == home));
         }
 
         [Test]
