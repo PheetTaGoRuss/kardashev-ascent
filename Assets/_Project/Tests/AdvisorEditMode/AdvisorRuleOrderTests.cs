@@ -91,6 +91,7 @@ namespace KardashevAscent.AdvisorTests
             for (int s = 0; s < sim.SlotCount(home); s++)
                 if (sim.GetBuilding(home, s) == BuildingType.None && sim.CanPlace(BuildingType.SolarPanel, home, s))
                     sim.PlacePanel(home, s, Math.Abs(lat), lat >= 0.0 ? Math.PI : 0.0);
+            for (int i = 0; i < 150; i++) sim.DebugAddRobot(KardashevAscent.Simulation.Robots.RobotKind.General);   // robots are not what is short here
             sim.WireAllBuildings();
             sim.DebugAddMaterials(5000.0);
         }
