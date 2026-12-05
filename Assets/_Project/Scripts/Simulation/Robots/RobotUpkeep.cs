@@ -148,9 +148,8 @@ namespace KardashevAscent.Simulation.Robots
                 // shut down while in maintenance, so never rescued).
                 if (r.Activity == RobotActivity.Maintenance && movement != null && r.Facility.HasValue && !r.IsTravelling && r.Tile != r.Facility.Value.Tile)
                     Leave(r);
-                // Charged to 80 %, or to what a long trip needs (TripCharge).
-                if (r.Activity == RobotActivity.Charging
-                    && r.Battery.StateOfCharge >= Math.Max(RobotSpecs.ResumeWorkFraction, Math.Max(r.TripCharge, r.RelocateCharge - 1e-3)) - 1e-6)
+                // Charged to 80 %, and to what a long trip needs (TripCharge, the cold-adjusted measure NeedsCharge uses), or full: a full battery cannot take more
+                if (r.Activity == RobotActivity.Charging && r.ChargedEnoughToLeave)
                     Leave(r);
                 // Above 20 % a robot doesn't wait at a charger that gave it nothing (no spare power): it goes back to
                 // work and charges again when it is below 20 % (design decision 2026-11-08: "keep working").
