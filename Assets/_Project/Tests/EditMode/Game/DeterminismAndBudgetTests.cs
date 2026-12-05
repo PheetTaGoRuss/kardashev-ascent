@@ -138,7 +138,7 @@ namespace KardashevAscent.Simulation.Tests.Game
             SimProfile.On = false;
             double msPerHour = watch.Elapsed.TotalMilliseconds / hours;
             var top = SimProfile.Seconds();
-            var sb = new StringBuilder($"{(working ? "Working colony" : "Colony with no work")}: 500 robots, {built} buildings, {hours} game hours: {msPerHour:0.0} ms per game hour. Top sections:");
+            var sb = new StringBuilder($"{(working ? "Working colony" : "Colony with no work")}: {robotCount} robots, {built} buildings, {hours} game hours: {msPerHour:0.0} ms per game hour. Top sections:");
             for (int i = 0; i < Math.Min(12, top.Count); i++) sb.Append($"\n  {top[i].Key}: {top[i].Value:0.00} s");
             TestContext.WriteLine(sb.ToString());
             Assert.Less(msPerHour, budgetMsPerHour, sb.ToString());
