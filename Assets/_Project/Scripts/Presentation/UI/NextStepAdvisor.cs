@@ -38,8 +38,8 @@ namespace KardashevAscent.Presentation.UI
         //  After milestone 1, with no brownout now:
         //  2. A building is unwired and can be wired here: Wire (outranks the milestone card).
         //  3. Milestone card:
-        //     3a. brownout within the last day: batteries (the step toward their missing material, else Storage);
-        //     3b. else demand short of the target and a night would be short: batteries, the same way;
+        //     3a. battery capacity under a night at the target x 1.15: batteries (waiting yard sites and their sodium route, else a yard or its material);
+        //     3b. else a brownout within the last day: Storage;
         //     3c. demand short of the target and 3a/3b gave nothing: panels: no powered slot takes one = a power line to a tile with room (and its copper),
         //         else their material's step, else Solar panel (only with a real spot);
         //     3d. colony growing: say so (the button below stays);
@@ -66,6 +66,7 @@ namespace KardashevAscent.Presentation.UI
         {
             if (sim == null)
                 return null;
+            RefineryLoad.Note(sim);
             double keptShort = RefineryReserve.ShortCopperKg(sim, BuildingType.SolarPanel);
             Action allPanels = buildPanels;
             if (keptShort > 0.0) buildPanels = null;   // one more panel would eat the refinery's metal
@@ -90,6 +91,32 @@ namespace KardashevAscent.Presentation.UI
         /// <summary>What the colony's demand takes over a night (half a day), Wh.</summary>
         public static double NightNeedWh(IPlanetSimulation sim) => sim.DemandTargetW * (sim.DayLengthHours > 0.0 ? sim.DayLengthHours : 24.0) / 2.0;
 
+        public const double NightMargin = 1.15;   // [rule]
+
+        /// <summary>The battery capacity to aim for: a night at the demand the colony is heading for (its target, or the next milestone's if higher), with a margin.</summary>
+        public static double NightGoalWh(IPlanetSimulation sim)
+        {
+            double goal = sim.DemandTargetW;
+            if (sim.MilestonesReached < 10) goal = Math.Max(goal, Kardashev.PowerForMilestone(sim.MilestonesReached + 1, sim.TypeITargetW));
+            return goal * (sim.DayLengthHours > 0.0 ? sim.DayLengthHours : 24.0) / 2.0 * NightMargin;
+        }
+
+        /// <summary>The battery step when the capacity is short of the goal: the waiting yard sites first, else a new yard or its missing material. Null when neither can be pressed.</summary>
+        static Advice NightStep(IPlanetSimulation sim, string head, Advice other, Action showStorage, Action<int> selectTile)
+        {
+            if (sim.BatteryCapacityWh >= NightGoalWh(sim)) return null;
+            string why = $" Batteries hold {sim.BatteryCapacityWh / 1e6:0} MWh; a night at the target needs about {NightGoalWh(sim) / 1e6:0} MWh.";
+            if (SitesShortAdvice.WaitingYards(sim, selectTile) is Advice yards)
+            {
+                yards.Text = head + why + yards.Text;
+                return yards.ButtonAction != null ? yards : null;
+            }
+            if (StuckOnMaterial(sim, BuildingType.Battery, "Batteries", head + why, other, selectTile) is Advice stuck) return stuck;
+            if (showStorage != null && CanBuildNow(sim, BuildingType.Battery))
+                return new Advice { Text = head + why + " Build battery yards.", ButtonLabel = "Storage", ButtonAction = showStorage };
+            return null;
+        }
+
         /// <summary>Aluminium the batches running now make per day, kg.</summary>
         public static double AluminiumPerDayKg(IPlanetSimulation sim)
         {
@@ -106,6 +133,7 @@ namespace KardashevAscent.Presentation.UI
         {
             double al = owed * StandIns.AluminiumPerCopperKg, rate = AluminiumPerDayKg(sim);
             string supply = rate > 0.0 ? $"aluminium arrives at {MassText(rate)}/day" : "no aluminium batch is running";
+            supply += RefineryLoad.AluminiumEta(sim, al - sim.Materials[Material.Aluminium]).TrimEnd('.');
             string held = RefineryReserve.AluminiumKg(sim) > 0.0 ? " The aluminium in stock is held for the refineries." : "";
             int far = to == tile ? tile : to;
             string powers = null;
@@ -157,29 +185,12 @@ namespace KardashevAscent.Presentation.UI
             double day = sim.DayLengthHours > 0.0 ? sim.DayLengthHours : 24.0;
             string step = null, label = null;
             Action action = null;
-            if (sim.HoursSinceBrownout < day)
+            if (NightStep(sim, head, other, showStorage, selectTile) is Advice night)
+                return night;
+            if (sim.HoursSinceBrownout < day && showStorage != null && CanBuildNow(sim, BuildingType.Battery))
             {
-                if (StuckOnMaterial(sim, BuildingType.Battery, "Batteries", head, other, selectTile) is Advice stuckBattery)
-                    return stuckBattery;
-                if (showStorage != null && CanBuildNow(sim, BuildingType.Battery))
-                {
-                    step = "A brownout in the last day stops the colony growing: build battery yards.";
-                    label = "Storage"; action = showStorage;
-                }
-            }
-            else if (sim.DemandTargetW < target)
-            {
-                // growing or not: until the day's mean generation covers the milestone, more is needed. A short night comes first.
-                if (sim.BatteryCapacityWh < NightNeedWh(sim))
-                {
-                    if (StuckOnMaterial(sim, BuildingType.Battery, "Batteries", head, other, selectTile) is Advice nightStuck)
-                        return nightStuck;
-                    if (showStorage != null && CanBuildNow(sim, BuildingType.Battery))
-                    {
-                        step = "The batteries would not carry a night at this demand: build battery yards.";
-                        label = "Storage"; action = showStorage;
-                    }
-                }
+                step = "A brownout in the last day stops the colony growing: build battery yards.";
+                label = "Storage"; action = showStorage;
             }
             if (step == null && sim.DemandTargetW < target)
             {

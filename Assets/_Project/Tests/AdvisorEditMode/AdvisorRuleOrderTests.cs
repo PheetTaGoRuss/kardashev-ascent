@@ -136,6 +136,32 @@ namespace KardashevAscent.AdvisorTests
         }
 
         [Test]
+        public void ASecondRefinery_IsNotJustified_WhenTheOneThereIsUnwiredOrIdle()
+        {
+            var sim = NewMars();
+            BuildWorkshop(sim);
+            int plant = Place(sim, BuildingType.AluminaPlant, s => sim.PlaceRefinery(BuildingType.AluminaPlant, sim.BaseTileId, s));
+            Run(sim, () => !sim.IsUnderConstruction(sim.BaseTileId, plant));
+            for (int d = 0; d < 6; d++) { Assert.IsFalse(RefineryLoad.SecondJustified(sim, BuildingType.AluminaPlant), "unwired"); sim.Tick(24.0); }
+            Assert.IsTrue(sim.PlaceBuildingWire(sim.BaseTileId, plant), sim.WireProblem);
+            for (int d = 0; d < 8; d++) { Assert.IsFalse(RefineryLoad.SecondJustified(sim, BuildingType.AluminaPlant), "idle"); sim.Tick(24.0); }
+            var a = SitesShortAdvice.CopperStep(sim, sim.BaseTileId, 100.0, _ => { }, null, null);
+            Assert.IsFalse(a?.ButtonLabel?.StartsWith("Build second") == true, a?.Text);
+            Assert.AreNotEqual("Build alumina plant", a?.ButtonLabel);
+        }
+
+        [Test]
+        public void ABatteryShortfall_OutranksPanels()
+        {
+            var sim = NewMars();
+            BuildWorkshop(sim);
+            Assert.Less(sim.BatteryCapacityWh, NextStepAdvisor.NightGoalWh(sim));
+            var a = Card(sim);
+            HasRealButton(a);
+            StringAssert.Contains("a night at the target", a.Text);
+        }
+
+        [Test]
         public void ARefinerySite_IsNeverBuiltTwice()
         {
             var sim = NewMars();
