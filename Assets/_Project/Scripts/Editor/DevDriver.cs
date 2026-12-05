@@ -1413,7 +1413,9 @@ namespace KardashevAscent.EditorTools
                     // Run every EditMode test in this editor; the result goes to the log (TESTS passed=... failed=...).
                     var api = ScriptableObject.CreateInstance<TestRunnerApi>();
                     api.RegisterCallbacks(new TestLog());
-                    api.Execute(new ExecutionSettings(new Filter { testMode = TestMode.EditMode }));
+                    var filter = new Filter { testMode = TestMode.EditMode };
+                    if (!string.IsNullOrEmpty(argument)) filter.groupNames = new[] { argument };
+                    api.Execute(new ExecutionSettings(filter));
                     return true;
                 }
                 case "playtests":

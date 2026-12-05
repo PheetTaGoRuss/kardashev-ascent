@@ -107,9 +107,9 @@ namespace KardashevAscent.Presentation.UI
             {
                 BuildingType type = !plant ? BuildingType.AluminaPlant : BuildingType.Electrolyser;
                 string what = BuildingCatalog.NameOf(type).ToLowerInvariant();
-                for (int slot = 0; slot < sim.SlotCount(home) && wait == null; slot++)
-                    if (sim.GetBuilding(home, slot) == type && sim.IsUnderConstruction(home, slot))
-                        wait = new NextStepAdvisor.Advice { Text = $" The {what} is being built: wait." };
+                NextStepAdvisor.Advice standing = Standing(sim, type);
+                if (standing != null && standing.ButtonAction != null) return standing;
+                wait = standing;
                 MaterialBill bill = sim.BillToBuild(type);
                 if (wait == null && sim.KnowledgeBlocker(type) == null && bill != null)
                 {
@@ -155,6 +155,18 @@ namespace KardashevAscent.Presentation.UI
             return look.ButtonAction != null && look.ButtonLabel != "Guide" ? look : Recover(sim, home);
         }
 
+        /// <summary>The step for a refinery that already stands, finished or as a site, but is not working: wire it, or wait. Null when none stands.</summary>
+        static NextStepAdvisor.Advice Standing(IPlanetSimulation sim, BuildingType type)
+        {
+            if (!DeadEndPlan.Find(sim, type, out int tile, out int slot, out bool site)) return null;
+            string what = BuildingCatalog.NameOf(type).ToLowerInvariant();
+            if (site) return new NextStepAdvisor.Advice { Text = $" The {what} is being built: wait." };
+            if (sim.IsBuildingWired(tile, slot)) return new NextStepAdvisor.Advice { Text = $" The {what} on tile {tile} is not working: check it." };
+            var wire = new NextStepAdvisor.Advice { Text = $" The {what} on tile {tile} isn't wired.", ButtonLabel = $"Wire the {what}" };
+            wire.ButtonAction = () => { if (!sim.IsBuildingWired(tile, slot) && !sim.PlaceBuildingWire(tile, slot)) wire.Result = sim.WireProblem ?? "Could not wire it."; };
+            return wire;
+        }
+
         /// <summary>
         /// The first step that can succeed toward lithium: mine a known reachable deposit; the sodium route (build the electrolysis cell, survey or mine salt, queue a batch);
         /// place the step from the sodium in stock; survey for lithium. Null when none can. Text starts with a space.
@@ -182,10 +194,20 @@ namespace KardashevAscent.Presentation.UI
             NextStepAdvisor.Advice wait = null;
             if (sim.Materials[Material.Sodium] < naNeed - 1e-9)
             {
+                // salt first: finding and mining it needs no cell
+                SaltState salt = SaltSource(sim, home, out int saltTile, out _);
+                double saltKg = StockTargetKg(Material.Salt);
+                if (salt == SaltState.Unsurveyed && SaltSurvey(sim, home, select) is NextStepAdvisor.Advice look && look.ButtonAction != null && look.ButtonLabel != "Guide")
+                    return new NextStepAdvisor.Advice { Text = " Make sodium instead." + look.Text, ButtonLabel = look.ButtonLabel, ButtonAction = look.ButtonAction };
+                if (salt == SaltState.Minable && sim.Materials[Material.Salt] < naNeed * 3.0)
+                    return new NextStepAdvisor.Advice { Text = $" Make sodium instead: mine salt on tile {saltTile}.", ButtonLabel = "Mine salt", ButtonAction = () => MineSalt(sim, home, saltTile, select, saltKg) };
                 if (sim.RefineryCount(PlanetSimulation.KindOf(BuildingType.Electrolyser)) == 0)
                 {
+                    NextStepAdvisor.Advice standing = Standing(sim, BuildingType.Electrolyser);
+                    if (standing != null && standing.ButtonAction != null) return standing;
+                    wait = standing;
                     MaterialBill bill = sim.BillToBuild(BuildingType.Electrolyser);
-                    if (sim.KnowledgeBlocker(BuildingType.Electrolyser) == null && bill != null && bill.Minus(sim.Materials).IsEmpty)
+                    if (standing == null && sim.KnowledgeBlocker(BuildingType.Electrolyser) == null && bill != null && bill.Minus(sim.Materials).IsEmpty)
                         for (int slot = 0; slot < sim.SlotCount(home); slot++)
                         {
                             if (sim.GetBuilding(home, slot) != BuildingType.None || !sim.CanPlace(BuildingType.Electrolyser, home, slot) || sim.RefineryBlocker(BuildingType.Electrolyser, home, slot) != null) continue;
@@ -195,12 +217,6 @@ namespace KardashevAscent.Presentation.UI
                 }
                 else
                 {
-                    SaltState salt = SaltSource(sim, home, out int saltTile, out _);
-                    double saltKg = StockTargetKg(Material.Salt);
-                    if (salt == SaltState.Unsurveyed && SaltSurvey(sim, home, select) is NextStepAdvisor.Advice look && look.ButtonAction != null && look.ButtonLabel != "Guide")
-                        return new NextStepAdvisor.Advice { Text = " Make sodium instead." + look.Text, ButtonLabel = look.ButtonLabel, ButtonAction = look.ButtonAction };
-                    if (salt == SaltState.Minable && sim.Materials[Material.Salt] < naNeed * 3.0)
-                        return new NextStepAdvisor.Advice { Text = $" Make sodium instead: mine salt on tile {saltTile}.", ButtonLabel = "Mine salt", ButtonAction = () => MineSalt(sim, home, saltTile, select, saltKg) };
                     foreach (RefineProcess q in sim.RefineQueue)
                         if (Refining.Of(q).Output == Material.Sodium) wait = new NextStepAdvisor.Advice { Text = " A sodium batch is queued: wait." };
                     foreach (RefineBatchRecord rb in sim.CaptureState().RefineBatches)
@@ -845,7 +861,7 @@ namespace KardashevAscent.Presentation.UI
             {
                 if (sim.KnowledgeBlocker(t) != null)
                     return;   // still locked: say nothing
-                if (!next.HasValue && sim.RefineryCount(PlanetSimulation.KindOf(t)) == 0)
+                if (!next.HasValue && sim.RefineryCount(PlanetSimulation.KindOf(t)) == 0 && !DeadEndPlan.Find(sim, t, out _, out _, out _))
                     next = t;
             }
             Material standIn = m == Material.Copper ? Material.Aluminium : Material.Sodium;
@@ -967,7 +983,12 @@ namespace KardashevAscent.Presentation.UI
             string sod = $"Sodium: need {b.NeedKg:#,0.#} kg, have {b.HaveKg:#,0.#} kg";
             string step = prefix, label = null, tip = full;
             Action action = null;
-            if (b.Cells == 0)
+            if (b.Cells == 0 && Standing(sim, cellType) is NextStepAdvisor.Advice stood)
+            {
+                step += stood.Text;
+                label = stood.ButtonLabel; action = stood.ButtonAction;
+            }
+            else if (b.Cells == 0)
             {
                 step += (b.NeedKg > 1e-9 ? $" {sod}." : "") + " Build an electrolysis cell.";
                 label = cellLabel; action = () => showBuild(cellType);

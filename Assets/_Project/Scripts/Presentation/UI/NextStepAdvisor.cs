@@ -33,6 +33,25 @@ namespace KardashevAscent.Presentation.UI
             public string Tooltip;
         }
 
+        // RULE PRIORITY, first match wins (Evaluate, then MilestoneCard or EvaluateRules):
+        //  1. Brownout now: the brownout line alone (Storage or Solar).
+        //  After milestone 1, with no brownout now:
+        //  2. A building is unwired and can be wired here: Wire (outranks the milestone card).
+        //  3. Milestone card:
+        //     3a. brownout within the last day: batteries (the step toward their missing material, else Storage);
+        //     3b. else demand short of the target and a night would be short: batteries, the same way;
+        //     3c. demand short of the target and 3a/3b gave nothing: panels (their material's step, else Solar panel);
+        //     3d. colony growing: say so (the button below stays);
+        //     3e. else the EvaluateRules line below, under the milestone header.
+        //     A material step that would offer only a Guide is no step: the card goes on to the next rule.
+        //     Material steps: copper = mine, wire or build the missing refinery, queue aluminium, spend aluminium above the refinery reserve, survey, cancel or salvage.
+        //     lithium = mine, survey or mine salt, wire or build the cell, queue sodium, use sodium in stock, survey.
+        //     A refinery that stands, finished or as a site, is never built twice.
+        //  EvaluateRules (alone before milestone 1):
+        //  4. Brownout line.  5. Stalls: unwired; orders that cannot start (one more robot first); unreachable sites; sites short of a material; wasted solar.
+        //  6. Robot needed.  7. Idle robots: finish or order the base survey.  8. Idle robots: mine what the next panel lacks.
+        //  9. Next panel's missing material.  10. Measure the latitude.  11. More panels.
+        //  After any of these: a surplus note (rules 6-11 only), and a power line waiting for copper is explained, with Cancel as the second button.
         /// <summary>The advice for this colony, or null when there is nothing to say (all ten milestones reached, no simulation).</summary>
         /// <param name="select">Selects a tile in the world (null when there is no picker).</param>
         /// <param name="showStorage">Switches the build bar to the Storage category (null when there is no placer).</param>
@@ -51,7 +70,7 @@ namespace KardashevAscent.Presentation.UI
             if (keptShort > 0.0) buildPanels = null;   // one more panel would eat the refinery's metal
             Advice a = EvaluateRules(sim, selectedTile, select, showStorage, showSolar, measureLatitude, buildPanels, showWorkshop, showBuild, out bool afterStall);
             if (!BrownoutNow(sim) && sim.MilestonesReached >= 1 && sim.MilestonesReached < 10)
-                return WithLineCancel(sim, MilestoneCard(sim, a, showStorage, allPanels, select));
+                return UnwiredAdvice(sim) is Advice wireFirst && wireFirst.ButtonLabel != "Grid" ? WithLineCancel(sim, wireFirst) : WithLineCancel(sim, MilestoneCard(sim, a, showStorage, allPanels, select));
             if (!afterStall)
                 return WithLineCancel(sim, a);   // a brownout or a stall comes alone
             // Too much of a mined material: the main line when nothing else applies, else one note line under the main line (its button stays the main line's).
@@ -158,7 +177,7 @@ namespace KardashevAscent.Presentation.UI
                     }
                 }
             }
-            if (step == null && sim.HoursSinceBrownout >= day && sim.DemandTargetW < target)
+            if (step == null && sim.DemandTargetW < target)
             {
                 double each = home >= 0 ? PanelDayAverageW(sim, home) : 0.0;
                 int sites = 0;
@@ -226,9 +245,9 @@ namespace KardashevAscent.Presentation.UI
                 return new Advice { Text = $"{head} {what} wait for lithium.{li.Text}", ButtonLabel = li.ButtonLabel, ButtonAction = li.ButtonAction };
             if (missing.IsEmpty) return new Advice { Text = $"{head} {RefineryReserve.Note(sim)}\n{other?.Text}", ButtonLabel = other?.ButtonLabel, ButtonAction = other?.ButtonAction };
             blocker = MissingAdvice(sim, sim.BaseTileId, missing, bill, select);
-            if (blocker == null || blocker.ButtonAction == null)
+            if (!HasStep(blocker))
                 blocker = other;   // nothing to press for the missing material: the earlier rule (sites, stand-ins) has the working step
-            if (blocker == null || blocker.ButtonAction == null) return null;
+            if (!HasStep(blocker)) return null;   // only a Guide is no step: the card goes on to its next rule
             string names = string.Join(" and ", missing.Items().Select(i => Lower(i.Material)));
             return new Advice
             {
@@ -237,6 +256,8 @@ namespace KardashevAscent.Presentation.UI
                 SecondaryLabel = blocker.SecondaryLabel, SecondaryAction = blocker.SecondaryAction, Tooltip = blocker.Tooltip
             };
         }
+
+        static bool HasStep(Advice a) => a != null && a.ButtonAction != null && (a.ButtonLabel != "Guide" || a.SecondaryAction != null);
 
         /// <summary>One more of this building can be ordered now: its materials are in stock and the base tile has a free slot for it.</summary>
         static bool CanBuildNow(IPlanetSimulation sim, BuildingType type)
@@ -670,45 +691,41 @@ namespace KardashevAscent.Presentation.UI
         }
 
         /// <summary>
+        /// Buildings without a wire make and use nothing (an unwired refinery does not even count as built). Drop cables are instant and free: one press wires all
+        /// that stand on powered tiles (all of them when only a few exist). Only when many are all off the grid is the Grid window offered. Null when all are wired.
+        /// </summary>
+        static Advice UnwiredAdvice(IPlanetSimulation sim)
+        {
+            var unwired = new System.Collections.Generic.List<(int Tile, int Slot, BuildingType Type)>(sim.UnwiredBuildings());
+            if (unwired.Count == 0) return null;
+            var first = unwired[0];
+            string eg = $"{BuildingCatalog.NameOf(first.Type).ToLowerInvariant()} on tile {first.Tile}";
+            string text = unwired.Count == 1
+                ? $"1 building isn't wired, so it makes or uses no power ({eg})."
+                : $"{unwired.Count} buildings aren't wired, so they make or use no power (e.g. {eg}).";
+            var todo = unwired.Count <= OneClickWireMax ? unwired : unwired.FindAll(b => sim.IsPowered(b.Tile));
+            if (todo.Count == 0)
+                return new Advice { Text = text, ButtonLabel = "Grid", ButtonAction = GridSchematicWindow.OpenUnwiredOnly };
+            var wire = new Advice { Text = text, ButtonLabel = todo.Count == 1 ? "Wire it" : $"Wire {todo.Count} buildings" };
+            wire.ButtonAction = () =>
+            {
+                foreach (var b in todo)
+                    if (!sim.IsBuildingWired(b.Tile, b.Slot) && !sim.PlaceBuildingWire(b.Tile, b.Slot))
+                        wire.Result = sim.WireProblem ?? "Could not wire it.";
+            };
+            return wire;
+        }
+
+        /// <summary>
         /// The stall rules, before the idle-robot rules: (S1) buildings that are not wired and so do nothing, (S2) orders that cannot start,
         /// (S3) a waiting building site no robot can supply. Null when none applies.
         /// </summary>
         static Advice StallAdvice(IPlanetSimulation sim, Action<int> select, Action showStorage, Action<BuildingType> showBuild)
         {
             // S1
-            var unwired = new System.Collections.Generic.List<(int Tile, int Slot, BuildingType Type)>(sim.UnwiredBuildings());
-            if (unwired.Count > 0)
-            {
-                var first = unwired[0];
-                string eg = $"{BuildingCatalog.NameOf(first.Type).ToLowerInvariant()} on tile {first.Tile}";
-                string text = unwired.Count == 1
-                    ? $"1 building isn't wired, so it makes or uses no power ({eg})."
-                    : $"{unwired.Count} buildings aren't wired, so they make or use no power (e.g. {eg}).";
-                if (unwired.Count <= OneClickWireMax)
-                {
-                    Advice wire = new Advice { Text = text, ButtonLabel = "Wire it" };
-                    wire.ButtonAction = () =>
-                    {
-                        // the command the Grid window's pin click runs; the card shows why when it is refused
-                        if (!sim.PlaceBuildingWire(first.Tile, first.Slot))
-                            wire.Result = sim.WireProblem ?? "Could not wire it.";
-                    };
-                    return wire;
-                }
-                var onGrid = unwired.FindAll(b => sim.IsPowered(b.Tile));
-                if (onGrid.Count > 0)
-                {
-                    Advice all = new Advice { Text = text, ButtonLabel = $"Wire {onGrid.Count} building{(onGrid.Count == 1 ? "" : "s")}" };
-                    all.ButtonAction = () =>
-                    {
-                        foreach (var b in onGrid)
-                            if (!sim.IsBuildingWired(b.Tile, b.Slot) && !sim.PlaceBuildingWire(b.Tile, b.Slot))
-                                all.Result = sim.WireProblem ?? "Could not wire it.";
-                    };
-                    return all;
-                }
-                return new Advice { Text = text, ButtonLabel = "Grid", ButtonAction = GridSchematicWindow.OpenUnwiredOnly };
-            }
+            Advice unwiredStep = UnwiredAdvice(sim);
+            if (unwiredStep != null)
+                return unwiredStep;
 
             Advice waiting = null;   // a "wire is being built" line, shown only when no rule down to the sites rule has something to say
             // S2: the same count as the Robots header

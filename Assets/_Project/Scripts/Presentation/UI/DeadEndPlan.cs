@@ -24,15 +24,36 @@ namespace KardashevAscent.Presentation.UI
 
         static double CopperEquivalent(MaterialBill bill) => bill[Material.Copper] + bill[Material.Aluminium] / StandIns.AluminiumPerCopperKg;
 
+        /// <summary>Where a building of this type stands, finished or as a site (a finished one first).</summary>
+        public static bool Find(IPlanetSimulation sim, BuildingType type, out int tile, out int slot, out bool site)
+        {
+            tile = slot = -1; site = false;
+            foreach (BuildingRecord r in sim.CaptureState().Buildings)
+                if (r.Type == type && (tile < 0 || (site && !r.UnderConstruction)))
+                {
+                    tile = r.Tile; slot = r.Slot; site = r.UnderConstruction;
+                }
+            return tile >= 0;
+        }
+
+        /// <summary>
+        /// The copper (or its aluminium) this refinery still needs: nothing when one stands (working, unwired or damaged), what is unpaid for a site, else a whole bill.
+        /// </summary>
+        public static double CopperStillNeededKg(IPlanetSimulation sim, BuildingType type)
+        {
+            if (sim.RefineryCount(PlanetSimulation.KindOf(type)) > 0) return 0.0;
+            if (!Find(sim, type, out int tile, out int slot, out bool site)) return CopperEquivalent(sim.BuildBill(type));
+            return site ? CopperEquivalent(sim.ConstructionRemainingAt(tile, slot)) : 0.0;
+        }
+
         /// <summary>The next missing refinery and the copper (or its aluminium) the stock lacks for it; false when nothing is missing.</summary>
         public static bool Need(IPlanetSimulation sim, out BuildingType type, out double copperKg)
         {
-            copperKg = 0.0;
-            type = sim.RefineryCount(PlanetSimulation.KindOf(BuildingType.AluminaPlant)) == 0 ? BuildingType.AluminaPlant : BuildingType.Electrolyser;
-            if (sim.RefineryCount(PlanetSimulation.KindOf(type)) > 0) return false;
+            type = CopperStillNeededKg(sim, BuildingType.AluminaPlant) > 0.0 ? BuildingType.AluminaPlant : BuildingType.Electrolyser;
+            double need = CopperStillNeededKg(sim, type);
             double stock = sim.Materials[Material.Copper] + sim.Materials[Material.Aluminium] / StandIns.AluminiumPerCopperKg;
-            copperKg = CopperEquivalent(sim.BuildBill(type)) - stock;
-            return copperKg > 1e-9;
+            copperKg = need - stock;
+            return need > 0.0 && copperKg > 1e-9;
         }
 
         /// <summary>The step, or null when nothing safe brings metal back.</summary>
