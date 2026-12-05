@@ -1,5 +1,10 @@
+using System;
 using System.Collections.Generic;
+using System.Linq;
+using KardashevAscent.Simulation.Game;
+using KardashevAscent.Simulation.Planet;
 using KardashevAscent.Simulation.Robots;
+using KardashevAscent.Simulation.Solar;
 using NUnit.Framework;
 
 namespace KardashevAscent.Simulation.Tests.Robots
@@ -70,6 +75,58 @@ namespace KardashevAscent.Simulation.Tests.Robots
                                 Assert.IsFalse(r.NeedsCharge, $"left at {soc:P1} (cold lock {lockShare:P0}, trip {trip:P0}, relocation {reloc:P0}, reserve {reserve:P0}) and needs charge at once: a loop");
                             }
             Assert.Greater(leaves, 100);
+        }
+    
+
+        static readonly HexSphere Sphere = HexSphere.Create(12);
+        static readonly PlanetSurface Surface = PlanetSurface.Generate(Sphere, new SurfaceSettings(7));
+        static readonly PlanetSolarParams Earthlike = new PlanetSolarParams(
+            SolarConstants.SolarLuminosity, SolarConstants.AstronomicalUnit, 0.0167, 23.44 * Math.PI / 180.0,
+            282.94 * Math.PI / 180.0, 24.0, 365.256 * 24.0, 0.32, 0.3, 25.0);
+
+        [Test]
+        public void ARobotInsideTheFullBand_QualifiesForTheLongestTripPlan()
+        {
+            // A robot inside the full band counts as full: it no longer charges. So no trip plan may ask for more than the bottom of the band, or the robot charges to the band, stops,
+            // and still cannot reach the work (the 0.5 % band cost Viridia M1/M2 days when plans went up to 100 %).
+            var sim = new PlanetSimulation(Sphere, Surface, Earthlike) { ConstructionTimeEnabled = false };
+            sim.WeatherEnabled = false;
+            TestColony.AddCharger(sim);
+            Workforce w = sim.Workforce;
+            Robot r = w.Robots[0];
+            int far = -1;
+            double farC = 0.0;
+            for (int t = 0; t < sim.TileCount; t++)
+            {
+                if (t == sim.BaseTileId || sim.GetTile(t).IsWater) continue;
+                double c = w.TripChargeFor(r, new WorkTask(TaskKind.Survey, t, 0));
+                if (c <= Workforce.MaxTripPlan && c > farC) { farC = c; far = t; }
+            }
+            Assume.That(far >= 0 && farC > 0.5, "a far survey on land");
+            // wear the batteries until that survey needs 98.5 % (no tile happens to sit right at the cap): a plan with the 2 % margin would ask for 100 %, and the heater on the way moves it a little with the hour
+            var task = new WorkTask(TaskKind.Survey, far, 0);
+            double lo = 0.0, hi = 1.0;
+            for (int i = 0; i < 60; i++)
+            {
+                double mid = 0.5 * (lo + hi);
+                r.Battery.Restore(0.0, 0.0, mid, -1.0, -1.0, 0);
+                if (w.TripChargeFor(r, task) < 0.985) lo = mid; else hi = mid;
+            }
+            void Charge(double soc) { foreach (Robot q in w.Robots) { q.Battery.Restore(0.0, 0.0, lo, -1.0, -1.0, 0); q.Battery.Restore(0.0, soc * q.Battery.CapacityWh, lo, -1.0, -1.0, 0); } }
+            Charge(0.5);
+            farC = w.TripChargeFor(r, task);
+            Assert.AreEqual(0.985, farC, 1e-3, "the survey needs 98.5 %: its plan with the margin would be over 100 %");
+            Assert.IsTrue(sim.OrderSurvey(far));
+            Robot planner = w.Robots.FirstOrDefault(q => q.TripCharge > 0.0);
+            Assert.IsNotNull(planner, "the far survey makes a robot plan a full charge");
+            double plan = planner.TripCharge;
+            Assert.LessOrEqual(plan, Workforce.MaxTripPlan + 1e-12, $"a plan of {plan:P2}: beyond the bottom of the full band the robot stops charging short of it");
+            Assert.GreaterOrEqual(plan, farC, "the plan still covers the trip");
+            // at the bottom of the band the robot is full: the charger lets it go, it does not need charge, and it has the charge the plan asked for
+            planner.Battery.Restore(0.0, Workforce.MaxTripPlan * planner.Battery.CapacityWh, lo, -1.0, -1.0, 0);
+            Assert.IsTrue(planner.ChargedFor(plan), "inside the band it qualifies for the longest plan");
+            Assert.IsTrue(planner.ChargedEnoughToLeave);
+            Assert.IsFalse(planner.NeedsCharge);
         }
     }
 }
