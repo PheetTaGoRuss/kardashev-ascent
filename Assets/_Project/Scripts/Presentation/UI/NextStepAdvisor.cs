@@ -46,20 +46,45 @@ namespace KardashevAscent.Presentation.UI
         {
             if (sim == null)
                 return null;
+            double keptShort = RefineryReserve.ShortCopperKg(sim, BuildingType.SolarPanel);
+            Action allPanels = buildPanels;
+            if (keptShort > 0.0) buildPanels = null;   // one more panel would eat the refinery's metal
             Advice a = EvaluateRules(sim, selectedTile, select, showStorage, showSolar, measureLatitude, buildPanels, showWorkshop, showBuild, out bool afterStall);
             if (!BrownoutNow(sim) && sim.MilestonesReached >= 1 && sim.MilestonesReached < 10)
-                return MilestoneCard(sim, a, showStorage, buildPanels, select);
+                return WithLineCancel(sim, MilestoneCard(sim, a, showStorage, allPanels, select));
             if (!afterStall)
-                return a;   // a brownout or a stall comes alone
+                return WithLineCancel(sim, a);   // a brownout or a stall comes alone
             // Too much of a mined material: the main line when nothing else applies, else one note line under the main line (its button stays the main line's).
             Advice surplus = SurplusAdvice(sim, sim.BaseTileId, sim.BillToBuild(BuildingType.SolarPanel));
             if (surplus == null)
-                return a;
+                return WithLineCancel(sim, a);
             if (a == null)
                 return surplus;
             a.Text += "\n" + surplus.Text;
+            return WithLineCancel(sim, a);
+        }
+
+        /// <summary>A power line site that waits for copper nobody can bring gets a second button to cancel it (never the only one).</summary>
+        static Advice WithLineCancel(IPlanetSimulation sim, Advice a)
+        {
+            if (a == null || a.ButtonAction == null || a.SecondaryAction != null) return a;
+            foreach (BuildingRecord r in sim.CaptureState().Buildings)
+            {
+                if (r.Type != BuildingType.PowerLine || !r.UnderConstruction) continue;
+                double owed = sim.ConstructionRemainingAt(r.Tile, r.Slot)[Material.Copper];
+                if (owed <= 1e-9 || owed <= sim.Materials[Material.Copper] || CopperComing(sim)) continue;
+                int tile = r.Tile, slot = r.Slot, to = tile;
+                foreach (var w in sim.WireLinks())
+                    if (!w.Built && (w.From == tile || w.To == tile)) { to = w.From == tile ? w.To : w.From; break; }
+                a.Text += $"\nThe power line to tile {to} owes {MassText(owed)} copper and none is being mined: it can be cancelled.";
+                a.SecondaryLabel = $"Cancel line to tile {to} ({MassText(owed)} Cu)";
+                a.SecondaryAction = () => { if (sim.IsUnderConstruction(tile, slot)) sim.RemoveBuilding(tile, slot); };
+                break;
+            }
             return a;
         }
+
+        static bool CopperComing(IPlanetSimulation sim) => MiningTile(sim, sim.BaseTileId, Material.Copper) >= 0;
 
         /// <summary>
         /// After the first milestone the card leads with the next one: its target, what is used now, and the step that lifts the limit. The colony's demand grows to
@@ -139,10 +164,17 @@ namespace KardashevAscent.Presentation.UI
         {
             MaterialBill bill = sim.BillToBuild(type);
             MaterialBill missing = bill != null ? bill.Minus(sim.Materials) : null;
-            if (missing == null || missing.IsEmpty) return null;
-            Advice blocker = missing[Material.Copper] > 1e-9 ? SitesShortAdvice.CopperStep(sim, sim.BaseTileId, missing[Material.Copper], select, proceed, proceedLabel) : null;
+            if (missing == null) return null;
+            double kept = RefineryReserve.ShortCopperKg(sim, type);
+            if (missing.IsEmpty && kept <= 0.0) return null;
+            double copperShort = Math.Max(missing[Material.Copper], kept);
+            Advice blocker = copperShort > 1e-9 ? SitesShortAdvice.CopperStep(sim, sim.BaseTileId, copperShort, select, proceed, proceedLabel) : null;
             if (blocker != null)
-                return new Advice { Text = $"{head} {what} wait for copper.{blocker.Text}", ButtonLabel = blocker.ButtonLabel, ButtonAction = blocker.ButtonAction };
+            {
+                string note = kept > 0.0 ? " " + RefineryReserve.Note(sim) : "";
+                return new Advice { Text = $"{head} {what} wait for copper.{note}{blocker.Text}", ButtonLabel = blocker.ButtonLabel, ButtonAction = blocker.ButtonAction };
+            }
+            if (missing.IsEmpty) return new Advice { Text = $"{head} {RefineryReserve.Note(sim)}\n{other?.Text}", ButtonLabel = other?.ButtonLabel, ButtonAction = other?.ButtonAction };
             blocker = MissingAdvice(sim, sim.BaseTileId, missing, bill, select);
             if (blocker == null || blocker.ButtonAction == null)
                 blocker = other;   // nothing to press for the missing material: the earlier rule (sites, stand-ins) has the working step
@@ -159,11 +191,29 @@ namespace KardashevAscent.Presentation.UI
         /// <summary>One more of this building can be ordered now: its materials are in stock and the base tile has a free slot for it.</summary>
         static bool CanBuildNow(IPlanetSimulation sim, BuildingType type)
         {
+            if (RefineryReserve.ShortCopperKg(sim, type) > 0.0) return false;
             MaterialBill bill = sim.BillToBuild(type);
             if (bill == null || !bill.Minus(sim.Materials).IsEmpty) return false;
+            return FreeSpot(sim, type, out _, out _);
+        }
+
+        /// <summary>A free slot for this building where it gets power: the base tile first; a solar panel may also go on another powered line tile.</summary>
+        public static bool FreeSpot(IPlanetSimulation sim, BuildingType type, out int tile, out int slot)
+        {
+            tile = slot = -1;
             int home = sim.BaseTileId;
-            for (int slot = 0; home >= 0 && slot < sim.SlotCount(home); slot++)
-                if (sim.GetBuilding(home, slot) == BuildingType.None && sim.CanPlace(type, home, slot)) return true;
+            if (home < 0) return false;
+            var tiles = new System.Collections.Generic.List<int> { home };
+            if (type == BuildingType.SolarPanel)
+                foreach (int t in sim.LineTiles())
+                    if (t != home && sim.IsPowered(t)) tiles.Add(t);
+            foreach (int t in tiles)
+                for (int s = 0; s < sim.SlotCount(t); s++)
+                    if (sim.GetBuilding(t, s) == BuildingType.None && sim.CanPlace(type, t, s) && sim.RefineryBlocker(type, t, s) == null)
+                    {
+                        tile = t; slot = s;
+                        return true;
+                    }
             return false;
         }
 
@@ -388,7 +438,7 @@ namespace KardashevAscent.Presentation.UI
         /// Rule c: the panel is short of something. Names the first short material that is not already being mined and the step toward it:
         /// mine it here, survey the base tile, or go to the nearest known tile with it. All short materials already being mined: wait, no button.
         /// </summary>
-        static Advice MissingAdvice(IPlanetSimulation sim, int home, MaterialBill missing, MaterialBill need, Action<int> select, Func<Material, string> reason = null)
+        internal static Advice MissingAdvice(IPlanetSimulation sim, int home, MaterialBill missing, MaterialBill need, Action<int> select, Func<Material, string> reason = null)
         {
             DepositMap map = sim.Deposits;
             var notMined = new System.Collections.Generic.List<Material>();
@@ -588,6 +638,18 @@ namespace KardashevAscent.Presentation.UI
                             wire.Result = sim.WireProblem ?? "Could not wire it.";
                     };
                     return wire;
+                }
+                var onGrid = unwired.FindAll(b => sim.IsPowered(b.Tile));
+                if (onGrid.Count > 0)
+                {
+                    Advice all = new Advice { Text = text, ButtonLabel = $"Wire {onGrid.Count} building{(onGrid.Count == 1 ? "" : "s")}" };
+                    all.ButtonAction = () =>
+                    {
+                        foreach (var b in onGrid)
+                            if (!sim.IsBuildingWired(b.Tile, b.Slot) && !sim.PlaceBuildingWire(b.Tile, b.Slot))
+                                all.Result = sim.WireProblem ?? "Could not wire it.";
+                    };
+                    return all;
                 }
                 return new Advice { Text = text, ButtonLabel = "Grid", ButtonAction = GridSchematicWindow.OpenUnwiredOnly };
             }
