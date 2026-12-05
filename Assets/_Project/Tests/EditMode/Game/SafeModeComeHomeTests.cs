@@ -34,14 +34,17 @@ namespace KardashevAscent.Simulation.Tests.Game
             robot.Task = null;
             robot.Route.Clear();
             robot.Tile = far;
-            bool back = false;
+            bool back = false, named = false;
             for (int hour = 0; hour < 24 * 10 && !back; hour++)
             {
                 sim.Tick(1.0);
+                named |= sim.Workforce.RuleHold(robot, KardashevAscent.Simulation.Robots.TaskKind.Mine) == "cut off from the network (safe mode)";
                 back = hour > 8 && robot.Connected && network.IsCovered(robot.Tile);
             }
             Assert.IsTrue(back, $"still on tile {robot.Tile}, cut off {robot.HoursOffline:0} h");
+            Assert.IsTrue(named, "while cut off, the reason names safe mode");
             sim.Tick(1.0);
+            Assert.IsNull(sim.Workforce.RuleHold(robot, KardashevAscent.Simulation.Robots.TaskKind.Mine), "nothing holds it now");
             Assert.IsNull(robot.PriorityOverride(KardashevAscent.Simulation.Robots.TaskKind.Mine), "back in contact, the safe mode lets go of its work");
         }
     }
