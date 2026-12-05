@@ -1610,7 +1610,7 @@ namespace KardashevAscent.Simulation.Robots
             return (wh, RobotBattery.ColdCapacityFactor(minC));
         }
 
-        double TripChargeFor(Robot r, WorkTask t)
+        internal double TripChargeFor(Robot r, WorkTask t)
         {
             if (Movement == null || !Movement.HasCharger)
                 return 0.0;
@@ -1646,6 +1646,9 @@ namespace KardashevAscent.Simulation.Robots
             return RobotSpecs.ReturnToChargeFraction + (Movement.EnergyWh(go + back) / r.Attribute(RobotAttribute.EnergyEfficiency) + Movement.TripClimbWh(r, r.Tile, t.Tile) + heaterWh) / usableCapacity;
         }
 
+        /// <summary>The most charge a trip plan asks for: the bottom of the full band, where a robot counts as full and leaves the charger.</summary>
+        internal const double MaxTripPlan = 1.0 - Robot.FullChargeTolerance;
+
         /// <summary>
         /// An idle robot whose only reachable work is beyond its usual 80 % charge (a far sea, say) charges fully for it
         /// first (game rule, 2026-11-14). Robots with a task, or with nothing that far, drop the plan.
@@ -1667,8 +1670,10 @@ namespace KardashevAscent.Simulation.Robots
                         if (staffed.Contains(t) || !Capable(r, t.Kind) || ProgramPriority(r, t.Kind) == TaskPriority.Disabled || InRange(r, t))
                             continue;
                         double c = TripChargeFor(r, t);
-                        if (c > Math.Min(RobotSpecs.ResumeWorkFraction, r.Battery.StateOfCharge + 1e-6) && c <= 1.0 + 1e-9 && (need == 0.0 || c < need))   // a task the robot cannot reach at its present charge makes it charge for it, even below the usual 80 %
-                            need = Math.Min(1.0, c + 0.02);   // a little margin
+                        // a task the robot cannot reach at its present charge makes it charge for it, even below the usual 80 %. A plan never asks for more than the bottom of the full band
+                        // (Robot.FullChargeTolerance): a robot inside the band counts as full and stops charging, so every planned trip must be in reach of it (2026-12-05).
+                        if (c > Math.Min(RobotSpecs.ResumeWorkFraction, r.Battery.StateOfCharge + 1e-6) && c <= MaxTripPlan + 1e-9 && (need == 0.0 || c < need))
+                            need = Math.Min(MaxTripPlan, c + 0.02);   // a little margin, inside the full band
                     }
                 r.TripCharge = need;
             }
