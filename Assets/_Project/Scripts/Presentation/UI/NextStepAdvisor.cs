@@ -31,6 +31,8 @@ namespace KardashevAscent.Presentation.UI
             public string Result;
             /// <summary>Optional longer detail for the card's hover tooltip (the short line stays on the card).</summary>
             public string Tooltip;
+            /// <summary>Rule 11 (more panels toward the milestone): it applies whenever the milestone is not met, so a lower line may take its place under the card.</summary>
+            internal bool MorePanels;
         }
 
         // RULE PRIORITY, first match wins (Evaluate, then MilestoneCard or EvaluateRules):
@@ -44,6 +46,9 @@ namespace KardashevAscent.Presentation.UI
         //         else their material's step, else Solar panel (only with a real spot);
         //     3d. colony growing: say so (the button below stays);
         //     3e. else the EvaluateRules line below, under the milestone header.
+        //     3f. under 3d or a card with no step, when the line below would be rule 11 (more panels) or nothing: a charger near work that robots keep driving away from
+        //         to charge (3 % of robot time or more over 30 days), with Build charger, or the power line first. When rule 11's panel button can succeed now, rule 11
+        //         stays the main line and button and the charger is the second ("Also: ..."); else the charger takes the main slot. Never before milestone 1.
         //     A material step that would offer only a Guide is no step: the card goes on to the next rule.
         //     Material steps: copper = mine, wire or build the missing refinery, queue aluminium, spend aluminium above the refinery reserve, survey, cancel or salvage.
         //     lithium = mine, survey or mine salt, wire or build the cell, queue sodium, use sodium in stock, survey.
@@ -210,8 +215,24 @@ namespace KardashevAscent.Presentation.UI
                     }
                 }
             }
+            bool growing = false;
             if (step == null && sim.HoursSinceBrownout >= day && sim.IsColonyGrowing)
+            {
                 step = "The colony is growing into its power: keep the nights free of brownouts.";
+                growing = true;
+            }
+            // 3f. a charger near work, only under a growing card or one with no step, when the line below is rule 11 (more panels) or nothing. Rule 11 is the road to the
+            //     milestone: when its panel button can succeed now it stays, and the charger rides along as the second line and button; else the charger takes its place.
+            if ((step == null || growing) && (other == null || other.MorePanels) && ChargerNearWorkLine(sim) is Advice near)
+            {
+                if (other != null && other.ButtonAction != null && CanBuildNow(sim, BuildingType.SolarPanel))
+                {
+                    other.Text += "\nAlso: " + near.Text;
+                    other.SecondaryLabel = near.ButtonLabel; other.SecondaryAction = near.ButtonAction;
+                }
+                else
+                    other = near;
+            }
 
             if (step == null)
             {
@@ -224,6 +245,7 @@ namespace KardashevAscent.Presentation.UI
             if (label == null)
             {
                 card.ButtonLabel = other.ButtonLabel; card.ButtonAction = other.ButtonAction;
+                if (other.MorePanels) { card.SecondaryLabel = other.SecondaryLabel; card.SecondaryAction = other.SecondaryAction; }   // the charger near work riding along (3f)
             }
             else if (other.ButtonLabel != null)
             {
@@ -400,10 +422,11 @@ namespace KardashevAscent.Presentation.UI
             double now = sim.DayAveragePowerW;
             double each = home >= 0 ? PanelDayAverageW(sim, home) : 0.0;
             if (!(each > 0.0))
-                return new Advice { Text = $"Build more solar panels to reach milestone {n + 1} ({Format.Power(now)} of {Format.Power(target)})." };
+                return new Advice { MorePanels = true, Text = $"Build more solar panels to reach milestone {n + 1} ({Format.Power(now)} of {Format.Power(target)})." };
             int count = (int)Math.Max(1.0, Math.Ceiling((target - now) / each));
             return new Advice
             {
+                MorePanels = true,
                 Text = $"Build about {count} more solar panel{(count == 1 ? "" : "s")} (≈ {Format.Power(each)} each, day average) to reach milestone {n + 1} (now {Format.Power(now)} of {Format.Power(target)}).",
                 ButtonLabel = buildPanels != null ? "Solar panel" : null,
                 ButtonAction = buildPanels
@@ -993,6 +1016,25 @@ namespace KardashevAscent.Presentation.UI
                 if (p.Site != sim.BaseTileId)
                     return (p.Site, p.Problem);
             return null;
+        }
+
+        /// <summary>
+        /// A charger near work that robots keep leaving to charge (at least 3% of all robot time over 30 days, the biggest saving): the build tool's own button on a tile that passes its
+        /// check now, or the power line first on a tile the wired grid does not reach. No line when neither can be done now (no button that cannot succeed).
+        /// </summary>
+        static Advice ChargerNearWorkLine(IPlanetSimulation sim)
+        {
+            ChargerNearWork c = sim.ChargerNearWorkAdvice();
+            int tile = c.Tile;
+            if (c.Kind == ChargerNearWorkKind.Build)
+                return new Advice { Text = c.Text, ButtonLabel = $"Build charger on tile {tile}", ButtonAction = () => ReachAdviceCache.BuildCharger(sim, tile) };
+            if (c.Kind != ChargerNearWorkKind.PowerLine)
+                return null;
+            var wire = ReachAdviceCache.PlanWire(sim, tile);
+            if (wire.Action == null)
+                return null;   // no wire can be ordered toward it now, or one is being built: nothing to click
+            string text = wire.To == tile ? c.Text : c.Text + " " + wire.Line;
+            return new Advice { Text = text, ButtonLabel = wire.Label, ButtonAction = wire.Action };
         }
 
         /// <summary>True when the colony has robots and none of them has work or is busy charging, repairing or shut down.</summary>
