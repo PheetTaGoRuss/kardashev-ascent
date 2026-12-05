@@ -1,0 +1,138 @@
+using System;
+using System.Linq;
+using KardashevAscent.Presentation.UI;
+using KardashevAscent.Simulation.Game;
+using KardashevAscent.Simulation.Planet;
+using KardashevAscent.Simulation.Resources;
+using NUnit.Framework;
+
+namespace KardashevAscent.AdvisorTests
+{
+    /// <summary>One guard per NEXT STEP failure seen in the Mars runs: the card shows the step, with a button that does something.</summary>
+    public class AdvisorRuleOrderTests
+    {
+        /// <summary>A new landing on the Mars record of Data/Planets/mars.asset, after the first milestone.</summary>
+        static PlanetSimulation NewMars(bool surveyAll = true)
+        {
+            var r = new PlanetRecord { id = "mars", displayName = "Mars" };
+            r.solar.luminosityW = 3.828e26; r.solar.semiMajorAxisM = 227956038589.6944; r.solar.eccentricity = 0.0935;
+            r.solar.yearLengthHours = 16487.52; r.solar.dayLengthHours = 24.6597; r.solar.obliquityDeg = 25.19;
+            r.solar.perihelionLongitudeDeg = 250.87; r.solar.opticalDepth = 0.5; r.solar.surfacePressureEarth = 0.00628;
+            r.solar.diffuseK = 0.3; r.solar.airTemperatureC = -59.0;
+            r.star.teffK = 5772.0; r.star.count = 1;
+            r.planet.radiusM = 3393149.2; r.planet.massKg = 6.390254e23; r.planet.surfaceGravityMs2 = 3.7044004790761145; r.planet.bondAlbedo = 0.25;
+            r.flags.clouds = "none"; r.flags.surface = "rocky";
+            r.look.terrainSeed = 1964534311; r.look.water = "none"; r.look.oceanFraction = 0.33;
+            r.chemistry.ironMassFraction = 0.32; r.chemistry.ancientWater = true;
+            var sphere = HexSphere.Create(24);
+            var sim = new PlanetSimulation(sphere, PlanetSurface.Generate(sphere, r.ToSurfaceSettings()), r) { WiredGrid = true, LogisticsEnabled = true };
+            sim.InstallStarterRulebook();
+            if (surveyAll) sim.DebugSurveyAll();
+            typeof(PlanetSimulation).GetProperty(nameof(PlanetSimulation.MilestonesReached)).SetValue(sim, 1);
+            return sim;
+        }
+
+        static void Run(PlanetSimulation sim, Func<bool> done)
+        {
+            for (int h = 0; h < 90 * 24 && !done(); h += 3) sim.Tick(3.0);
+            Assert.IsTrue(done(), "the setup finished in time");
+        }
+
+        static int Place(PlanetSimulation sim, BuildingType type, Func<int, bool> place)
+        {
+            int home = sim.BaseTileId;
+            int slot = Enumerable.Range(0, sim.SlotCount(home)).First(s => sim.GetBuilding(home, s) == BuildingType.None && sim.CanPlace(type, home, s) && sim.RefineryBlocker(type, home, s) == null);
+            Assert.IsTrue(place(slot), $"{type} placed");
+            return slot;
+        }
+
+        static void BuildWorkshop(PlanetSimulation sim)
+        {
+            sim.DebugAddMaterials(5000.0);
+            int shop = Place(sim, BuildingType.Workshop, s => sim.PlaceWorkshop(sim.BaseTileId, s));
+            Run(sim, () => !sim.IsUnderConstruction(sim.BaseTileId, shop));
+            sim.PlaceBuildingWire(sim.BaseTileId, shop);
+        }
+
+        static NextStepAdvisor.Advice Card(PlanetSimulation sim) => NextStepAdvisor.Evaluate(sim, sim.BaseTileId, _ => { }, () => { }, () => { }, () => { }, () => { }, () => { }, _ => { });
+
+        static void Empty(PlanetSimulation sim, params Material[] materials)
+        {
+            foreach (Material m in materials) sim.Materials.Set(m, 0.0);
+        }
+
+        static void HasRealButton(NextStepAdvisor.Advice a)
+        {
+            Assert.IsNotNull(a);
+            TestContext.WriteLine($"{a.Text} [{a.ButtonLabel}]");
+            Assert.IsNotNull(a.ButtonAction, a.Text);
+            Assert.AreNotEqual("Guide", a.ButtonLabel, a.Text);
+        }
+
+        [Test]
+        public void AnUnwiredRefinery_IsWired_AheadOfTheMilestoneCard()
+        {
+            var sim = NewMars();
+            BuildWorkshop(sim);
+            int plant = Place(sim, BuildingType.AluminaPlant, s => sim.PlaceRefinery(BuildingType.AluminaPlant, sim.BaseTileId, s));
+            Run(sim, () => !sim.IsUnderConstruction(sim.BaseTileId, plant));
+            var a = Card(sim);
+            HasRealButton(a);
+            StringAssert.StartsWith("Wire", a.ButtonLabel);
+            a.ButtonAction();
+            Assert.AreEqual(1, sim.RefineryCount(RefineryKind.AluminaPlant));
+        }
+
+        [Test]
+        public void ARefinerySite_IsNeverBuiltTwice()
+        {
+            var sim = NewMars();
+            BuildWorkshop(sim);
+            Place(sim, BuildingType.AluminaPlant, s => sim.PlaceRefinery(BuildingType.AluminaPlant, sim.BaseTileId, s));
+            var a = SitesShortAdvice.CopperStep(sim, sim.BaseTileId, 10.0, _ => { }, null, null);
+            TestContext.WriteLine(a == null ? "no step" : $"{a.Text} [{a.ButtonLabel}]");
+            Assert.AreNotEqual("Build alumina plant", a?.ButtonLabel);
+        }
+
+        [Test]
+        public void LithiumShort_NeverEndsInAGuide()
+        {
+            var sim = NewMars();
+            Empty(sim, Material.Lithium, Material.Sodium);
+            HasRealButton(Card(sim));
+        }
+
+        [Test]
+        public void PanelsThatWouldEatTheReserve_GiveWayToTheRefinery()
+        {
+            var sim = NewMars();
+            BuildWorkshop(sim);
+            Empty(sim, Material.Copper);
+            sim.Materials.Set(Material.Aluminium, RefineryReserve.AluminiumKg(sim) + 1.0);
+            Assert.Greater(RefineryReserve.ShortCopperKg(sim, BuildingType.SolarPanel), 0.0);
+            var a = SitesShortAdvice.CopperStep(sim, sim.BaseTileId, RefineryReserve.ShortCopperKg(sim, BuildingType.SolarPanel), _ => { }, () => { }, "Solar panel");
+            HasRealButton(a);
+            Assert.AreNotEqual("Solar panel", a.ButtonLabel);
+        }
+
+        [Test]
+        public void WithNoCopperOrAluminium_TheCopperChainStillHasAStep()
+        {
+            var sim = NewMars();
+            int slot = Place(sim, BuildingType.ChargingStation, s => sim.PlaceChargingStation(sim.BaseTileId, s));
+            for (int h = 0; h < 48 && sim.ConstructionRemainingAt(sim.BaseTileId, slot)[Material.Copper] >= sim.BuildBill(BuildingType.ChargingStation)[Material.Copper] - 1e-6; h++) sim.Tick(1.0);
+            Empty(sim, Material.Copper, Material.Aluminium);
+            HasRealButton(SitesShortAdvice.CopperStep(sim, sim.BaseTileId, 12.0, _ => { }, null, null));
+        }
+
+        [Test]
+        public void LithiumShort_WithNoSaltKnown_AsksForASurvey()
+        {
+            var sim = NewMars(surveyAll: false);
+            Empty(sim, Material.Lithium, Material.Sodium, Material.Salt);
+            var a = SitesShortAdvice.LithiumStep(sim, sim.BaseTileId, 18.0, _ => { }, null, null);
+            HasRealButton(a);
+            StringAssert.StartsWith("Survey", a.ButtonLabel);
+        }
+    }
+}

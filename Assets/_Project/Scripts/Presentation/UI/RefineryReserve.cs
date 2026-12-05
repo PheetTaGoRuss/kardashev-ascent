@@ -17,8 +17,7 @@ namespace KardashevAscent.Presentation.UI
         {
             double kg = 0.0;
             foreach (BuildingType type in Needed)
-                if (sim.RefineryCount(PlanetSimulation.KindOf(type)) == 0)
-                    kg += CopperEquivalent(sim.BillToBuild(type));
+                kg += DeadEndPlan.CopperStillNeededKg(sim, type);
             return kg;
         }
 
@@ -42,7 +41,7 @@ namespace KardashevAscent.Presentation.UI
 
         public static string Note(IPlanetSimulation sim)
         {
-            string what = sim.RefineryCount(PlanetSimulation.KindOf(BuildingType.AluminaPlant)) == 0 ? "alumina plant" : "electrolysis cell";
+            string what = DeadEndPlan.CopperStillNeededKg(sim, BuildingType.AluminaPlant) > 0.0 ? "alumina plant" : "electrolysis cell";
             return $"Keeping {NextStepAdvisor.MassText(CopperKg(sim) * StandIns.AluminiumPerCopperKg)} aluminium (or the copper) for the {what}.";
         }
     }
