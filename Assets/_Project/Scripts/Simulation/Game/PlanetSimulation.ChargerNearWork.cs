@@ -157,7 +157,7 @@ namespace KardashevAscent.Simulation.Game
                 else if (RoomButNoPower(w)) { kind = ChargerNearWorkKind.PowerLine; at = w; }
                 else if (next >= 0 && RoomButNoPower(next)) { kind = ChargerNearWorkKind.PowerLine; at = next; }
                 if (kind == ChargerNearWorkKind.Nothing) continue;   // neither tile can take a charger: no advice that cannot be followed
-                // paid from stock now (stand-ins counted, queued sites' bills set aside): an efficiency tweak never waits on copper or sends the player mining (UI brain 2026-12-05)
+                // its copper and lithium paid from stock now, after queued sites (stand-ins counted); rock and iron it waits for like any site (UI brain 2026-12-05)
                 if (!PayableNow(kind == ChargerNearWorkKind.Build ? BuildBill(BuildingType.ChargingStation) : BuildBill(BuildingType.ChargingStation).Plus(BuildBill(BuildingType.PowerLine)))) continue;
                 double saved = at == w ? 2.0 * total : 2.0 * to[g] * fraction;
                 if (saved < min || saved <= bestSaved) continue;
@@ -171,14 +171,21 @@ namespace KardashevAscent.Simulation.Game
             return best;
         }
 
-        /// <summary>The stock pays this bill now, after the bills of queued sites, with aluminium or sodium standing in where the ore is short (the stand-ins a new site would choose).</summary>
+        /// <summary>The scarce metals a charger near work may not take from other sites: copper and lithium, with their stand-ins aluminium and sodium (UI brain 2026-12-05: no detours for scarce metals).</summary>
+        static readonly Material[] ScarceMetals = { Material.Copper, Material.Aluminium, Material.Lithium, Material.Sodium };
+
+        /// <summary>
+        /// The stock pays the scarce metals of this bill now, after what queued sites still need of them, with aluminium or sodium standing in where the ore is short (the stand-ins a new site
+        /// would choose). Rock and iron are not checked: a charger waits for them like any site, and robots mine them at the base. An efficiency tweak never takes copper or lithium a battery
+        /// or a wire is waiting for, and never sends the player mining for them.
+        /// </summary>
         bool PayableNow(MaterialBill bill)
         {
             if (Debug.FreeBuilding || Debug.InfiniteMaterials) return true;
             MaterialBill reserved = Build.Remaining;
             MaterialBill pay = StandIns.Apply(bill, ChooseStandIns(bill, reserved));
-            foreach (Material m in Resources.Materials.All)
-                if (Materials[m] - reserved[m] < pay[m] - 1e-9) return false;
+            foreach (Material m in ScarceMetals)
+                if (pay[m] > 1e-9 && Materials[m] - reserved[m] < pay[m] - 1e-9) return false;
             return true;
         }
 

@@ -116,20 +116,19 @@ namespace KardashevAscent.Simulation.Tests.Game
         }
 
         [Test]
-        public void AChargerTheStockCannotPayNow_IsNotAdvised_StandInsCount()
+        public void ChargerCopperTheStockCannotPayNow_IsNotAdvised_RockWaitsLikeAnySite_StandInsCount()
         {
             var sim = Create(stocked: false);
             int w = OpenNeighbour(sim, sim.BaseTileId);
+            MaterialBill bill = sim.BuildBill(BuildingType.ChargingStation);
+            Assert.Greater(bill[Material.Copper], 0.0, "a charger takes copper");
             foreach (Material m in Materials.All) sim.Materials.Set(m, 0.0);
             sim.AddChargeDrive(w, sim.BaseTileId, 100.0, 1000.0);
-            Assert.AreEqual(ChargerNearWorkKind.Nothing, sim.ChargerNearWorkAdvice().Kind, "nothing in stock: an efficiency tweak never sends the player mining");
-            MaterialBill bill = sim.BuildBill(BuildingType.ChargingStation);
-            foreach (Material m in Materials.All) sim.Materials.Set(m, bill[m]);
+            Assert.AreEqual(ChargerNearWorkKind.Nothing, sim.ChargerNearWorkAdvice().Kind, "no copper or aluminium: an efficiency tweak never sends the player mining for it");
+            sim.Materials.Set(Material.Copper, bill[Material.Copper]);
             sim.AddChargeDrive(w, sim.BaseTileId, 0.0, 0.0);   // asks again
-            Assert.AreEqual(ChargerNearWorkKind.Build, sim.ChargerNearWorkAdvice().Kind, "the bill in stock: advised");
-            Assert.Greater(bill[Material.Copper], 0.0, "a charger takes copper");
+            Assert.AreEqual(ChargerNearWorkKind.Build, sim.ChargerNearWorkAdvice().Kind, "its copper in stock: advised, with no rock or iron (the site waits for those like any site)");
             sim.Debug.UnlockAll = true;   // aluminium wiring known
-            foreach (Material m in Materials.All) sim.Materials.Set(m, bill[m]);
             sim.Materials.Set(Material.Copper, 0.0);
             sim.Materials.Set(Material.Aluminium, bill[Material.Aluminium] + bill[Material.Copper] * StandIns.AluminiumPerCopperKg * 1.01);
             sim.AddChargeDrive(w, sim.BaseTileId, 0.0, 0.0);
