@@ -73,6 +73,79 @@ namespace KardashevAscent.Presentation.UI
             return copperNear;
         }
 
+        /// <summary>
+        /// The step for anything that waits on <paramref name="shortKg"/> of copper; the first rule that can succeed wins: (a) mine a known copper deposit that is in reach;
+        /// (b) aluminium in stock covers it, so go ahead (<paramref name="proceed"/>: unpaid sites take aluminium); (c) the alumina plant and the electrolyser stand, so queue a
+        /// batch; (d) build the missing refinery on the base, alumina plant first (or the Workshop it must touch); (e) survey for copper. Null when none applies.
+        /// The text starts with a space; a null button means "under way: wait".
+        /// </summary>
+        public static NextStepAdvisor.Advice CopperStep(IPlanetSimulation sim, int home, double shortKg, Action<int> select, Action proceed, string proceedLabel)
+        {
+            DepositMap map = sim.Deposits;
+            if (map == null || home < 0) return null;
+            // (a) mine it
+            int at = map.IsKnown(home, Material.Copper) && map.GradeOf(home, Material.Copper) > 0.0 && !map.IsExhausted(home, Material.Copper) && sim.IsOpenGround(home)
+                     ? home : Nearest(sim, home, Material.Copper).Tile;
+            if (at >= 0 && !sim.IsMiningOrdered(at, Material.Copper) && sim.MiningBlocker(at, Material.Copper) == null)
+            {
+                ReachAdvice reach = at == home ? default : ReachAdviceCache.For(sim, at);
+                if (at == home || reach.Kind == ReachKind.Nothing || reach.Kind == ReachKind.InReach)
+                {
+                    int t = at;
+                    return new NextStepAdvisor.Advice
+                    {
+                        Text = $" Mine copper at tile {t}.", ButtonLabel = $"Mine copper at tile {t}",
+                        ButtonAction = () => { if (!sim.IsMiningOrdered(t, Material.Copper)) sim.OrderMining(t, Material.Copper); if (t != home && sim.StockTarget(home, Material.Copper) <= 0.0) sim.SetStockTarget(home, Material.Copper, StockTargetKg(Material.Copper)); }
+                    };
+                }
+            }
+            // (b) aluminium in stock
+            double alNeed = shortKg * StandIns.AluminiumPerCopperKg;
+            if (proceed != null && alNeed > 0.0 && sim.Materials[Material.Aluminium] >= alNeed - 1e-9)
+                return new NextStepAdvisor.Advice { Text = $" Aluminium in stock covers it ({NextStepAdvisor.MassText(alNeed)}): order it, the site takes aluminium.", ButtonLabel = proceedLabel, ButtonAction = proceed };
+            bool plant = sim.RefineryCount(PlanetSimulation.KindOf(BuildingType.AluminaPlant)) > 0;
+            bool cell = sim.RefineryCount(PlanetSimulation.KindOf(BuildingType.Electrolyser)) > 0;
+            // (c) queue a batch
+            if (plant && cell)
+            {
+                foreach (Material output in new[] { Material.Aluminium, Material.Alumina })
+                    foreach (RefineRecipe r in Refining.All)
+                    {
+                        if (r.Output != output) continue;
+                        foreach (RefineProcess q in sim.RefineQueue)
+                            if (q == r.Process) return new NextStepAdvisor.Advice { Text = $" An {NextStepAdvisor.Lower(output)} batch is queued: wait." };
+                        if (sim.RefineBlocker(r.Process) != null) continue;
+                        RefineProcess p = r.Process;
+                        return new NextStepAdvisor.Advice { Text = $" Make aluminium instead: queue {NextStepAdvisor.Lower(output)}.", ButtonLabel = $"Queue {NextStepAdvisor.Lower(output)}", ButtonAction = () => sim.OrderRefine(p) };
+                    }
+            }
+            // (d) build the missing refinery
+            else
+            {
+                BuildingType type = !plant ? BuildingType.AluminaPlant : BuildingType.Electrolyser;
+                string what = BuildingCatalog.NameOf(type).ToLowerInvariant();
+                for (int slot = 0; slot < sim.SlotCount(home); slot++)
+                    if (sim.GetBuilding(home, slot) == type && sim.IsUnderConstruction(home, slot))
+                        return new NextStepAdvisor.Advice { Text = $" The {what} is being built: wait." };
+                MaterialBill bill = sim.BillToBuild(type);
+                if (sim.KnowledgeBlocker(type) == null && bill != null && bill.Minus(sim.Materials).IsEmpty)
+                {
+                    for (int slot = 0; slot < sim.SlotCount(home); slot++)
+                    {
+                        if (sim.GetBuilding(home, slot) != BuildingType.None || !sim.CanPlace(type, home, slot) || sim.RefineryBlocker(type, home, slot) != null) continue;
+                        int s = slot;
+                        return new NextStepAdvisor.Advice { Text = $" Make aluminium instead: build the {what}.", ButtonLabel = $"Build {what}", ButtonAction = () => sim.PlaceRefinery(type, home, s) };
+                    }
+                    if (FindWorkshopSpot(sim, home, out int shopTile, out int shopSlot))
+                        return new NextStepAdvisor.Advice { Text = $" No free slot for the {what} touches a Workshop: build another Robot Workshop.", ButtonLabel = "Build Workshop", ButtonAction = () => PresetAt(sim, BuildMode.Workshop, shopTile, shopSlot) };
+                }
+            }
+            // (e) survey
+            var look = new NextStepAdvisor.Advice { Text = "" };
+            SurveyStep(sim, home, Material.Copper, "copper", select, look, new Far());
+            return look.ButtonAction != null && look.ButtonLabel != "Guide" ? look : null;
+        }
+
         /// <summary>The short material with the biggest share of its need missing (a tie goes to the larger gap).</summary>
         static Material MostShort(IPlanetSimulation sim, MaterialBill shortfall, out double need, out double have)
         {

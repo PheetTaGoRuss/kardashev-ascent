@@ -966,6 +966,10 @@ namespace KardashevAscent.EditorTools
                     for (int t = 0; t < sim.TileCount; t++)
                         foreach (Simulation.Resources.Material mat in Simulation.Resources.Materials.Mined)
                             if (sim.IsMiningOrdered(t, mat)) Log($"M2 mining {mat} tile={t}");
+                    Log(string.Format(inv, "M2 aluminiumKg={0:0.#} aluminaKg={1:0.#} copperKg={2:0.#} sodiumKg={3:0.#} lithiumKg={4:0.#} aluminaPlants={5} cells={6} refineryKW={7:0}",
+                        sim.Materials[Simulation.Resources.Material.Aluminium], sim.Materials[Simulation.Resources.Material.Alumina], sim.Materials[Simulation.Resources.Material.Copper],
+                        sim.Materials[Simulation.Resources.Material.Sodium], sim.Materials[Simulation.Resources.Material.Lithium],
+                        sim.RefineryCount(Simulation.Game.PlanetSimulation.KindOf(Simulation.Game.BuildingType.AluminaPlant)), sim.RefineryCount(Simulation.Game.PlanetSimulation.KindOf(Simulation.Game.BuildingType.Electrolyser)), sim.RefineryPowerW / 1000.0));
                     var count = new SortedDictionary<string, int[]>();
                     var owed = new SortedDictionary<string, double>();
                     foreach (var b in sim.CaptureState().Buildings)

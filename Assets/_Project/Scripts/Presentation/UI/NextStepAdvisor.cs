@@ -95,7 +95,9 @@ namespace KardashevAscent.Presentation.UI
                 if (each > 0.0 && short_ > 0.0)
                 {
                     int count = (int)Math.Max(1.0, Math.Ceiling(short_ / each));
-                    if (count > sites && StuckOnMaterial(sim, BuildingType.SolarPanel, "More panels", head, other, selectTile) is Advice stuckPanel)
+                    double copperKg = (count - sites) * (sim.BillToBuild(BuildingType.SolarPanel)?[Material.Copper] ?? 0.0);
+                    string total = $"Need about {count - sites} more panels (≈ {MassText(copperKg)} copper or its aluminium equivalent).";
+                    if (count > sites && StuckOnMaterial(sim, BuildingType.SolarPanel, total + " They", head, other, selectTile, buildPanels, "Solar panel") is Advice stuckPanel)
                         return stuckPanel;
                     if (count > sites && buildPanels != null && CanBuildNow(sim, BuildingType.SolarPanel))
                     {
@@ -133,12 +135,15 @@ namespace KardashevAscent.Presentation.UI
         /// The step the card would ask for is short of a material: the card shows the step toward that material instead (mine it, survey for it, go to it), or the stand-in
         /// route the sites advice leads with for copper and lithium. Null when nothing is missing, or there is nothing to press (the rule that applied before then stays).
         /// </summary>
-        static Advice StuckOnMaterial(IPlanetSimulation sim, BuildingType type, string what, string head, Advice other, Action<int> select)
+        static Advice StuckOnMaterial(IPlanetSimulation sim, BuildingType type, string what, string head, Advice other, Action<int> select, Action proceed = null, string proceedLabel = null)
         {
             MaterialBill bill = sim.BillToBuild(type);
             MaterialBill missing = bill != null ? bill.Minus(sim.Materials) : null;
             if (missing == null || missing.IsEmpty) return null;
-            Advice blocker = MissingAdvice(sim, sim.BaseTileId, missing, bill, select);
+            Advice blocker = missing[Material.Copper] > 1e-9 ? SitesShortAdvice.CopperStep(sim, sim.BaseTileId, missing[Material.Copper], select, proceed, proceedLabel) : null;
+            if (blocker != null)
+                return new Advice { Text = $"{head} {what} wait for copper.{blocker.Text}", ButtonLabel = blocker.ButtonLabel, ButtonAction = blocker.ButtonAction };
+            blocker = MissingAdvice(sim, sim.BaseTileId, missing, bill, select);
             if (blocker == null || blocker.ButtonAction == null)
                 blocker = other;   // nothing to press for the missing material: the earlier rule (sites, stand-ins) has the working step
             if (blocker == null || blocker.ButtonAction == null) return null;
@@ -395,6 +400,12 @@ namespace KardashevAscent.Presentation.UI
             }
             if (notMined.Count == 0)
                 return new Advice { Text = $"Mining {string.Join(", ", mining)}: wait for it." };
+
+            if (notMined.Contains(Material.Copper) && SitesShortAdvice.CopperStep(sim, home, missing[Material.Copper], select, null, null) is Advice copper)
+            {
+                copper.Text = (reason != null ? reason(Material.Copper) : ReasonText(sim, Material.Copper, need)) + copper.Text.TrimStart();
+                return copper;
+            }
 
             // the first one there is a step to take for; otherwise the first one (refine it: the Guide)
             foreach (Material m in notMined)
