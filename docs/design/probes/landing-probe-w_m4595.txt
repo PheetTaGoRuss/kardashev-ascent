@@ -1,0 +1,7 @@
+M1 day 17
+to day 60: M=1 dayPower 1.15 MW panels 13 robots 6 idle 32% cutoff mean 0.2 max 6 sites 0
+   shortfall ; stock Fe 20659 Cu 1 rock 276613
+to day 120: M=1 dayPower 1.21 MW panels 13 robots 6 idle 45% cutoff mean 0.2 max 6 sites 0
+   shortfall ; stock Fe 20489 Cu 1 rock 638863
+to day 180: M=1 dayPower 1.35 MW panels 13 robots 6 idle 46% cutoff mean 0.4 max 6 sites 0
+   shortfall ; stock Fe 20320 Cu 1 rock 988663

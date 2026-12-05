@@ -1,0 +1,31 @@
+M1 day 25
+to day 60: M=1 dayPower 1.06 MW panels 39 robots 6 idle 18% cutoff mean 1.2 max 6 sites 14
+   stuck Battery@1562.19 0% since day 25: task none; reach ok; powered True; hauls to it: Copper 107 from 4242 waiting / Copper 107 from 4242 waiting / Copper 107 from 4242 waiting
+   shortfall Lithium 107; stock Fe 20204 Cu 0 rock 122211
+   6x Haul: too far: no robot can drive there and back to a charger
+   1x Mine: too far: no robot can drive there and back to a charger
+to day 120: M=1 dayPower 1.35 MW panels 40 robots 6 idle 23% cutoff mean 1.1 max 6 sites 18
+   stuck Battery@1562.19 0% since day 25: task none; reach ok; powered True; hauls to it: Copper 105 from 4242 waiting
+   shortfall Lithium 161; stock Fe 20337 Cu 426 rock 464122
+   1x Mine: too far: no robot can drive there and back to a charger
+   1x Haul: too far: no robot can drive there and back to a charger
+to day 180: M=1 dayPower 1.93 MW panels 40 robots 6 idle 28% cutoff mean 1.0 max 6 sites 18
+   stuck Battery@1562.19 0% since day 25: task none; reach ok; powered True; hauls to it: none
+   shortfall Lithium 161; stock Fe 20252 Cu 531 rock 810328
+   1x Mine: too far: no robot can drive there and back to a charger
+to day 240: M=1 dayPower 1.86 MW panels 40 robots 6 idle 23% cutoff mean 0.9 max 6 sites 18
+   stuck Battery@1562.19 0% since day 25: task none; reach ok; powered True; hauls to it: none
+   shortfall Lithium 161; stock Fe 20082 Cu 637 rock 1181278
+   1x Mine: too far: no robot can drive there and back to a charger
+to day 300: M=1 dayPower 1.79 MW panels 40 robots 6 idle 25% cutoff mean 1.0 max 6 sites 18
+   stuck Battery@1562.19 0% since day 25: task none; reach ok; powered True; hauls to it: none
+   shortfall Lithium 161; stock Fe 20661 Cu 850 rock 1548628
+   1x Mine: too far: no robot can drive there and back to a charger
+to day 360: M=1 dayPower 1.67 MW panels 40 robots 6 idle 25% cutoff mean 0.8 max 6 sites 18
+   stuck Battery@1562.19 0% since day 25: task none; reach ok; powered True; hauls to it: none
+   shortfall Lithium 161; stock Fe 20491 Cu 850 rock 1917478
+   1x Mine: too far: no robot can drive there and back to a charger
+to day 365: M=1 dayPower 1.53 MW panels 40 robots 6 idle 26% cutoff mean 1.1 max 6 sites 18
+   stuck Battery@1562.19 0% since day 25: task none; reach ok; powered True; hauls to it: none
+   shortfall Lithium 161; stock Fe 20491 Cu 850 rock 1948978
+   1x Mine: too far: no robot can drive there and back to a charger

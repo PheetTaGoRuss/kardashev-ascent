@@ -1,0 +1,23 @@
+M1 day 7
+to day 60: M=1 dayPower 1.12 MW panels 22 robots 6 idle 23% cutoff mean 0.9 max 6 sites 18
+   stuck Battery@2809.33 0% since day 5: task none; reach ok; powered True; hauls to it: none
+   shortfall Lithium 161; stock Fe 20400 Cu 1500 rock 259780
+to day 120: M=1 dayPower 1.30 MW panels 22 robots 6 idle 45% cutoff mean 0.7 max 6 sites 18
+   stuck Battery@2809.33 0% since day 5: task none; reach ok; powered True; hauls to it: none
+   shortfall Lithium 161; stock Fe 20230 Cu 1500 rock 596530
+   1x Mine: short of workers (N/N): N robot(s) are charging or waiting to charge, N robot(s) are held by rule Night safing below N % battery
+to day 180: M=1 dayPower 1.59 MW panels 22 robots 6 idle 42% cutoff mean 0.7 max 6 sites 18
+   stuck Battery@2809.33 0% since day 5: task none; reach ok; powered True; hauls to it: none
+   shortfall Lithium 161; stock Fe 20059 Cu 1500 rock 950680
+to day 240: M=1 dayPower 1.61 MW panels 22 robots 6 idle 44% cutoff mean 0.7 max 6 sites 18
+   stuck Battery@2809.33 0% since day 5: task none; reach ok; powered True; hauls to it: none
+   shortfall Lithium 161; stock Fe 20592 Cu 1500 rock 1303780
+to day 300: M=1 dayPower 1.49 MW panels 22 robots 6 idle 46% cutoff mean 0.6 max 6 sites 18
+   stuck Battery@2809.33 0% since day 5: task none; reach ok; powered True; hauls to it: none
+   shortfall Lithium 161; stock Fe 20422 Cu 1500 rock 1659280
+to day 360: M=1 dayPower 1.43 MW panels 22 robots 6 idle 43% cutoff mean 0.6 max 6 sites 18
+   stuck Battery@2809.33 0% since day 5: task none; reach ok; powered True; hauls to it: none
+   shortfall Lithium 161; stock Fe 20252 Cu 1500 rock 2016730
+to day 365: M=1 dayPower 1.31 MW panels 22 robots 6 idle 41% cutoff mean 0.6 max 6 sites 18
+   stuck Battery@2809.33 0% since day 5: task none; reach ok; powered True; hauls to it: none
+   shortfall Lithium 161; stock Fe 20252 Cu 1500 rock 2047030
