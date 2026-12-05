@@ -144,6 +144,22 @@ namespace KardashevAscent.Simulation.Tests.Robots
             StringAssert.Contains("another facility", mine.Reason);
         }
 
+        [Test]
+        public void UnstaffedFacility_WithRobotsHeldByARuleOrAStorm_NamesThem_NotBusyOrPaused()
+        {
+            Workforce w = WithRobots(2);
+            Robot ruled = w.Robots[0], sheltering = w.Robots[1];
+            w.SetRobotPriorityOverride(ruled.Id, TaskKind.Mine, TaskPriority.Disabled);
+            w.RuleHold = (r, k) => r == ruled && k == TaskKind.Mine ? "cut off from the network (safe mode)" : null;
+            sheltering.StormHold = true;
+            w.Assign(new List<WorkTask> { MineAt(3) });
+            string reason = w.Tasks.Get(MineAt(3)).Reason;
+            StringAssert.Contains("1 robot(s) are cut off from the network (safe mode)", reason);
+            StringAssert.Contains("1 robot(s) are sheltering from a storm", reason);
+            StringAssert.DoesNotContain("busy", reason);
+            StringAssert.DoesNotContain("paused", reason);
+        }
+
         // ---- In the colony ----
 
         static readonly HexSphere Sphere = HexSphere.Create(12);

@@ -1268,14 +1268,44 @@ namespace KardashevAscent.Simulation.Robots
             }
         }
 
-        /// <summary>The true reason a facility has no crew. "Every robot that could do it is busy" only when no capable robot is free; otherwise it names what keeps the free ones off it.</summary>
+        /// <summary>
+        /// Why a rule keeps a robot off a kind of work ("cut off from the network (safe mode)", "held by rule X"), or null. Set by the colony, which owns the rulebook.
+        /// </summary>
+        internal Func<Robot, TaskKind, string> RuleHold;
+
+        /// <summary>What keeps a robot that cannot take work now from taking it, in the words that follow "N robot(s) are".</summary>
+        string UnavailableBecause(Robot r) =>
+            r.IsShutDown ? "shut down"
+            : r.StormHold ? "sheltering from a storm"
+            : r.ManualTarget.HasValue ? "sent elsewhere"
+            : r.Activity == RobotActivity.Maintenance ? "in maintenance"
+            : r.Activity == RobotActivity.Charging || r.NeedsCharge ? "charging or waiting to charge"
+            : Paused(r) ? "in a paused group"
+            : null;
+
+        static void Count(Dictionary<string, int> counts, string why)
+        {
+            counts.TryGetValue(why, out int n);
+            counts[why] = n + 1;
+        }
+
+        static IEnumerable<string> Phrases(Dictionary<string, int> counts)
+        {
+            foreach (KeyValuePair<string, int> kv in counts) yield return $"{kv.Value} robot(s) are {kv.Key}";
+        }
+
+        /// <summary>The true reason a facility has no crew. "Every robot that could do it is busy" only when nothing else keeps a capable robot off it; otherwise it names what does.</summary>
         string WhyNobodyTakesIt(WorkTask t)
         {
-            int busy = 0, notFree = 0, outOfRange = 0, outOfReach = 0, otherFacility = 0, free = 0;
-            foreach (Robot r in KindRobotsOf(t.Kind).Enabled)
+            int busy = 0, outOfRange = 0, outOfReach = 0, otherFacility = 0, free = 0;
+            var held = new Dictionary<string, int>();
+            foreach (Robot r in KindRobotsOf(t.Kind).Capable)
             {
-                if (r.Task.HasValue || r.OnTemporaryTask || r.ReservedTask.HasValue) busy++;
-                else if (!r.Available || Paused(r)) notFree++;
+                string hold = RuleHold?.Invoke(r, t.Kind);
+                if (hold != null) Count(held, hold);
+                else if (ProgramPriority(r, t.Kind) == TaskPriority.Disabled) continue;   // the player's own setting
+                else if (r.Task.HasValue || r.OnTemporaryTask || r.ReservedTask.HasValue) busy++;
+                else if (!r.Available || Paused(r)) Count(held, UnavailableBecause(r) ?? "not available");
                 else if (!Eligible(r, t))
                 {
                     RobotGroup g = GetGroup(r.GroupId);
@@ -1286,16 +1316,14 @@ namespace KardashevAscent.Simulation.Robots
                 else free++;
             }
             if (free > 0) return $"{free} free robot(s) could take it and the next planning step will assign them";
-            if (outOfRange + outOfReach + otherFacility > 0)
-            {
-                var parts = new List<string>();
-                if (outOfRange > 0) parts.Add($"{outOfRange} idle robot(s) are out of range on their current charge");
-                if (outOfReach > 0) parts.Add($"{outOfReach} idle robot(s) are too far even on a full charge");
-                if (otherFacility > 0) parts.Add($"{otherFacility} idle robot(s) are tied to another facility");
-                return string.Join(", ", parts);
-            }
-            if (notFree > 0 && busy == 0) return "every robot that could do it is charging, paused or shut down";
-            return "every robot that could do it is busy";
+            var parts = new List<string>();
+            if (outOfRange > 0) parts.Add($"{outOfRange} idle robot(s) are out of range on their current charge");
+            if (outOfReach > 0) parts.Add($"{outOfReach} idle robot(s) are too far even on a full charge");
+            if (otherFacility > 0) parts.Add($"{otherFacility} idle robot(s) are tied to another facility");
+            parts.AddRange(Phrases(held));
+            if (parts.Count == 0) return "every robot that could do it is busy";
+            if (busy > 0) parts.Add($"{busy} robot(s) are busy");
+            return string.Join(", ", parts);
         }
 
         /// <summary>Why nobody is on a task: waiting for a free robot, paused, or blocked (and by what).</summary>
@@ -1319,7 +1347,18 @@ namespace KardashevAscent.Simulation.Robots
                 reason = $"no robot here can do it (needs a {string.Join(" or ", kinds)} robot)";
                 return TaskState.Blocked;
             }
-            if (!anyEnabled) { reason = "disabled in the priorities of every robot that could do it"; return TaskState.Blocked; }
+            var ruled = new Dictionary<string, int>();
+            if (RuleHold != null)
+                foreach (Robot r in who.Capable)
+                {
+                    string hold = RuleHold(r, t.Kind);
+                    if (hold != null) Count(ruled, hold);
+                }
+            if (!anyEnabled)
+            {
+                reason = ruled.Count > 0 ? "nobody can take it: " + string.Join(", ", Phrases(ruled)) : "disabled in the priorities of every robot that could do it";
+                return TaskState.Blocked;
+            }
             if (!anyInRange) { tooFar.Add(t); reason = "too far: no robot can drive there and back to a charger"; return TaskState.Blocked; }
             if (!anyRunning) { reason = "every robot that could do it is paused"; return TaskState.Paused; }
             // robots with nothing to do that the dispatch check rejects for their present charge (many of them are about to charge up for it) are not busy: say so
@@ -1335,7 +1374,15 @@ namespace KardashevAscent.Simulation.Robots
             // robots sat at an outpost 50 hours out while home hauls and the copper mine waited for the two busy ones near home): it counts as far for the free ones, so one
             // of them moves toward it through chargers (PlanRelocations), but only a robot with no work it could reach from where it stands.
             if (anyFree && !anyFreeInRange && !anyFreeWhenCharged) { tooFar.Add(t); farForFreeOnly.Add(t); reason = "free robots can't reach it even on a full charge: one moves toward it through chargers"; }
-            else reason = anyFree && !anyFreeInRange ? "free robots can't reach it on one charge" : "waiting for a free robot";
+            else if (anyFree && !anyFreeInRange) reason = "free robots can't reach it on one charge";
+            else
+            {
+                reason = "waiting for a free robot";
+                // the ones that stand idle but are held are not busy: name what holds them
+                foreach (Robot r in who.Enabled)
+                    if (r.StormHold && !r.Task.HasValue && !r.OnTemporaryTask && !r.ReservedTask.HasValue) Count(ruled, "sheltering from a storm");
+                if (ruled.Count > 0) reason += $" ({string.Join(", ", Phrases(ruled))})";
+            }
             return TaskState.Available;
         }
 

@@ -22,6 +22,16 @@ namespace KardashevAscent.Simulation.Game
 
         public bool IsPlantPaused(int tileId, int slot) => pausedPlants.Contains((tileId, A(tileId, slot)));
 
+        /// <summary>The words for a rule that keeps a robot off a kind of work now (its override, not the player's own setting), or null.</summary>
+        string RuleHoldWords(Robot r, TaskKind kind)
+        {
+            if (!ruleOverrides.TryGetValue((r.Id, kind), out TaskPriority ours) || ours != TaskPriority.Disabled || r.PriorityOverride(kind) != TaskPriority.Disabled) return null;
+            robotWinner.TryGetValue(r.Id, out int id);
+            Rule rule = rulebook.Get(r.SyncedRulebookVersion)?.Rules.Find(x => x.Id == id);
+            if (rule == null) return "held by a rule";
+            return rule.Response.Kind == ResponseKind.SafeMode && !r.Connected ? "cut off from the network (safe mode)" : $"held by rule {rule.Name}";
+        }
+
         void ApplyRobotEffects(Robot r, Rule winner, bool started)
         {
             var desired = new Dictionary<TaskKind, TaskPriority>();

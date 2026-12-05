@@ -253,6 +253,7 @@ namespace KardashevAscent.Simulation.Game
                 foreach (var (m, kg) in BuildCosts.LanderCargo.Items())
                     Materials.Add(m, kg);
             Workforce.CapacityOf = t => FacilityStaffing.CapacityFor(t.Kind);
+            Workforce.RuleHold = RuleHoldWords;
             Network = new ColonyNetwork(sphere, BaseTileId);
             Workforce.Network = Network;
             Deposits = new DepositMap(sphere, surface, PlanetChemistry.EarthLike, 7);
