@@ -144,6 +144,14 @@ namespace KardashevAscent.Presentation.UI
                         return new NextStepAdvisor.Advice { Text = $" Make aluminium instead: queue {NextStepAdvisor.Lower(output)}.", ButtonLabel = $"Queue {NextStepAdvisor.Lower(output)}", ButtonAction = () => sim.OrderRefine(p) };
                     }
             }
+            // a long wait: say how long, and offer a second refinery of the bottleneck kind only when the one there runs nearly all the time
+            if (wait != null && plant && cell)
+            {
+                double missingAl = shortKg * StandIns.AluminiumPerCopperKg + RefineryReserve.AluminiumKg(sim) - sim.Materials[Material.Aluminium];
+                wait.Text += RefineryLoad.AluminiumEta(sim, missingAl);
+                if (missingAl > LongWaitDays * NextStepAdvisor.AluminiumPerDayKg(sim) && SecondRefinery(sim, home) is NextStepAdvisor.Advice second)
+                    return new NextStepAdvisor.Advice { Text = wait.Text + second.Text, ButtonLabel = second.ButtonLabel, ButtonAction = second.ButtonAction };
+            }
             // (b) aluminium in stock above the refinery reserve
             double alNeed = shortKg * StandIns.AluminiumPerCopperKg;
             if (proceed != null && alNeed > 0.0 && sim.Materials[Material.Aluminium] - RefineryReserve.AluminiumKg(sim) >= alNeed - 1e-9)
@@ -153,6 +161,63 @@ namespace KardashevAscent.Presentation.UI
             var look = new NextStepAdvisor.Advice { Text = "" };
             SurveyStep(sim, home, Material.Copper, "copper", select, look, new Far());
             return look.ButtonAction != null && look.ButtonLabel != "Guide" ? look : Recover(sim, home);
+        }
+
+        const double LongWaitDays = 10.0;   // [rule]
+
+        static NextStepAdvisor.Advice SecondRefinery(IPlanetSimulation sim, int home)
+        {
+            // the electrolyser waits for the alumina plant unless there is alumina to feed it
+            BuildingType type = sim.Materials[Material.Alumina] > 50.0 ? BuildingType.Electrolyser : BuildingType.AluminaPlant;
+            if (!RefineryLoad.SecondJustified(sim, type)) return null;
+            MaterialBill bill = sim.BillToBuild(type);
+            if (bill == null || !bill.Minus(sim.Materials).IsEmpty) return null;
+            string what = BuildingCatalog.NameOf(type).ToLowerInvariant();
+            for (int slot = 0; slot < sim.SlotCount(home); slot++)
+            {
+                if (sim.GetBuilding(home, slot) != BuildingType.None || !sim.CanPlace(type, home, slot) || sim.RefineryBlocker(type, home, slot) != null) continue;
+                int s = slot;
+                return new NextStepAdvisor.Advice { Text = $" The {what} runs nearly all the time: a second one would help.", ButtonLabel = $"Build second {what}", ButtonAction = () => sim.PlaceRefinery(type, home, s) };
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Battery yard sites short of lithium: which can still take sodium and what that needs. A part-paid site keeps lithium; when sodium covers a whole yard it can
+        /// be ordered again (what was paid comes back). Null when none waits, or nothing can be pressed.
+        /// </summary>
+        public static NextStepAdvisor.Advice WaitingYards(IPlanetSimulation sim, Action<int> select)
+        {
+            int home = sim.BaseTileId, unpaid = 0, partPaid = 0, paidTile = -1, paidSlot = -1;
+            double owed = 0.0, whole = sim.BuildBill(BuildingType.Battery)?[Material.Lithium] ?? 0.0;
+            foreach (BuildingRecord r in sim.CaptureState().Buildings)
+            {
+                if (r.Type != BuildingType.Battery || !r.UnderConstruction) continue;
+                double li = sim.ConstructionRemainingAt(r.Tile, r.Slot)[Material.Lithium];
+                if (li <= 1e-9) continue;
+                owed += li;
+                if (li >= whole - 1e-6) unpaid++;
+                else { partPaid++; paidTile = r.Tile; paidSlot = r.Slot; }
+            }
+            if (unpaid + partPaid == 0) return null;
+            double yardNa = whole * StandIns.SodiumPerLithiumKg, haveNa = sim.Materials[Material.Sodium];
+            int count = unpaid + partPaid;
+            string text = $" {count} battery site{(count == 1 ? " waits" : "s wait")} for lithium ({NextStepAdvisor.MassText(owed)}).";
+            if (unpaid > 0) text += $" {unpaid} unpaid can take sodium: {NextStepAdvisor.MassText(yardNa)} each, have {NextStepAdvisor.MassText(haveNa)}.";
+            if (partPaid > 0) text += $" {partPaid} part-paid keep lithium.";
+            if (partPaid > 0 && haveNa >= yardNa - 1e-9)
+            {
+                int t = paidTile, s = paidSlot;
+                return new NextStepAdvisor.Advice
+                {
+                    Text = text + $" Sodium covers a whole yard: order the one on tile {t} again (what was paid comes back).", ButtonLabel = "Reorder with sodium",
+                    ButtonAction = () => { if (sim.IsUnderConstruction(t, s) && sim.RemoveBuilding(t, s)) sim.PlaceBattery(t, s); }
+                };
+            }
+            double shortLi = unpaid > 0 ? Math.Max(0.0, unpaid * yardNa - haveNa) / StandIns.SodiumPerLithiumKg : owed;
+            if (shortLi <= 1e-9) return new NextStepAdvisor.Advice { Text = text + " The sites switch to sodium: wait." };
+            NextStepAdvisor.Advice step = LithiumStep(sim, home, shortLi, select, null, null);
+            return step == null ? null : new NextStepAdvisor.Advice { Text = text + step.Text, ButtonLabel = step.ButtonLabel, ButtonAction = step.ButtonAction };
         }
 
         /// <summary>The step for a refinery that already stands, finished or as a site, but is not working: wire it, or wait. Null when none stands.</summary>
