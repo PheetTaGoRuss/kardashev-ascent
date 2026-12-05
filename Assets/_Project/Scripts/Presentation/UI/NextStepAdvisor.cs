@@ -31,6 +31,8 @@ namespace KardashevAscent.Presentation.UI
             public string Result;
             /// <summary>Optional longer detail for the card's hover tooltip (the short line stays on the card).</summary>
             public string Tooltip;
+            /// <summary>Rule 11 (more panels toward the milestone): it applies whenever the milestone is not met, so a lower line may take its place under the card.</summary>
+            internal bool MorePanels;
         }
 
         // RULE PRIORITY, first match wins (Evaluate, then MilestoneCard or EvaluateRules):
@@ -44,6 +46,8 @@ namespace KardashevAscent.Presentation.UI
         //         else their material's step, else Solar panel (only with a real spot);
         //     3d. colony growing: say so (the button below stays);
         //     3e. else the EvaluateRules line below, under the milestone header.
+        //     3f. under 3d or a card with no step, when the line below would be rule 11 (more panels) or nothing: a charger near work that robots keep driving away from
+        //         to charge (3 % of robot time or more over 30 days), with Build charger, or the power line first. Never before milestone 1.
         //     A material step that would offer only a Guide is no step: the card goes on to the next rule.
         //     Material steps: copper = mine, wire or build the missing refinery, queue aluminium, spend aluminium above the refinery reserve, survey, cancel or salvage.
         //     lithium = mine, survey or mine salt, wire or build the cell, queue sodium, use sodium in stock, survey.
@@ -210,11 +214,15 @@ namespace KardashevAscent.Presentation.UI
                     }
                 }
             }
+            bool growing = false;
             if (step == null && sim.HoursSinceBrownout >= day && sim.IsColonyGrowing)
+            {
                 step = "The colony is growing into its power: keep the nights free of brownouts.";
-            // a charger near work ranks below the card: only while the colony is growing or the card has no step, and nothing else applies (UI brain 2026-12-05)
-            if (other == null && (step == null || (sim.HoursSinceBrownout >= day && sim.IsColonyGrowing)))
-                other = ChargerNearWorkLine(sim);
+                growing = true;
+            }
+            // 3f. a charger near work: only under a growing card or one with no step, in place of rule 11 (more panels, which applies whenever the milestone is not met) or of nothing
+            if ((step == null || growing) && (other == null || other.MorePanels) && ChargerNearWorkLine(sim) is Advice near)
+                other = near;
 
             if (step == null)
             {
@@ -403,10 +411,11 @@ namespace KardashevAscent.Presentation.UI
             double now = sim.DayAveragePowerW;
             double each = home >= 0 ? PanelDayAverageW(sim, home) : 0.0;
             if (!(each > 0.0))
-                return new Advice { Text = $"Build more solar panels to reach milestone {n + 1} ({Format.Power(now)} of {Format.Power(target)})." };
+                return new Advice { MorePanels = true, Text = $"Build more solar panels to reach milestone {n + 1} ({Format.Power(now)} of {Format.Power(target)})." };
             int count = (int)Math.Max(1.0, Math.Ceiling((target - now) / each));
             return new Advice
             {
+                MorePanels = true,
                 Text = $"Build about {count} more solar panel{(count == 1 ? "" : "s")} (≈ {Format.Power(each)} each, day average) to reach milestone {n + 1} (now {Format.Power(now)} of {Format.Power(target)}).",
                 ButtonLabel = buildPanels != null ? "Solar panel" : null,
                 ButtonAction = buildPanels

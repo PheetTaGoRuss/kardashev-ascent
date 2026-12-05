@@ -186,5 +186,37 @@ namespace KardashevAscent.AdvisorTests
             HasRealButton(a);
             StringAssert.StartsWith("Survey", a.ButtonLabel);
         }
+
+        [Test]
+        public void AChargerNearWork_ShowsOnlyUnderAGrowingCard_InPlaceOfMorePanels_AndItsButtonWorks()
+        {
+            var sim = NewMars();
+            int home = sim.BaseTileId, w = Sphere(sim).Neighbors[home].First(n => !sim.GetTile(n).IsWater && sim.IsOpenGround(n));
+            sim.AddChargeDrive(w, home, 100.0, 1000.0);   // robots spend 10 % of their time driving between work there and the base charger
+            ChargerNearWork near = sim.ChargerNearWorkAdvice();
+            Assert.AreNotEqual(ChargerNearWorkKind.Nothing, near.Kind, "the simulation advises a charger near work");
+            // a new landing: the card's own step (batteries after the landing day) and the idle robots come first
+            var a = Card(sim);
+            StringAssert.DoesNotContain(near.Text, a.Text, "a higher rule fires: no charger line");
+            // the colony growing into its power: the idle robots still come first
+            sim.Colony.Restore(1e6, 1000.0, 50e6, 0.0, 0.0);
+            Assert.IsTrue(sim.IsColonyGrowing);
+            a = Card(sim);
+            StringAssert.Contains("growing", a.Text);
+            StringAssert.DoesNotContain(near.Text, a.Text, "idle robots outrank it");
+            a.ButtonAction();   // the robots go to work
+            // now only rule 11 (more panels) would be under the card: the charger near work takes its place, with a button that works
+            a = Card(sim);
+            HasRealButton(a);
+            StringAssert.Contains("growing", a.Text);
+            StringAssert.Contains(near.Text, a.Text);
+            StringAssert.DoesNotContain("more solar panel", a.Text);
+            Assert.AreEqual(ChargerNearWorkKind.PowerLine, near.Kind, "the wired grid does not reach the work tile yet");
+            int links = sim.WireLinks().Count();
+            a.ButtonAction();
+            Assert.Greater(sim.WireLinks().Count(), links, "the power line toward the work tile is ordered");
+        }
+
+        static HexSphere Sphere(PlanetSimulation sim) => sim.Sphere;
     }
 }
