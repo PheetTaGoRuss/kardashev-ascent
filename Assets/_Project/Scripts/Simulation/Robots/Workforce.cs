@@ -226,24 +226,6 @@ namespace KardashevAscent.Simulation.Robots
             return true;
         }
 
-        /// <summary>
-        /// A safe-mode drive back to a charger that needs <paramref name="neededSoc"/> of a charge to start (the drive and the reserve): set off if the robot has it, else ask for it
-        /// (the robot charges where it stands; the caller asks again). False when it has not set off. Not the round-trip work rule: nothing is done at the other end but charging.
-        /// </summary>
-        public bool ComeHome(int robotId, int tile, double neededSoc)
-        {
-            Robot r = GetRobot(robotId);
-            if (r == null || Movement == null || r.Tile == tile || r.IsShutDown || Movement.RoutesFor(r).Route(r.Tile, tile) == null) return false;
-            if (neededSoc > 1.0 || r.Battery.StateOfCharge + 1e-6 < neededSoc)
-            {
-                r.HomeCharge = neededSoc > 1.0 ? 0.0 : Math.Min(1.0, neededSoc + 0.02);
-                return false;
-            }
-            r.HomeCharge = 0.0;
-            if (r.Activity == RobotActivity.Charging) { r.Activity = RobotActivity.None; r.Facility = null; r.TripCharge = 0.0; }
-            return SendTo(robotId, tile);
-        }
-
         /// <summary>Start driving to <paramref name="tile"/> (or stop, if it is there).</summary>
         void Head(Robot r, int tile)
         {
@@ -1677,7 +1659,7 @@ namespace KardashevAscent.Simulation.Robots
             {
                 if (r.Activity == RobotActivity.Charging && r.TripCharge > 0.0)
                     continue;   // already charging for it
-                double need = r.Task.HasValue || r.ManualTarget.HasValue ? 0.0 : r.HomeCharge;
+                double need = 0.0;
                 if (Movement != null && !r.Task.HasValue && !r.IsShutDown && !Paused(r) && !r.ManualTarget.HasValue
                     && r.Activity == RobotActivity.None)
                     foreach (WorkTask t in open.Keys)
