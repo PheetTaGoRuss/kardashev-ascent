@@ -622,6 +622,15 @@ namespace KardashevAscent.EditorTools
                     if (open.Count == 0) Log("solvesurvey: no open puzzles");
                     return true;
                 }
+                case "solvelatitude":
+                {
+                    // solvelatitude: give the base tile its latitude, as a player who worked the shadow puzzle would, so advice-only replays are not held on "Measure latitude".
+                    var sim = Runner()?.Simulation;
+                    if (sim == null || sim.BaseTileId < 0 || sim.Notebook == null || sim.Notebook.KnowsLatitude(sim.BaseTileId)) return true;
+                    string said = sim.Notebook.RecordLatitude(sim.BaseTileId, sim.GetTile(sim.BaseTileId).Latitude * 180.0 / Math.PI, "dev driver");
+                    Log($"solvelatitude tile={sim.BaseTileId} known={sim.Notebook.KnowsLatitude(sim.BaseTileId)} {said}");
+                    return true;
+                }
                 case "nbrs":
                 {
                     // nbrs <tile>: each neighbour of the tile, why a charging station can or cannot go there (the checks of CanPlace, in its order).

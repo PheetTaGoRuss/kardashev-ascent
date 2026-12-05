@@ -83,6 +83,55 @@ namespace KardashevAscent.AdvisorTests
             Assert.AreEqual(1, sim.RefineryCount(RefineryKind.AluminaPlant));
         }
 
+        static void FillTheBase(PlanetSimulation sim)
+        {
+            sim.DebugAddMaterials(200000.0);
+            int home = sim.BaseTileId;
+            double lat = sim.GetTile(home).Latitude;
+            for (int s = 0; s < sim.SlotCount(home); s++)
+                if (sim.GetBuilding(home, s) == BuildingType.None && sim.CanPlace(BuildingType.SolarPanel, home, s))
+                    sim.PlacePanel(home, s, Math.Abs(lat), lat >= 0.0 ? Math.PI : 0.0);
+            for (int h = 0; h < 600 * 24 && sim.ConstructionQueueCount > 0; h += 6) sim.Tick(6.0);
+            Assert.AreEqual(0, sim.ConstructionQueueCount, "the base panels were built");
+            sim.WireAllBuildings();
+            sim.DebugAddMaterials(5000.0);
+        }
+
+        [Test]
+        public void ABaseTileThatIsFull_GetsAPowerLineStep_AndItsButtonWorks()
+        {
+            var sim = NewMars();
+            FillTheBase(sim);
+            Assert.IsFalse(NextStepAdvisor.FreeSpot(sim, BuildingType.SolarPanel, out _, out _));
+            var a = Card(sim);
+            HasRealButton(a);
+            StringAssert.Contains("power line to tile", a.Text);
+            Assert.AreNotEqual("Solar panel", a.ButtonLabel);
+            int links = sim.WireLinks().Count();
+            a.ButtonAction();
+            Assert.Greater(sim.WireLinks().Count(), links, a.Text);
+        }
+
+        [Test]
+        public void ThePlacementButtons_AreOnlyOfferedWithARealSpot()
+        {
+            var sim = NewMars();
+            for (int step = 0; step < 40; step++)
+            {
+                bool placed = true;
+                void Panel() { placed = NextStepAdvisor.FreeSpot(sim, BuildingType.SolarPanel, out int t, out int s) && sim.PlacePanel(t, s, 0.3, Math.PI); }
+                void Yard() { placed = NextStepAdvisor.FreeSpot(sim, BuildingType.Battery, out int t, out int s) && sim.PlaceBattery(t, s); }
+                var a = NextStepAdvisor.Evaluate(sim, sim.BaseTileId, _ => { }, Yard, () => { }, () => { }, Panel, () => { }, _ => { });
+                if (a?.ButtonLabel == "Solar panel" || a?.ButtonLabel == "Storage")
+                {
+                    a.ButtonAction();
+                    Assert.IsTrue(placed, a.Text);
+                }
+                else a?.ButtonAction?.Invoke();
+                sim.Tick(12.0);
+            }
+        }
+
         [Test]
         public void ARefinerySite_IsNeverBuiltTwice()
         {

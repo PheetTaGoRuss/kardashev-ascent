@@ -40,7 +40,8 @@ namespace KardashevAscent.Presentation.UI
         //  3. Milestone card:
         //     3a. brownout within the last day: batteries (the step toward their missing material, else Storage);
         //     3b. else demand short of the target and a night would be short: batteries, the same way;
-        //     3c. demand short of the target and 3a/3b gave nothing: panels (their material's step, else Solar panel);
+        //     3c. demand short of the target and 3a/3b gave nothing: panels: no powered slot takes one = a power line to a tile with room (and its copper),
+        //         else their material's step, else Solar panel (only with a real spot);
         //     3d. colony growing: say so (the button below stays);
         //     3e. else the EvaluateRules line below, under the milestone header.
         //     A material step that would offer only a Guide is no step: the card goes on to the next rule.
@@ -49,7 +50,7 @@ namespace KardashevAscent.Presentation.UI
         //     A refinery that stands, finished or as a site, is never built twice.
         //  EvaluateRules (alone before milestone 1):
         //  4. Brownout line.  5. Stalls: unwired; orders that cannot start (one more robot first); unreachable sites; sites short of a material; wasted solar.
-        //  6. Robot needed.  7. Idle robots: finish or order the base survey.  8. Idle robots: mine what the next panel lacks.
+        //  6. Robot needed, only when work waits and every robot is busy.  7. Idle robots: finish or order the base survey.  8. Idle robots: mine what the next panel lacks.
         //  9. Next panel's missing material.  10. Measure the latitude.  11. More panels.
         //  After any of these: a surplus note (rules 6-11 only), and a power line waiting for copper is explained, with Cancel as the second button.
         /// <summary>The advice for this colony, or null when there is nothing to say (all ten milestones reached, no simulation).</summary>
@@ -68,6 +69,9 @@ namespace KardashevAscent.Presentation.UI
             double keptShort = RefineryReserve.ShortCopperKg(sim, BuildingType.SolarPanel);
             Action allPanels = buildPanels;
             if (keptShort > 0.0) buildPanels = null;   // one more panel would eat the refinery's metal
+            // a button only where it can succeed
+            if (!FreeSpot(sim, BuildingType.SolarPanel, out _, out _)) buildPanels = allPanels = null;
+            if (!FreeSpot(sim, BuildingType.Battery, out _, out _)) showStorage = null;
             Advice a = EvaluateRules(sim, selectedTile, select, showStorage, showSolar, measureLatitude, buildPanels, showWorkshop, showBuild, out bool afterStall);
             if (!BrownoutNow(sim) && sim.MilestonesReached >= 1 && sim.MilestonesReached < 10)
                 return UnwiredAdvice(sim) is Advice wireFirst && wireFirst.ButtonLabel != "Grid" ? WithLineCancel(sim, wireFirst) : WithLineCancel(sim, MilestoneCard(sim, a, showStorage, allPanels, select));
@@ -188,6 +192,13 @@ namespace KardashevAscent.Presentation.UI
                 {
                     int count = (int)Math.Max(1.0, Math.Ceiling(short_ / each));
                     double copperKg = (count - sites) * (sim.BillToBuild(BuildingType.SolarPanel)?[Material.Copper] ?? 0.0);
+                    if (count > sites && !FreeSpot(sim, BuildingType.SolarPanel, out _, out _) && PanelRoom.Step(sim, selectTile) is Advice room)
+                    {
+                        room.Text = head + room.Text;
+                        if (room.ButtonAction != null) return room;
+                        if (other != null) { room.ButtonLabel = other.ButtonLabel; room.ButtonAction = other.ButtonAction; room.Text += "\n" + other.Text; }
+                        return room;
+                    }
                     string total = $"Need about {count - sites} more panels (≈ {MassText(copperKg)} copper or its aluminium equivalent).";
                     if (count > sites && StuckOnMaterial(sim, BuildingType.SolarPanel, total + " They", head, other, selectTile, buildPanels, "Solar panel") is Advice stuckPanel)
                         return stuckPanel;
@@ -275,7 +286,7 @@ namespace KardashevAscent.Presentation.UI
             int home = sim.BaseTileId;
             if (home < 0) return false;
             var tiles = new System.Collections.Generic.List<int> { home };
-            if (type == BuildingType.SolarPanel)
+            if (type == BuildingType.SolarPanel || type == BuildingType.Battery)
                 foreach (int t in sim.LineTiles())
                     if (t != home && sim.IsPowered(t)) tiles.Add(t);
             foreach (int t in tiles)
@@ -368,6 +379,11 @@ namespace KardashevAscent.Presentation.UI
                 return advice;
             }
 
+            if (!FreeSpot(sim, BuildingType.SolarPanel, out _, out _) && PanelRoom.Step(sim, select) is Advice line)
+            {
+                line.Text = line.Text.TrimStart();
+                return line;
+            }
             return PanelsAdvice(sim, home, buildPanels);
         }
 
@@ -602,6 +618,8 @@ namespace KardashevAscent.Presentation.UI
             int waiting = TasksWaitingForRobot(sim);
             if (waiting == 0 || sim.MilestonesReached < RobotTech.UnlockMilestone(RobotKind.General))
                 return null;
+            if (sim.WorkshopCount > 0 && sim.Workforce.Robots.Count > 0 && AllBusyText(sim) == null)
+                return null;   // a robot is free: robots are not the bottleneck
             foreach (ManufacturingJob job in sim.Jobs)
                 if (job.Kind == JobKind.Robot || job.Kind == JobKind.Component || job.Kind == JobKind.Assemble)
                     return null;   // one is on its way
