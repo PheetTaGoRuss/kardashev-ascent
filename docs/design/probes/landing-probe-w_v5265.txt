@@ -1,0 +1,23 @@
+to day 60: M=0 dayPower 0.39 MW panels 11 robots 4 idle 4% cutoff mean 1.0 max 4 sites 4
+   stuck SealedStore@2820.30 0% since day 10: task none; reach Out of range: 32 h of driving from the nearest charger, and a robot can go 19 h out and back on one charge. Build a charging station nearer.; powered False; hauls to it: none
+   shortfall ; stock Fe 4354 Cu 0 rock 1848
+   94x Haul: too far: no robot can drive there and back to a charger
+   47x Haul: free robots can't reach it on one charge
+   1x Mine: short of workers (N/N): N robot(s) are held by rule Night safing below N % battery, N robot(s) are charging or waiting to charge, N robot(s) are busy
+to day 120: M=0 dayPower 0.34 MW panels 14 robots 4 idle 2% cutoff mean 0.5 max 4 sites 3
+   stuck SealedStore@2820.30 0% since day 10: task none; reach Out of range: 21 h of driving from the nearest charger, and a robot can go 19 h out and back on one charge. Build a charging station nearer.; powered False; hauls to it: none
+   shortfall Copper 38; stock Fe 6603 Cu 0 rock 377
+   3x Haul: reserved for RN (charging)
+   2x Mine: short of workers (N/N): N robot(s) are held by rule Night safing below N % battery, N robot(s) are charging or waiting to charge
+   2x Haul: free robots can't reach it on one charge
+to day 180: M=0 dayPower 0.25 MW panels 14 robots 4 idle 8% cutoff mean 0.5 max 4 sites 3
+   stuck SealedStore@2820.30 0% since day 10: task none; reach Out of range: 21 h of driving from the nearest charger, and a robot can go 19 h out and back on one charge. Build a charging station nearer.; powered False; hauls to it: none
+   shortfall Copper 38; stock Fe 20109 Cu 0 rock 63838
+   7x Haul: waiting for a free robot (N robot(s) are held by rule Night safing below N % battery)
+   1x Haul: reserved for RN (charging)
+to day 240: M=0 dayPower 0.36 MW panels 14 robots 4 idle 3% cutoff mean 3.1 max 4 sites 6
+   stuck SealedStore@2820.30 0% since day 10: task none; reach Out of range: 21 h of driving from the nearest charger, and a robot can go 19 h out and back on one charge. Build a charging station nearer.; powered False; hauls to it: none
+   shortfall Copper 81; stock Fe 20325 Cu 0 rock 73168
+   44x Haul: too far: no robot can drive there and back to a charger
+   2x Haul: free robots can't reach it on one charge
+   1x Mine: short of workers (N/N): N robot(s) are cut off from the network (safe mode)
