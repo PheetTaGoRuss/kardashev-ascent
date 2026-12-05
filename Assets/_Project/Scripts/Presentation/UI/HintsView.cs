@@ -306,6 +306,7 @@ namespace KardashevAscent.Presentation.UI
             if (sim == null || picker == null || placer == null || sim.BaseTileId < 0)
                 return;
             int home = sim.BaseTileId;
+            if (NextStepAdvisor.FreeSpot(sim, type, out int spot, out _)) home = spot;
             picker.Select(home);
             placer.Mode = mode;
             SiteView site = FindFirstObjectByType<SiteView>();

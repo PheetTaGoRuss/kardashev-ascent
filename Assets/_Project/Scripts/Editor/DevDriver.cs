@@ -970,6 +970,9 @@ namespace KardashevAscent.EditorTools
                         sim.Materials[Simulation.Resources.Material.Aluminium], sim.Materials[Simulation.Resources.Material.Alumina], sim.Materials[Simulation.Resources.Material.Copper],
                         sim.Materials[Simulation.Resources.Material.Sodium], sim.Materials[Simulation.Resources.Material.Lithium],
                         sim.RefineryCount(Simulation.Game.PlanetSimulation.KindOf(Simulation.Game.BuildingType.AluminaPlant)), sim.RefineryCount(Simulation.Game.PlanetSimulation.KindOf(Simulation.Game.BuildingType.Electrolyser)), sim.RefineryPowerW / 1000.0));
+                    int unwiredCount = 0;
+                    foreach (var u in sim.UnwiredBuildings()) unwiredCount++;
+                    Log(string.Format(inv, "M2 aluminiumReserveKg={0:0.#} unwired={1}", Presentation.UI.RefineryReserve.AluminiumKg(sim), unwiredCount));
                     var count = new SortedDictionary<string, int[]>();
                     var owed = new SortedDictionary<string, double>();
                     foreach (var b in sim.CaptureState().Buildings)
