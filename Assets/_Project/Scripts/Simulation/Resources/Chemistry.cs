@@ -206,6 +206,7 @@ namespace KardashevAscent.Simulation.Resources
                 {
                     bool na = m == Material.Sodium;
                     double flux = (na ? SodiumKgPerM2DayAtSaturation : LithiumKgPerM2DayAtSaturation) * humid * air;   // kg a m2 a day
+                    if (flux <= 0.0 || kg <= 0.0) break;   // no moisture or no air: nothing (the cube root round trip is not exact)
                     double perCube = StackAreaM2(1.0, na ? SodiumDensity : LithiumDensity);
                     // dm/dt = -flux * area(m) with area as m^(2/3): the cube root of the mass falls steadily (the same answer for any step length)
                     double root = Math.Max(0.0, Math.Pow(kg, 1.0 / 3.0) - flux * perCube * days / 3.0);

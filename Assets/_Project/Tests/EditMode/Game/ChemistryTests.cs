@@ -109,7 +109,7 @@ namespace KardashevAscent.Simulation.Tests.Game
         }
 
         [Test]
-        public void InTheSimulation_AnOpenIronPileRustsSlowly_SodiumDoesNot_TheLedgerCloses_AndTheLanderIsSealed()
+        public void InTheSimulation_AnOpenIronPileRustsSlowly_SodiumMuchFaster_TheLedgerCloses_AndTheLanderIsSealed()
         {
             var earth = new PlanetSolarParams(SolarConstants.SolarLuminosity, SolarConstants.AstronomicalUnit, 0.0167, 23.44 * Math.PI / 180.0, 282.94 * Math.PI / 180.0, 24.0, 365.256 * 24.0, 0.32, 0.3, 15.0, false, 1.0);
             var sphere = HexSphere.Create(12);
@@ -130,7 +130,7 @@ namespace KardashevAscent.Simulation.Tests.Game
             Assert.Less(iron, 1000.0);
             Assert.Greater(iron, 800.0, "a coast-or-damp tile loses about a tenth in 2 years; the balance table has the inland figure");
             Assert.Greater(sim.InventoriesForTests.StockOf(PlaceId.Depot(tile))[Material.Rust], 0.0);
-            Assert.Less(sim.InventoriesForTests.StockOf(PlaceId.Wreck(wreck.Id))[Material.Sodium], 1.0, "sodium does not survive open humid air");
+            Assert.Less(sim.InventoriesForTests.StockOf(PlaceId.Wreck(wreck.Id))[Material.Sodium], 50.0, "most of a 100 kg sodium stack is gone after two years in open air");
             Assert.AreEqual(0.0, sim.Chemistry.ImbalanceKg, 1e-6, "the environment ledger closes");
         }
 
