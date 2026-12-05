@@ -146,6 +146,14 @@ namespace KardashevAscent.Simulation.Tests.Game
         static bool StallStop = Environment.GetEnvironmentVariable("KA_STALLSTOP") == "1";
         static bool AluGate;   // cold worlds only (Mars needs it: without it milestone 2 never comes; it broke Viridia M1): aluminium counts as copper in the order gates, aluminium rule after 5 days. KA_ALUGATE=1/0 forces it
         static int AluDays = 10;
+        /// <summary>True when the bot has no way to mine this ore: no deposit tile, or the tile it picked is out of reach or cannot be hauled home.</summary>
+        static bool OreOutOfReach(PlanetSimulation sim, Dictionary<Material, int> target, Material m)
+            => target.TryGetValue(m, out int t) && (t <= 0 || sim.WorkReachProblem(t) != null || sim.MiningWarning(t, m) != null);
+
+        static double naMadeKg;
+        static bool SodiumRule => Environment.GetEnvironmentVariable("KA_NA") != "0";
+        static bool PowerLineRule => Environment.GetEnvironmentVariable("KA_PL") != "0";
+
         static double Cu(PlanetSimulation sim) => sim.Materials[Material.Copper] + (AluGate ? sim.Materials[Material.Aluminium] / KardashevAscent.Simulation.Resources.StandIns.AluminiumPerCopperKg : 0.0);
         static bool ProfileOn = Environment.GetEnvironmentVariable("KA_PROFILE") == "1";
         static System.Diagnostics.Stopwatch profWatch; static int profStartHour;
@@ -356,6 +364,8 @@ namespace KardashevAscent.Simulation.Tests.Game
             int chargerHops = 0; var chargerTiles = new HashSet<int>();
             int last = -1;
             string robotNote = "";
+            int cuStuckDays = 0, liStuckDays = 0, naPlants = 0, naFirstDay = -1, saltTile = -1, lineWires = 0, lineChargers = 0; var lineTiles = new List<int>(); naMadeKg = 0.0;
+            sim.RefineDone += (proc, kg) => { if (proc == RefineProcess.SodiumFromSalt) naMadeKg += kg; };
             int aluTooFarDays = 0, aluWant = 0, aluWantDay = 0, aluPlants = 0, aluElectro = 0, aluFirstDay = -1; aluMadeKg = 0.0;
             sim.RefineDone += (proc, kg) => { if (proc == RefineProcess.Aluminium) aluMadeKg += kg; };
             int stallPanels = 0, stallHour = 0; double stallPower = 0.0; string stalledNote = "";
@@ -438,7 +448,10 @@ namespace KardashevAscent.Simulation.Tests.Game
                 if (AluminiumRule && hour % 24 == 0)
                 {
                     var copperTasks = sim.Workforce.Tasks.Open.Where(q => q.Task.Kind == TaskKind.Mine && q.Task.Slot == (int)Material.Copper).ToList();
-                    aluTooFarDays = copperTasks.Count > 0 && copperTasks.All(q => q.Reason != null && q.Reason.StartsWith("too far")) ? aluTooFarDays + 1 : 0;
+                    // copper also counts as out of reach when it is short and no copper mine can be ordered at all (the bot never orders ore it cannot haul home, so there is no task to say "too far")
+                    bool tooFar = copperTasks.Count > 0 && copperTasks.All(q => q.Reason != null && q.Reason.StartsWith("too far"));
+                    cuStuckDays = Environment.GetEnvironmentVariable("KA_CU") != "0" && copperTasks.Count == 0 && Cu(sim) < 130.0 && OreOutOfReach(sim, target, Material.Copper) ? cuStuckDays + 1 : 0;
+                    aluTooFarDays = tooFar ? aluTooFarDays + 1 : cuStuckDays;
                     if (aluTooFarDays >= AluDays)
                     {
                         if (aluWant == 0 || (hour / 24 - aluWantDay >= 20 && aluWant < 4 && sim.Materials[Material.Aluminium] < 200.0)) { aluWant++; aluWantDay = hour / 24; if (aluWant == 1) aluFirstDay = hour / 24; }
@@ -448,6 +461,47 @@ namespace KardashevAscent.Simulation.Tests.Game
                             if (sim.RefineryBlocker(BuildingType.Electrolyser, home, sl) == null && sim.PlaceRefinery(BuildingType.Electrolyser, home, sl)) aluElectro++;
                         if (aluWant > 0) { sim.SetAutoRefine(RefineProcess.AluminaFromRock, 80.0 * aluWant); sim.SetAutoRefine(RefineProcess.Aluminium, 400.0); }
                     }
+                }
+                // sodium cells (director 2026-12-05): when lithium is short and no lithium mine can be worked for 10 days, mine salt, build an electrolyser at the workshop and keep sodium in stock;
+                // the stand-in chooser then spends it instead of lithium
+                if (SodiumRule && hour % 24 == 0 && sim.MilestonesReached >= RobotTech.UnlockMilestone(Material.Sodium))
+                {
+                    var liTasks = sim.Workforce.Tasks.Open.Where(q => q.Task.Kind == TaskKind.Mine && q.Task.Slot == (int)Material.Lithium).ToList();
+                    bool liStuck = sim.Materials[Material.Lithium] < 50.0 && (liTasks.Count > 0 ? liTasks.All(q => q.Reason != null && q.Reason.StartsWith("too far")) : OreOutOfReach(sim, target, Material.Lithium));
+                    liStuckDays = liStuck ? liStuckDays + 1 : 0;
+                    if (liStuckDays >= AluDays && saltTile < 0)
+                        saltTile = new[] { home }.Concat(land).Where(t => sim.Deposits.GradeOf(t, Material.Salt) > 0.0 && !sim.Deposits.IsExhausted(t, Material.Salt) && (t == home || sim.WorkReachProblem(t) == null && sim.MiningWarning(t, Material.Salt) == null)).DefaultIfEmpty(-1).First();
+                    if (saltTile >= 0)
+                    {
+                        for (int sl = 0; sl < sim.SlotCount(home) && naPlants < 1; sl++)
+                            if (sim.RefineryBlocker(BuildingType.Electrolyser, home, sl) == null && sim.PlaceRefinery(BuildingType.Electrolyser, home, sl)) { naPlants++; naFirstDay = hour / 24; }
+                        if (naPlants > 0)
+                        {
+                            sim.SetAutoRefine(RefineProcess.SodiumFromSalt, 200.0);
+                            sim.SetStockTarget(home, Material.Salt, 600.0);
+                            bool wantSalt = sim.Materials[Material.Salt] < 600.0;
+                            if (!wantSalt && sim.IsMiningOrdered(saltTile, Material.Salt)) sim.CancelMining(saltTile, Material.Salt);
+                            else if (wantSalt && !sim.IsMiningOrdered(saltTile, Material.Salt)) sim.OrderMining(saltTile, Material.Salt);
+                        }
+                    }
+                }
+                // "run a power line to tile N first" (director 2026-12-05), followed like a player: once a day one wire toward that tile for an ore the bot cannot reach, then the charger on it
+                if (PowerLineRule && hour % 24 == 0)
+                {
+                    foreach (int lt in lineTiles.ToList())
+                        if ((sim.IsPowered(lt) || sim.IslandHasSource(lt, true)) && sim.ConstructionQueueCount <= 6)
+                            for (int sl = 0; sl < sim.SlotCount(lt); sl++)
+                                if (sim.PlaceChargingStation(lt, sl)) { lineChargers++; lineTiles.Remove(lt); chargerTiles.Add(lt); break; }
+                    if (sim.ConstructionQueueCount <= 6 && Cu(sim) > 400.0)   // a wire is 112 kg of copper a tile: only from spare copper (without this a Viridia run stayed at 91 panels)
+                        foreach (int ot in new[] { Material.Copper, Material.Lithium }.Where(target.ContainsKey).Select(om => target[om]).Concat(sim.SupplyProblems().Select(q => q.Site)))
+                        {
+                            if (ot <= 0 || ot == home) continue;
+                            var adv = sim.ReachAdviceFor(ot);
+                            if (adv.Kind != ReachKind.NeedsPowerLine) continue;
+                            if (!lineTiles.Contains(adv.Tile)) lineTiles.Add(adv.Tile);
+                            if (!sim.IsPowered(adv.Tile)) { int before = sim.ConstructionQueueCount; Powered(sim, sphere, adv.Tile); if (sim.ConstructionQueueCount > before) lineWires++; }
+                            break;
+                        }
                 }
                 // mining: base tile for rock and iron; the nearest tile with the ore for copper and lithium
                 foreach (Material m in Mined)
@@ -679,6 +733,7 @@ namespace KardashevAscent.Simulation.Tests.Game
             { int hv = sim.WireLinks().Count(q => q.HighVoltage && q.Built); summary += $" HV TRUNK: {hvPlaced} ordered, {hvSalvaged} panels taken down for posts ({(hvProblem.Length > 0 ? "last refusal: " + hvProblem : "none refused")}; thin tile {sim.ThinLinesTile}, thin share {sim.ThinLinesShare:0.00}), {hv} built (each one tile of conductor: {KardashevAscent.Simulation.Resources.BuildCosts.CableCopperKg:0} kg copper or {KardashevAscent.Simulation.Resources.BuildCosts.CableCopperKg * KardashevAscent.Simulation.Resources.StandIns.AluminiumPerCopperKg:0} kg aluminium, plus iron and rock); copper in stock {sim.Materials[Material.Copper]:0} kg, aluminium {sim.Materials[Material.Aluminium]:0} kg."; }
             if (peakNote.Length > 0) summary += " GENERATION CHECK: " + peakNote + ".";
             { string ledger = MassLedgerTests.Reconcile(sim, Materials.All.ToDictionary(m => m, m => 0.0)); summary += " LEDGER: " + (ledger.Length == 0 ? "reconciled." : ledger) + $" SCRAP held: iron {sim.MassHeldKg(Material.IronScrap):0} kg, copper {sim.MassHeldKg(Material.CopperScrap):0} kg, aluminium {sim.MassHeldKg(Material.AluminiumScrap):0} kg."; }
+            summary += $" SODIUM RULE: electrolyser {(naFirstDay < 0 ? "never" : "day " + naFirstDay)}, salt tile {saltTile}, sodium made {naMadeKg:0} kg. POWER LINE RULE: {lineWires} wires, {lineChargers} chargers.";
             summary += $" REACH: {Enumerable.Range(0, sim.TileCount).Count(t => t != home && !sim.GetTile(t).IsWater && sim.IsOpenGround(t) && sim.Routes != null && !double.IsInfinity(sim.Routes.HoursBetween(home, t)) && sim.FeasiblePayloadKg(home, t, PlanetSimulation.BasePayloadKg) >= PlanetSimulation.MinHaulLoadKg)} tiles take a load from the base, METAL CORRODED lithium {(sim.Chemistry.LostKg.TryGetValue(Material.Lithium, out double liGone) ? liGone : 0.0):0} kg sodium {(sim.Chemistry.LostKg.TryGetValue(Material.Sodium, out double naGone) ? naGone : 0.0):0} kg, robots destroyed {sim.RobotsDestroyed}, upgraded haulers {sim.Workforce.Robots.Count(r => r.Has(RobotModule.BigBattery) && r.Has(RobotModule.ThermalInsulation))}, stand-in restarts {sim.StandInRestarts} [{string.Join("; ", sim.StandInRestartNotes)}].";
             if (accN > 0) summary += $" GRID SPLIT (MW): served colony {accServed / accN / 1e6:0.0} of which baseline {accBase / accN / 1e6:0.0}; dock/critical {accDock / accN / 1e6:0.00}; priority {accPri / accN / 1e6:0.00}; top-up {accTop / accN / 1e6:0.00}; battery charge {accChg / accN / 1e6:0.0}."
                 + $" DEMAND TABLE (last 30 days, means, MW): generation {accGen / accN / 1e6:0.0}, curtailed {accCurt / accN / 1e6:0.0}, colony demand {accDemand / accN / 1e6:0.0} (baseline {sim.BaseDemandW / 1e6:0.00} now; target {sim.DemandTargetW / 1e6:0.0}), battery charging {accBattChg / accN / 1e6:0.0}, robot charging {accRobot / accN / 1e6:0.00}, workshop+refinery+crushing {accShop / accN / 1e6:0.00}, counted as used by the milestone {accKard / accN / 1e6:0.0}; battery at dawn {(dawnSoc.Count > 0 ? dawnSoc.Average() * 100.0 : double.NaN):0} % of {sim.BatteryCapacityWh / 1e6:0} MWh.";

@@ -116,7 +116,7 @@ namespace KardashevAscent.Simulation.Resources
         /// <summary>
         /// 2 Na + 2 H2O gives 2 NaOH + H2 and 2 Li + 2 H2O gives 2 LiOH + H2 (the alkali metals react with water; lithium more slowly, and it also takes up N2 to Li3N, ignored here).
         /// Corrosion goes with the surface, not the mass (2026-12-05). Lithium: bulk lithium in 1 cm2 wells at 80 F and 50 % RH gained about 48 mg/cm2 in 240 h (R. J. Sherrod, C. H. Skinner, B. Koel,
-        /// "Thermal gravimetric analysis of lithium oxidation in air", PPPL SULI poster, 25 C panel, read off the graph; see also Hart et al., J. Nucl. Mater. 468 (2016) 71, not read).
+        /// "Thermal gravimetric analysis of lithium oxidation in air", PPPL SULI poster, 25 C panel; the rate is read off a graph, high side; see also Hart et al., J. Nucl. Mater. 468 (2016) 71, not read).
         /// All of that gain counted as LiOH (2.45 kg gained per kg of Li) gives 2.0 mg of Li a cm2 a day, 0.026 kg a m2 a day in air saturated at 20 C. The surface passivates and some of the
         /// gain may be hydrate or carbonate, so this is on the high side. Sodium: five times lithium (assumption, TBD).
         /// </summary>
