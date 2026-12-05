@@ -167,6 +167,28 @@ namespace KardashevAscent.Simulation.Tests.Game
             return null;
         }
 
+        sealed class BotWire { public int Tile, Site, Ordered, Pieces, Powered = -1, ChargerSlot = -1, Done = -1; public double Copper; public string Note = "open"; }
+
+        static double CopperEq(MaterialBill bill) => bill[Material.Copper] + bill[Material.Aluminium] / KardashevAscent.Simulation.Resources.StandIns.AluminiumPerCopperKg;
+
+        /// <summary>The copper the next batch of panels takes: as many as the bot keeps queued (3 and one per robot; [bot rule]).</summary>
+        static double PanelBatchCopper(PlanetSimulation sim) => (3 + sim.Workforce.Robots.Count) * CopperEq(sim.BillToBuild(BuildingType.SolarPanel));
+
+        /// <summary>Pieces of power line between the grid and this tile (the shortest way over land), or 0 with no way.</summary>
+        static int LinePieces(PlanetSimulation sim, HexSphere sphere, int tile)
+        {
+            var seen = new HashSet<int> { tile }; var edge = new List<int> { tile };
+            for (int d = 1; edge.Count > 0 && d <= 12; d++)
+            {
+                var next = new List<int>();
+                foreach (int a in edge)
+                    foreach (int nb in sphere.Neighbors[a])
+                        if (!sim.GetTile(nb).IsWater && seen.Add(nb)) { if (sim.IsPowered(nb)) return d; next.Add(nb); }
+                edge = next;
+            }
+            return 0;
+        }
+
         static double naMadeKg;
         static bool SodiumRule => Environment.GetEnvironmentVariable("KA_NA") != "0";
         static bool PowerLineRule => Environment.GetEnvironmentVariable("KA_PL") != "0";
@@ -381,7 +403,7 @@ namespace KardashevAscent.Simulation.Tests.Game
             int chargerHops = 0; var chargerTiles = new HashSet<int>();
             int last = -1;
             string robotNote = "";
-            int cuStuckDays = 0, liStuckDays = 0, naPlants = 0, naFirstDay = -1, saltTile = -1, lineWires = 0, lineChargers = 0; var lineTiles = new List<int>(); naMadeKg = 0.0;
+            int cuStuckDays = 0, liStuckDays = 0, naPlants = 0, naFirstDay = -1, saltTile = -1; var plWires = new List<BotWire>(); naMadeKg = 0.0;
             sim.RefineDone += (proc, kg) => { if (proc == RefineProcess.SodiumFromSalt) naMadeKg += kg; };
             int naExtra = 0; var naPending = new List<(int Tile, int Slot)>();
             int aluTooFarDays = 0, aluWant = 0, aluWantDay = 0, aluPlants = 0, aluElectro = 0, aluFirstDay = -1; aluMadeKg = 0.0;
@@ -523,21 +545,32 @@ namespace KardashevAscent.Simulation.Tests.Game
                         }
                     }
                 }
-                // "run a power line to tile N first" (director 2026-12-05), followed like a player: once a day one wire toward that tile for an ore the bot cannot reach, then the charger on it
+                // "run a power line to tile N first" (director 2026-12-05), followed like a player: only for a waiting site no load can reach, only the tile the advice names, one wire at a time, and only
+                // while the copper (aluminium counted) covers the whole line and the next batch of panels. Found ungated: a Viridia run spent its 91 kg of copper on a wire on day 6 and stopped at 91 panels.
                 if (PowerLineRule && hour % 24 == 0)
                 {
-                    foreach (int lt in lineTiles.ToList())
-                        if ((sim.IsPowered(lt) || sim.IslandHasSource(lt, true)) && sim.ConstructionQueueCount <= 6)
-                            for (int sl = 0; sl < sim.SlotCount(lt); sl++)
-                                if (sim.PlaceChargingStation(lt, sl)) { lineChargers++; lineTiles.Remove(lt); chargerTiles.Add(lt); break; }
-                    if (sim.ConstructionQueueCount <= 6 && Cu(sim) > 400.0)   // a wire is 112 kg of copper a tile: only from spare copper (without this a Viridia run stayed at 91 panels)
-                        foreach (int ot in new[] { Material.Copper, Material.Lithium }.Where(target.ContainsKey).Select(om => target[om]).Concat(sim.SupplyProblems().Select(q => q.Site)))
+                    var open = plWires.Count > 0 ? plWires[plWires.Count - 1] : null;
+                    if (open != null && open.Done < 0)
+                    {
+                        if (!sim.SupplyProblems().Any(q => q.Site == open.Site)) { open.Done = hour / 24; open.Note = Enumerable.Range(0, sim.SlotCount(open.Site)).Any(sl => sim.IsUnderConstruction(open.Site, sl)) ? "reachable" : "site gone or built"; }
+                        else if (sim.IsPowered(open.Tile))
                         {
-                            if (ot <= 0 || ot == home) continue;
-                            var adv = sim.ReachAdviceFor(ot);
-                            if (adv.Kind != ReachKind.NeedsPowerLine) continue;
-                            if (!lineTiles.Contains(adv.Tile)) lineTiles.Add(adv.Tile);
-                            if (!sim.IsPowered(adv.Tile)) { int before = sim.ConstructionQueueCount; Powered(sim, sphere, adv.Tile); if (sim.ConstructionQueueCount > before) lineWires++; }
+                            if (open.Powered < 0) open.Powered = hour / 24;
+                            if (open.ChargerSlot < 0 && Cu(sim) >= CopperEq(sim.BillToBuild(BuildingType.ChargingStation)) + PanelBatchCopper(sim))
+                                for (int sl = 0; sl < sim.SlotCount(open.Tile); sl++) if (sim.PlaceChargingStation(open.Tile, sl)) { open.ChargerSlot = sl; break; }
+                            if (open.ChargerSlot >= 0 && !sim.IsUnderConstruction(open.Tile, open.ChargerSlot)) { chargerTiles.Add(open.Tile); open.Done = hour / 24; open.Note = "charger built"; }   // a charger tile only once it stands: a waiting one would hold back the outposts
+                        }
+                        else Powered(sim, sphere, open.Tile);   // the next piece of the same line
+                    }
+                    else
+                        foreach (var waiting in sim.SupplyProblems())
+                        {
+                            var adv = sim.ReachAdviceFor(waiting.Site);
+                            if (adv.Kind != ReachKind.NeedsPowerLine || plWires.Any(w => w.Tile == adv.Tile)) continue;
+                            int pieces = LinePieces(sim, sphere, adv.Tile);
+                            if (pieces <= 0 || Cu(sim) < pieces * KardashevAscent.Simulation.Resources.BuildCosts.CableCopperKg + PanelBatchCopper(sim)) continue;
+                            plWires.Add(new BotWire { Tile = adv.Tile, Site = waiting.Site, Ordered = hour / 24, Pieces = pieces, Copper = Cu(sim) });
+                            Powered(sim, sphere, adv.Tile);
                             break;
                         }
                 }
@@ -773,7 +806,7 @@ namespace KardashevAscent.Simulation.Tests.Game
             { string ledger = MassLedgerTests.Reconcile(sim, Materials.All.ToDictionary(m => m, m => 0.0)); summary += " LEDGER: " + (ledger.Length == 0 ? "reconciled." : ledger) + $" SCRAP held: iron {sim.MassHeldKg(Material.IronScrap):0} kg, copper {sim.MassHeldKg(Material.CopperScrap):0} kg, aluminium {sim.MassHeldKg(Material.AluminiumScrap):0} kg."; }
             { int bats = 0, naBats = 0; for (int t = 0; t < sim.TileCount; t++) for (int s = 0; s < sim.SlotCount(t); s++) if (sim.GetBuilding(t, s) == BuildingType.Battery && !sim.IsUnderConstruction(t, s)) { bats++; if ((sim.StandInsAt(t, s) & StandIn.SodiumForLithium) != 0) naBats++; }
               summary += $" BACKLOG RULE: {naExtra} extra workshop+cell, batteries built {bats} ({naBats} sodium)."; }
-            summary += $" SODIUM RULE: electrolyser {(naFirstDay < 0 ? "never" : "day " + naFirstDay)}, salt tile {saltTile}, sodium made {naMadeKg:0} kg. POWER LINE RULE: {lineWires} wires, {lineChargers} chargers.";
+            summary += $" SODIUM RULE: electrolyser {(naFirstDay < 0 ? "never" : "day " + naFirstDay)}, salt tile {saltTile}, sodium made {naMadeKg:0} kg. POWER LINE RULE: {plWires.Count} wires, {plWires.Count(w => w.Powered >= 0)} powered, {plWires.Count(w => w.ChargerSlot >= 0)} chargers [{string.Join("; ", plWires.Select(w => $"day {w.Ordered} to {w.Tile} for site {w.Site}, {w.Pieces} pieces, copper {w.Copper:0}, powered day {w.Powered}, ended day {w.Done} {w.Note}"))}].";
             summary += $" REACH: {Enumerable.Range(0, sim.TileCount).Count(t => t != home && !sim.GetTile(t).IsWater && sim.IsOpenGround(t) && sim.Routes != null && !double.IsInfinity(sim.Routes.HoursBetween(home, t)) && sim.FeasiblePayloadKg(home, t, PlanetSimulation.BasePayloadKg) >= PlanetSimulation.MinHaulLoadKg)} tiles take a load from the base, METAL CORRODED lithium {(sim.Chemistry.LostKg.TryGetValue(Material.Lithium, out double liGone) ? liGone : 0.0):0} kg sodium {(sim.Chemistry.LostKg.TryGetValue(Material.Sodium, out double naGone) ? naGone : 0.0):0} kg, robots destroyed {sim.RobotsDestroyed}, upgraded haulers {sim.Workforce.Robots.Count(r => r.Has(RobotModule.BigBattery) && r.Has(RobotModule.ThermalInsulation))}, stand-in restarts {sim.StandInRestarts} [{string.Join("; ", sim.StandInRestartNotes)}].";
             if (accN > 0) summary += $" GRID SPLIT (MW): served colony {accServed / accN / 1e6:0.0} of which baseline {accBase / accN / 1e6:0.0}; dock/critical {accDock / accN / 1e6:0.00}; priority {accPri / accN / 1e6:0.00}; top-up {accTop / accN / 1e6:0.00}; battery charge {accChg / accN / 1e6:0.0}."
                 + $" DEMAND TABLE (last 30 days, means, MW): generation {accGen / accN / 1e6:0.0}, curtailed {accCurt / accN / 1e6:0.0}, colony demand {accDemand / accN / 1e6:0.0} (baseline {sim.BaseDemandW / 1e6:0.00} now; target {sim.DemandTargetW / 1e6:0.0}), battery charging {accBattChg / accN / 1e6:0.0}, robot charging {accRobot / accN / 1e6:0.00}, workshop+refinery+crushing {accShop / accN / 1e6:0.00}, counted as used by the milestone {accKard / accN / 1e6:0.0}; battery at dawn {(dawnSoc.Count > 0 ? dawnSoc.Average() * 100.0 : double.NaN):0} % of {sim.BatteryCapacityWh / 1e6:0} MWh.";
