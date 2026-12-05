@@ -88,6 +88,10 @@ namespace KardashevAscent.AdvisorTests
             sim.DebugAddMaterials(200000.0);
             int home = sim.BaseTileId;
             double lat = sim.GetTile(home).Latitude;
+            // yards first, so the base is full while far fewer panels are on order than the milestone needs
+            for (int s = 0; s < sim.SlotCount(home); s++)
+                if (sim.GetBuilding(home, s) == BuildingType.None && sim.CanPlace(BuildingType.Battery, home, s))
+                    sim.PlaceBattery(home, s);
             for (int s = 0; s < sim.SlotCount(home); s++)
                 if (sim.GetBuilding(home, s) == BuildingType.None && sim.CanPlace(BuildingType.SolarPanel, home, s))
                     sim.PlacePanel(home, s, Math.Abs(lat), lat >= 0.0 ? Math.PI : 0.0);
