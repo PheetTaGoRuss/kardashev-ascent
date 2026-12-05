@@ -24,6 +24,11 @@ namespace KardashevAscent.Simulation.Game
 
         /// <summary>A part-paid site waits this long with no payment before it may be started over with the ore, hours ([rule] TBD: a week).</summary>
         public static double StandInRestartAfterHours = 7.0 * 24.0;   // a field so a test can shorten it
+        /// <summary>
+        /// A part-paid site with less than this share of its bill paid does not wait to be started over ([rule] TBD: a tenth). A restart gives its crumb of ore back to stock, the next
+        /// site takes it up, and that site used to wait another week for nothing (Mars 2026-12-05: 0.96 kg of an 18 kg lithium bill, 5.3 % of a battery).
+        /// </summary>
+        public const double StandInCrumbShare = 0.10;
         readonly Dictionary<(int Tile, int Slot), (double Share, double Since)> shareSeen = new Dictionary<(int, int), (double, double)>();
 
         /// <summary>Part-paid sites started over with the ore instead of a stand-in (balance runs; not saved).</summary>
@@ -72,7 +77,7 @@ namespace KardashevAscent.Simulation.Game
                 {
                     // only a site that has not been paid anything for a week: one that is still being paid is not stuck, and starting it over would cost it its progress (2-year Viridia: +12 days to M2)
                     if (!shareSeen.TryGetValue((site.Tile, site.Slot), out var seen) || System.Math.Abs(seen.Share - site.Share) > 1e-12) shareSeen[(site.Tile, site.Slot)] = seen = (site.Share, TimeHours);
-                    if (TimeHours - seen.Since >= StandInRestartAfterHours - 1e-9) {
+                    if (site.Share < StandInCrumbShare || TimeHours - seen.Since >= StandInRestartAfterHours - 1e-9) {
                     // A part-paid site that was made with a stand-in the colony has no more of while the ore has come back is started over with the ore (2026-12-02): before, it kept
                     // the stand-in for ever (a panel on Viridia waited four years for 2.3 kg of aluminium with 1,900 kg of copper in stock).
                     StandIn was = StandInsAt(site.Tile, site.Slot);

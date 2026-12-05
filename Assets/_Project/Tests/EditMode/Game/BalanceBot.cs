@@ -150,6 +150,23 @@ namespace KardashevAscent.Simulation.Tests.Game
         static bool OreOutOfReach(PlanetSimulation sim, Dictionary<Material, int> target, Material m)
             => target.TryGetValue(m, out int t) && (t <= 0 || sim.WorkReachProblem(t) != null || sim.MiningWarning(t, m) != null);
 
+        static bool BacklogRule => Environment.GetEnvironmentVariable("KA_BL") != "0";
+
+        /// <summary>A Robot Workshop and an electrolysis cell touching a workshop on this tile, or null (nothing is left behind).</summary>
+        static (int Shop, int Cell)? PlaceShopAndCell(PlanetSimulation sim, int tile)
+        {
+            int tries = 0;
+            for (int ws = 0; ws < sim.SlotCount(tile) && tries < 6; ws++)
+            {
+                if (!sim.CanPlace(BuildingType.Workshop, tile, ws) || !sim.PlaceWorkshop(tile, ws)) continue;
+                tries++;
+                for (int sl = 0; sl < sim.SlotCount(tile); sl++)
+                    if (sim.RefineryBlocker(BuildingType.Electrolyser, tile, sl) == null && sim.PlaceRefinery(BuildingType.Electrolyser, tile, sl)) return (ws, sl);
+                sim.OrderSalvage(tile, ws);
+            }
+            return null;
+        }
+
         static double naMadeKg;
         static bool SodiumRule => Environment.GetEnvironmentVariable("KA_NA") != "0";
         static bool PowerLineRule => Environment.GetEnvironmentVariable("KA_PL") != "0";
@@ -366,6 +383,7 @@ namespace KardashevAscent.Simulation.Tests.Game
             string robotNote = "";
             int cuStuckDays = 0, liStuckDays = 0, naPlants = 0, naFirstDay = -1, saltTile = -1, lineWires = 0, lineChargers = 0; var lineTiles = new List<int>(); naMadeKg = 0.0;
             sim.RefineDone += (proc, kg) => { if (proc == RefineProcess.SodiumFromSalt) naMadeKg += kg; };
+            int naExtra = 0; var naPending = new List<(int Tile, int Slot)>();
             int aluTooFarDays = 0, aluWant = 0, aluWantDay = 0, aluPlants = 0, aluElectro = 0, aluFirstDay = -1; aluMadeKg = 0.0;
             sim.RefineDone += (proc, kg) => { if (proc == RefineProcess.Aluminium) aluMadeKg += kg; };
             int stallPanels = 0, stallHour = 0; double stallPower = 0.0; string stalledNote = "";
@@ -482,6 +500,26 @@ namespace KardashevAscent.Simulation.Tests.Game
                             bool wantSalt = sim.Materials[Material.Salt] < 600.0;
                             if (!wantSalt && sim.IsMiningOrdered(saltTile, Material.Salt)) sim.CancelMining(saltTile, Material.Salt);
                             else if (wantSalt && !sim.IsMiningOrdered(saltTile, Material.Salt)) sim.OrderMining(saltTile, Material.Salt);
+                            // the sodium backlog line a player gets (Unity round 8), followed (director 2026-12-05): over 60 days of queued sodium need at the cells' recipe rate, another Workshop and a cell touching it
+                            double needNa = sim.Build.Sites().Sum(q => sim.StandInNeedKg(q.Tile, q.Slot, Material.Sodium)) - sim.Materials[Material.Sodium];
+                            bool saltLeft = !sim.Deposits.IsExhausted(saltTile, Material.Salt) || sim.Materials[Material.Salt] > 1.0;
+                            var rec = Refining.Of(saltLeft ? RefineProcess.SodiumFromSalt : RefineProcess.SodiumFromRock);
+                            int cells = sim.RefineryCount(RefineryKind.Electrolyser);
+                            naPending.RemoveAll(q => !sim.IsUnderConstruction(q.Tile, q.Slot));
+                            if (BacklogRule && cells > 0 && naPending.Count == 0 && naExtra < 6 && needNa / (rec.OutputKg / rec.Hours * cells) / 24.0 > 60.0)
+                                foreach (int bt in new[] { home }.Concat(land.Where(q => sim.IsPowered(q))))
+                                {
+                                    var pair = PlaceShopAndCell(sim, bt);
+                                    if (pair == null) continue;
+                                    naExtra++; naPending.Add((bt, pair.Value.Shop)); naPending.Add((bt, pair.Value.Cell));
+                                    break;
+                                }
+                            if (naExtra > 0)
+                            {
+                                sim.SetAutoRefine(RefineProcess.SodiumFromSalt, Math.Max(200.0, Math.Min(2000.0, needNa)));
+                                sim.SetStockTarget(home, Material.Salt, 600.0 * (1 + naExtra));
+                                if (sim.Materials[Material.Salt] < 600.0 * (1 + naExtra) && !sim.IsMiningOrdered(saltTile, Material.Salt)) sim.OrderMining(saltTile, Material.Salt);
+                            }
                         }
                     }
                 }
@@ -733,6 +771,8 @@ namespace KardashevAscent.Simulation.Tests.Game
             { int hv = sim.WireLinks().Count(q => q.HighVoltage && q.Built); summary += $" HV TRUNK: {hvPlaced} ordered, {hvSalvaged} panels taken down for posts ({(hvProblem.Length > 0 ? "last refusal: " + hvProblem : "none refused")}; thin tile {sim.ThinLinesTile}, thin share {sim.ThinLinesShare:0.00}), {hv} built (each one tile of conductor: {KardashevAscent.Simulation.Resources.BuildCosts.CableCopperKg:0} kg copper or {KardashevAscent.Simulation.Resources.BuildCosts.CableCopperKg * KardashevAscent.Simulation.Resources.StandIns.AluminiumPerCopperKg:0} kg aluminium, plus iron and rock); copper in stock {sim.Materials[Material.Copper]:0} kg, aluminium {sim.Materials[Material.Aluminium]:0} kg."; }
             if (peakNote.Length > 0) summary += " GENERATION CHECK: " + peakNote + ".";
             { string ledger = MassLedgerTests.Reconcile(sim, Materials.All.ToDictionary(m => m, m => 0.0)); summary += " LEDGER: " + (ledger.Length == 0 ? "reconciled." : ledger) + $" SCRAP held: iron {sim.MassHeldKg(Material.IronScrap):0} kg, copper {sim.MassHeldKg(Material.CopperScrap):0} kg, aluminium {sim.MassHeldKg(Material.AluminiumScrap):0} kg."; }
+            { int bats = 0, naBats = 0; for (int t = 0; t < sim.TileCount; t++) for (int s = 0; s < sim.SlotCount(t); s++) if (sim.GetBuilding(t, s) == BuildingType.Battery && !sim.IsUnderConstruction(t, s)) { bats++; if ((sim.StandInsAt(t, s) & StandIn.SodiumForLithium) != 0) naBats++; }
+              summary += $" BACKLOG RULE: {naExtra} extra workshop+cell, batteries built {bats} ({naBats} sodium)."; }
             summary += $" SODIUM RULE: electrolyser {(naFirstDay < 0 ? "never" : "day " + naFirstDay)}, salt tile {saltTile}, sodium made {naMadeKg:0} kg. POWER LINE RULE: {lineWires} wires, {lineChargers} chargers.";
             summary += $" REACH: {Enumerable.Range(0, sim.TileCount).Count(t => t != home && !sim.GetTile(t).IsWater && sim.IsOpenGround(t) && sim.Routes != null && !double.IsInfinity(sim.Routes.HoursBetween(home, t)) && sim.FeasiblePayloadKg(home, t, PlanetSimulation.BasePayloadKg) >= PlanetSimulation.MinHaulLoadKg)} tiles take a load from the base, METAL CORRODED lithium {(sim.Chemistry.LostKg.TryGetValue(Material.Lithium, out double liGone) ? liGone : 0.0):0} kg sodium {(sim.Chemistry.LostKg.TryGetValue(Material.Sodium, out double naGone) ? naGone : 0.0):0} kg, robots destroyed {sim.RobotsDestroyed}, upgraded haulers {sim.Workforce.Robots.Count(r => r.Has(RobotModule.BigBattery) && r.Has(RobotModule.ThermalInsulation))}, stand-in restarts {sim.StandInRestarts} [{string.Join("; ", sim.StandInRestartNotes)}].";
             if (accN > 0) summary += $" GRID SPLIT (MW): served colony {accServed / accN / 1e6:0.0} of which baseline {accBase / accN / 1e6:0.0}; dock/critical {accDock / accN / 1e6:0.00}; priority {accPri / accN / 1e6:0.00}; top-up {accTop / accN / 1e6:0.00}; battery charge {accChg / accN / 1e6:0.0}."
