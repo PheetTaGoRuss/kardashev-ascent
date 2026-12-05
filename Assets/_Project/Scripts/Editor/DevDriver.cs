@@ -961,6 +961,11 @@ namespace KardashevAscent.EditorTools
                     double need = Simulation.Civilization.Kardashev.PowerForMilestone(next, sim.TypeITargetW);
                     Log(string.Format(inv, "M2 t={0:0}h next={1} needW={2:0} dayAvgW={3:0} share={4:0.###} genW={5:0} demandW={6:0} brownout={7} batteryMWh={8:0.0} queue={9}",
                         sim.TimeHours, next, need, sim.DayAveragePowerW, need > 0 ? sim.DayAveragePowerW / need : 0, sim.GenerationW, sim.DemandW, sim.IsBrownout, sim.BatteryStoredWh / 1e6, sim.ConstructionQueueCount));
+                    Log(string.Format(inv, "M2 dayMeanGenW={0:0} targetDemandW={1:0} growing={2} hoursSinceBrownout={3:0}",
+                        sim.DemandTargetW / Simulation.Energy.ColonyDemand.UsableShare, sim.DemandTargetW, sim.IsColonyGrowing, sim.HoursSinceBrownout));
+                    for (int t = 0; t < sim.TileCount; t++)
+                        foreach (Simulation.Resources.Material mat in Simulation.Resources.Materials.Mined)
+                            if (sim.IsMiningOrdered(t, mat)) Log($"M2 mining {mat} tile={t}");
                     var count = new SortedDictionary<string, int[]>();
                     var owed = new SortedDictionary<string, double>();
                     foreach (var b in sim.CaptureState().Buildings)
@@ -970,6 +975,7 @@ namespace KardashevAscent.EditorTools
                         c[b.UnderConstruction ? 1 : 0]++;
                         if (!b.UnderConstruction) continue;
                         var rest = sim.ConstructionRemainingAt(b.Tile, b.Slot);
+                        Log($"M2 site {b.Type} tile={b.Tile} waits " + string.Join(",", System.Linq.Enumerable.Select(rest.Items(), it => $"{it.Material}:{it.Kg:0}")));
                         foreach (Simulation.Resources.Material mat in Enum.GetValues(typeof(Simulation.Resources.Material)))
                             if (rest[mat] > 1e-9) { owed.TryGetValue(mat.ToString(), out double kg); owed[mat.ToString()] = kg + rest[mat]; }
                     }

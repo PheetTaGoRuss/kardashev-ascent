@@ -1,3 +1,4 @@
+using KardashevAscent.Simulation.Energy;
 using System;
 using System.Linq;
 using KardashevAscent.Simulation.Civilization;
@@ -46,6 +47,8 @@ namespace KardashevAscent.Presentation.UI
             if (sim == null)
                 return null;
             Advice a = EvaluateRules(sim, selectedTile, select, showStorage, showSolar, measureLatitude, buildPanels, showWorkshop, showBuild, out bool afterStall);
+            if (!BrownoutNow(sim) && sim.MilestonesReached >= 1 && sim.MilestonesReached < 10)
+                return MilestoneCard(sim, a, showStorage, buildPanels);
             if (!afterStall)
                 return a;   // a brownout or a stall comes alone
             // Too much of a mined material: the main line when nothing else applies, else one note line under the main line (its button stays the main line's).
@@ -56,6 +59,81 @@ namespace KardashevAscent.Presentation.UI
                 return surplus;
             a.Text += "\n" + surplus.Text;
             return a;
+        }
+
+        /// <summary>
+        /// After the first milestone the card leads with the next one: its target, what is used now, and the step that lifts the limit. The colony's demand grows to
+        /// <c>ColonyDemand.UsableShare</c> of the mean generation of a whole day, only after a day without a brownout (<c>ColonyDemand</c>). So: a brownout in the last
+        /// day asks for batteries; a colony that has caught up with its supply asks for panels. Only a step that can be done now takes the button; the rule that applied
+        /// before stays as a second line and a second button.
+        /// </summary>
+        static Advice MilestoneCard(IPlanetSimulation sim, Advice other, Action showStorage, Action buildPanels)
+        {
+            int n = sim.MilestonesReached, home = sim.BaseTileId;
+            double target = Kardashev.PowerForMilestone(n + 1, sim.TypeITargetW);
+            string head = $"Milestone {n + 1}: {Format.Power(target)} used (now {Format.Power(sim.DayAveragePowerW)}).";
+            double day = sim.DayLengthHours > 0.0 ? sim.DayLengthHours : 24.0;
+            string step = null, label = null;
+            Action action = null;
+            if (sim.HoursSinceBrownout < day)
+            {
+                if (showStorage != null && CanBuildNow(sim, BuildingType.Battery))
+                {
+                    step = "A brownout in the last day stops the colony growing: build battery yards.";
+                    label = "Storage"; action = showStorage;
+                }
+            }
+            else if (!sim.IsColonyGrowing)
+            {
+                double each = home >= 0 ? PanelDayAverageW(sim, home) : 0.0;
+                int sites = 0;
+                foreach (BuildingRecord r in sim.CaptureState().Buildings)
+                    if (r.Type == BuildingType.SolarPanel && r.UnderConstruction) sites++;
+                double short_ = target / ColonyDemand.UsableShare - sim.DemandTargetW / ColonyDemand.UsableShare;
+                if (each > 0.0 && short_ > 0.0)
+                {
+                    int count = (int)Math.Max(1.0, Math.Ceiling(short_ / each));
+                    if (count > sites && buildPanels != null && CanBuildNow(sim, BuildingType.SolarPanel))
+                    {
+                        step = $"The colony grows to {ColonyDemand.UsableShare * 100.0:0} % of your average generation (day and night): build about {count - sites} more solar panel{(count - sites == 1 ? "" : "s")}"
+                               + (sites > 0 ? $" ({sites} being built)." : ".");
+                        label = "Solar panel"; action = buildPanels;
+                    }
+                }
+            }
+            else
+                step = "The colony is growing into its power: keep the nights free of brownouts.";
+
+            if (step == null)
+            {
+                if (other == null) return new Advice { Text = head };
+                other.Text = head + "\n" + other.Text;
+                return other;
+            }
+            var card = new Advice { Text = head + " " + step, ButtonLabel = label, ButtonAction = action };
+            if (other == null) return card;
+            if (label == null)
+            {
+                card.ButtonLabel = other.ButtonLabel; card.ButtonAction = other.ButtonAction;
+            }
+            else if (other.ButtonLabel != null)
+            {
+                card.SecondaryLabel = other.ButtonLabel; card.SecondaryAction = other.ButtonAction;
+            }
+            card.Text += "\n" + other.Text;
+            card.Tooltip = other.Tooltip;
+            return card;
+        }
+
+        /// <summary>One more of this building can be ordered now: its materials are in stock and the base tile has a free slot for it.</summary>
+        static bool CanBuildNow(IPlanetSimulation sim, BuildingType type)
+        {
+            MaterialBill bill = sim.BillToBuild(type);
+            if (bill == null || !bill.Minus(sim.Materials).IsEmpty) return false;
+            int home = sim.BaseTileId;
+            for (int slot = 0; home >= 0 && slot < sim.SlotCount(home); slot++)
+                if (sim.GetBuilding(home, slot) == BuildingType.None && sim.CanPlace(type, home, slot)) return true;
+            return false;
         }
 
         static Advice EvaluateRules(IPlanetSimulation sim, int selectedTile, Action<int> select, Action showStorage, Action showSolar, Action measureLatitude,
