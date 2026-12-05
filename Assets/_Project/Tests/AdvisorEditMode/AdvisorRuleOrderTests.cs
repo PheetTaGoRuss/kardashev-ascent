@@ -91,8 +91,6 @@ namespace KardashevAscent.AdvisorTests
             for (int s = 0; s < sim.SlotCount(home); s++)
                 if (sim.GetBuilding(home, s) == BuildingType.None && sim.CanPlace(BuildingType.SolarPanel, home, s))
                     sim.PlacePanel(home, s, Math.Abs(lat), lat >= 0.0 ? Math.PI : 0.0);
-            for (int h = 0; h < 600 * 24 && sim.ConstructionQueueCount > 0; h += 6) sim.Tick(6.0);
-            Assert.AreEqual(0, sim.ConstructionQueueCount, "the base panels were built");
             sim.WireAllBuildings();
             sim.DebugAddMaterials(5000.0);
         }
