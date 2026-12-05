@@ -119,6 +119,8 @@ Versions and uplink (U2). Every saved edit makes version n + 1 and the rulebook 
 
 Starter rulebook v1 (PROPOSED; numbers TBD): (1) night safing below 25 % battery (cold cuts LFP capacity, see `RobotBattery`); (2) return to the hub when cut off for more than 6 h; (3) notify when any plant has been blocked for more than 12 h (matches `TaskBook.AssistanceAfterHours`). Old saves get the same v1 on load.
 
+Lesson from safe mode and outpost work (measured 2026-12-05, record-built new-game Viridia, 2 years, one run each). Before any rescue: M1 day 220, 262 panels. Rescue that re-sends every cut-off robot home while the rule holds (#344, reverted by #350): M1 never, 9 panels. Narrower rescue (only a robot outside coverage with no task for 6 h and no charge going in; not merged): M1 never, 13 panels. Probably cut-off robots working outside coverage drive early growth; the cause was not isolated, and one landing is one sample. Any future rescue must leave working robots alone, and an A/B on a new game decides it.
+
 ### 3.6 Order inside the sub-step (design change)
 
 One stage is inserted into `system-interactions.md` §3, between "Field work advances" (6) and "Work is settled" (8), renumbering the later rows: **7a. Rules evaluate**, which reads the `KnownState` built from this step's results and writes overrides, plant commands, haul demands and log entries. Logistics planning folds its haul demands into the open tasks in 8, and the flowsheet steps with field work in 6. Because step order is behaviour, P3 writes the new table, adds a golden test that a colony with no rules steps exactly as before, and shows the diff in its PR.
