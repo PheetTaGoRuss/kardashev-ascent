@@ -182,11 +182,33 @@ namespace KardashevAscent.Simulation.Robots
         internal WorkTask? ReturnFor;
         internal double StrandedSince = double.NaN;
 
-        public bool NeedsCharge => Activity == RobotActivity.None && ChargerExists
+        /// <summary>
+        /// Needs to go and charge. A full battery never does (it cannot take more), and a planned trip or leg is judged by the same measure as the charger's "charged enough to leave":
+        /// <see cref="ChargedFor"/>. Before (found 2026-12-05, Viridia year 4): a trip plan of exactly 100 % sent robots to charge, they left at 100 %, the hour's drain put them at 99.7 %
+        /// and they needed charge again, so a third of the crew cycled between charger and idle and never took work; on a cold world the cold-adjusted charge could never reach the plan at all.
+        /// </summary>
+        public bool NeedsCharge => Activity == RobotActivity.None && ChargerExists && !BatteryFull
                                    && (CoolSoc < RobotSpecs.ReturnToChargeFraction + ReserveFraction
-                                       || (TripCharge > 0.0 && CoolSoc < TripCharge - 1e-6)
-                                       || (LegChargeShare > 0.0 && CoolSoc < LegChargeShare - 1e-6)
+                                       || !ChargedFor(TripCharge)
+                                       || !ChargedFor(LegChargeShare)
                                        || (RelocateCharge > 0.0 && !IsTravelling && Battery.StateOfCharge < RelocateCharge - 1e-3));
+
+        /// <summary>Within this share of full a battery counts as full: what it could still take is not worth a trip to a charger ([rule] TBD, 2026-12-05).</summary>
+        public const double FullChargeTolerance = 0.005;
+
+        /// <summary>Full for the present cold factor: it cannot take more charge.</summary>
+        internal bool BatteryFull => Battery.CapacityWh > 0.0 && Battery.StateOfCharge >= 1.0 - FullChargeTolerance;
+
+        /// <summary>Charged enough for a planned share of a trip or a leg: the cold-adjusted charge reaches it, or the battery is full (one measure for going to charge and for leaving).</summary>
+        internal bool ChargedFor(double share) => share <= 0.0 || BatteryFull || CoolSoc >= share - 1e-6;
+
+        /// <summary>
+        /// The charger lets it go: full, or at 80 % and charged for everything <see cref="NeedsCharge"/> asks (the reserve, a planned trip, a relocation). Whatever lets a robot go means it does not
+        /// need charge the moment it leaves (a leg share is dropped on leaving), so it cannot cycle between the charger and idle.
+        /// </summary>
+        internal bool ChargedEnoughToLeave => BatteryFull
+            || (Battery.StateOfCharge >= RobotSpecs.ResumeWorkFraction - 1e-6 && CoolSoc >= RobotSpecs.ReturnToChargeFraction + ReserveFraction
+                && ChargedFor(TripCharge) && (RelocateCharge <= 0.0 || Battery.StateOfCharge >= RelocateCharge - 1e-3));
 
         /// <summary>State of charge counting the cold lock still to come.</summary>
         double CoolSoc => Battery.CapacityWh > 0.0 && ColdLockWh > 0.0
