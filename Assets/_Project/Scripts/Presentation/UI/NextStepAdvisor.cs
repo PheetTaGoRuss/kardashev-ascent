@@ -47,7 +47,8 @@ namespace KardashevAscent.Presentation.UI
         //     3d. colony growing: say so (the button below stays);
         //     3e. else the EvaluateRules line below, under the milestone header.
         //     3f. under 3d or a card with no step, when the line below would be rule 11 (more panels) or nothing: a charger near work that robots keep driving away from
-        //         to charge (3 % of robot time or more over 30 days), with Build charger, or the power line first. Never before milestone 1.
+        //         to charge (3 % of robot time or more over 30 days), with Build charger, or the power line first. When rule 11's panel button can succeed now, rule 11
+        //         stays the main line and button and the charger is the second ("Also: ..."); else the charger takes the main slot. Never before milestone 1.
         //     A material step that would offer only a Guide is no step: the card goes on to the next rule.
         //     Material steps: copper = mine, wire or build the missing refinery, queue aluminium, spend aluminium above the refinery reserve, survey, cancel or salvage.
         //     lithium = mine, survey or mine salt, wire or build the cell, queue sodium, use sodium in stock, survey.
@@ -220,9 +221,18 @@ namespace KardashevAscent.Presentation.UI
                 step = "The colony is growing into its power: keep the nights free of brownouts.";
                 growing = true;
             }
-            // 3f. a charger near work: only under a growing card or one with no step, in place of rule 11 (more panels, which applies whenever the milestone is not met) or of nothing
+            // 3f. a charger near work, only under a growing card or one with no step, when the line below is rule 11 (more panels) or nothing. Rule 11 is the road to the
+            //     milestone: when its panel button can succeed now it stays, and the charger rides along as the second line and button; else the charger takes its place.
             if ((step == null || growing) && (other == null || other.MorePanels) && ChargerNearWorkLine(sim) is Advice near)
-                other = near;
+            {
+                if (other != null && other.ButtonAction != null && CanBuildNow(sim, BuildingType.SolarPanel))
+                {
+                    other.Text += "\nAlso: " + near.Text;
+                    other.SecondaryLabel = near.ButtonLabel; other.SecondaryAction = near.ButtonAction;
+                }
+                else
+                    other = near;
+            }
 
             if (step == null)
             {
@@ -235,6 +245,7 @@ namespace KardashevAscent.Presentation.UI
             if (label == null)
             {
                 card.ButtonLabel = other.ButtonLabel; card.ButtonAction = other.ButtonAction;
+                if (other.MorePanels) { card.SecondaryLabel = other.SecondaryLabel; card.SecondaryAction = other.SecondaryAction; }   // the charger near work riding along (3f)
             }
             else if (other.ButtonLabel != null)
             {
