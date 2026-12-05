@@ -805,6 +805,13 @@ namespace KardashevAscent.Presentation.UI
                     action = () => MineSalt(sim, home, saltTile, select, saltNeed);
                     saltSaid = true;
                 }
+                else if (salt == SaltState.Unsurveyed && saltShort && SaltSurvey(sim, home, select) is NextStepAdvisor.Advice look && look.ButtonAction != null)
+                {
+                    // no salt is known yet: surveying for it comes before the slow rock recipe, and the button does it
+                    step += $" {sod}.{look.Text}";
+                    label = look.ButtonLabel; action = look.ButtonAction;
+                    saltSaid = true;
+                }
                 else if (left < 0.0 && !queued && !queueable.HasValue)
                 {
                     if (salt != SaltState.Ordered)
@@ -861,13 +868,36 @@ namespace KardashevAscent.Presentation.UI
                 if (!saltSaid && saltShort)
                 {
                     if (salt == SaltState.Blocked) step += $" Salt on tile {saltTile} is blocked: {saltWhy}";
-                    else if (salt == SaltState.Unsurveyed) step += " No salt is known: survey for it.";
+                    else if (salt == SaltState.Unsurveyed) step += SaltSurvey(sim, home, select).Text;   // here: under way, or nothing to press
                 }
             }
             advice.Text = line1 + "\n" + step;
             advice.Tooltip = tip;
             advice.ButtonLabel = label; advice.ButtonAction = action;
             advice.SecondaryLabel = null; advice.SecondaryAction = null;
+        }
+
+        /// <summary>
+        /// The step that finds salt: survey the base tile when salt is really there (the yes/no ground truth, as for every survey advice), else the nearest unsurveyed tile that
+        /// holds it, with the usual reach, cores and "wait" cases. The text starts with a space; the button is null when there is nothing to press.
+        /// </summary>
+        static NextStepAdvisor.Advice SaltSurvey(IPlanetSimulation sim, int home, Action<int> select)
+        {
+            var step = new NextStepAdvisor.Advice { Text = "" };
+            DepositMap map = sim.Deposits;
+            if (map != null && home >= 0 && !map.IsSurveyed(home) && map.GradeOf(home, Material.Salt) > 0.0 && PendingCoresTile(sim, home) != home)
+            {
+                if (sim.IsSurveyOrdered(home)) step.Text = " Surveying your tile for salt: wait.";
+                else
+                {
+                    step.Text = $" Survey tile {home} (your base) for salt.";
+                    step.ButtonLabel = $"Survey tile {home}";
+                    step.ButtonAction = () => { if (!sim.IsSurveyOrdered(home)) sim.OrderSurvey(home); };
+                }
+                return step;
+            }
+            SurveyStep(sim, home, Material.Salt, "salt", select, step, new Far());
+            return step;
         }
 
         static string DaysLeft(double hours)
