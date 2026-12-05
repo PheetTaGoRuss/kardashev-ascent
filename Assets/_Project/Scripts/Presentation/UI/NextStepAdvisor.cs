@@ -212,6 +212,9 @@ namespace KardashevAscent.Presentation.UI
             }
             if (step == null && sim.HoursSinceBrownout >= day && sim.IsColonyGrowing)
                 step = "The colony is growing into its power: keep the nights free of brownouts.";
+            // a charger near work ranks below the card: only while the colony is growing or the card has no step, and nothing else applies (UI brain 2026-12-05)
+            if (other == null && (step == null || (sim.HoursSinceBrownout >= day && sim.IsColonyGrowing)))
+                other = ChargerNearWorkLine(sim);
 
             if (step == null)
             {
@@ -993,6 +996,25 @@ namespace KardashevAscent.Presentation.UI
                 if (p.Site != sim.BaseTileId)
                     return (p.Site, p.Problem);
             return null;
+        }
+
+        /// <summary>
+        /// A charger near work that robots keep leaving to charge (at least 3% of all robot time over 30 days, the biggest saving): the build tool's own button on a tile that passes its
+        /// check now, or the power line first on a tile the wired grid does not reach. No line when neither can be done now (no button that cannot succeed).
+        /// </summary>
+        static Advice ChargerNearWorkLine(IPlanetSimulation sim)
+        {
+            ChargerNearWork c = sim.ChargerNearWorkAdvice();
+            int tile = c.Tile;
+            if (c.Kind == ChargerNearWorkKind.Build)
+                return new Advice { Text = c.Text, ButtonLabel = $"Build charger on tile {tile}", ButtonAction = () => ReachAdviceCache.BuildCharger(sim, tile) };
+            if (c.Kind != ChargerNearWorkKind.PowerLine)
+                return null;
+            var wire = ReachAdviceCache.PlanWire(sim, tile);
+            if (wire.Action == null)
+                return null;   // no wire can be ordered toward it now, or one is being built: nothing to click
+            string text = wire.To == tile ? c.Text : c.Text + " " + wire.Line;
+            return new Advice { Text = text, ButtonLabel = wire.Label, ButtonAction = wire.Action };
         }
 
         /// <summary>True when the colony has robots and none of them has work or is busy charging, repairing or shut down.</summary>
