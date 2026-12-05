@@ -75,23 +75,33 @@ namespace KardashevAscent.Simulation.Game
             }
             if (started && playerWon)
                 Log($"Robot {r.Id}", "Player order wins", winner.Id, "rule", r.Name, $"{winner.Name} did not override the player's own setting for {r.Name}.", r.Id, winner.Id, r.SyncedRulebookVersion);
-            if (started && safe && !r.ManualTarget.HasValue)
+            // a cut-off robot in safe mode keeps trying until it stands where it can be reached again
+            if (!safe) r.HomeCharge = 0.0;
+            else if (!r.ManualTarget.HasValue && (started || (!r.Connected && !Workforce.Network.IsCovered(r.Tile))))
                 GoToNearestCharger(r);
             if (started && winner != null)
                 ApplyOneShot(winner.Response, null);
         }
 
-        /// <summary>Safe mode: drive to the nearest charger and wait there.</summary>
+        /// <summary>
+        /// Safe mode: drive to the nearest charger and wait there. A robot that is cut off goes to the nearest charger inside the network's coverage (2026-12-05: the nearest charger
+        /// was often the one it stood at, out of coverage, and it waited there for ever with all work switched off); if it lacks the charge for the drive, it charges for it first.
+        /// </summary>
         void GoToNearestCharger(Robot r)
         {
             int best = -1;
             double bestHours = double.PositiveInfinity;
+            bool cutOff = !r.Connected;
             foreach (RobotFacility f in RobotFacilities())
             {
+                if (cutOff && !Workforce.Network.IsCovered(f.Tile)) continue;
                 double h = Routes == null ? double.PositiveInfinity : Routes.HoursBetween(r.Tile, f.Tile);
                 if (h < bestHours - 1e-12 || (Math.Abs(h - bestHours) <= 1e-12 && f.Tile < best)) { best = f.Tile; bestHours = h; }
             }
-            if (best >= 0 && best != r.Tile) Workforce.SendTo(r.Id, best);
+            if (best < 0 || best == r.Tile) return;
+            if (!cutOff) { Workforce.SendTo(r.Id, best); return; }
+            double capacity = r.Battery.ColdFactor * r.Battery.CapacityWh;
+            if (capacity > 0.0) Workforce.ComeHome(r.Id, best, RobotSpecs.ReturnToChargeFraction + HaulLegCost(r.Tile, best, 0.0).TotalWh / capacity);
         }
 
         /// <summary>The responses that happen once, when the rule starts to hold.</summary>

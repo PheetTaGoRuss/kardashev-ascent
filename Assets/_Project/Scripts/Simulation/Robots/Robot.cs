@@ -170,6 +170,9 @@ namespace KardashevAscent.Simulation.Robots
         internal WorkTask? RelocateFor;
         internal double RelocateCharge;
 
+        /// <summary>The charge a safe-mode drive home needs (0: none asked). Asked again by the rule while it holds, so it is not saved.</summary>
+        internal double HomeCharge;
+
         /// <summary>
         /// Heading back toward work (2026-12-05): an idle robot stranded at a far charger (nothing it could do within a full charge) drives charger by charger toward the
         /// nearest task it could do, or toward home when there is none. The goal tile and its task (null when the goal is home) stay fixed until a task comes into reach or it
