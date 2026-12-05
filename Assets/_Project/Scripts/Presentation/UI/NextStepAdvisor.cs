@@ -618,7 +618,7 @@ namespace KardashevAscent.Presentation.UI
             int waiting = TasksWaitingForRobot(sim);
             if (waiting == 0 || sim.MilestonesReached < RobotTech.UnlockMilestone(RobotKind.General))
                 return null;
-            if (sim.WorkshopCount > 0 && sim.Workforce.Robots.Count > 0 && AllBusyText(sim) == null)
+            if (sim.Workforce.Robots.Count > 0 && AllBusyText(sim) == null)
                 return null;   // a robot is free: robots are not the bottleneck
             foreach (ManufacturingJob job in sim.Jobs)
                 if (job.Kind == JobKind.Robot || job.Kind == JobKind.Component || job.Kind == JobKind.Assemble)
