@@ -257,6 +257,45 @@ namespace KardashevAscent.Presentation.UI
             RefreshLanding(sim, tile);
         }
 
+        Label landingWarn;
+        IPlanetSimulation landingWarnSim;
+        readonly System.Collections.Generic.Dictionary<int, string> landingWarnCache = new System.Collections.Generic.Dictionary<int, string>();
+
+        /// <summary>
+        /// The metal warning under the landing line (<c>PlanetSimulation.LandingMetalWarning</c>). It can take about 2 s on Mars, so it runs once per tile, after the panel
+        /// has drawn "Checking metals", never on the per-frame refresh; the answer is cached for this landing choice. It never blocks the button.
+        /// </summary>
+        void ShowLandingWarning(IPlanetSimulation sim, int tile, bool choosing, string shape)
+        {
+            if (landingWarn == null)
+            {
+                if (landingText.parent == null) return;
+                landingWarn = new Label();
+                landingWarn.AddToClassList(UiType.Body);
+                landingWarn.style.whiteSpace = WhiteSpace.Normal;
+                landingWarn.style.color = new Color(1f, 0.74f, 0.3f);
+                landingText.parent.Insert(landingText.parent.IndexOf(landingText) + 1, landingWarn);
+            }
+            var real = sim as PlanetSimulation;
+            if (!ReferenceEquals(sim, landingWarnSim)) { landingWarnSim = sim; landingWarnCache.Clear(); }
+            if (!choosing || real == null) { landingWarn.style.display = DisplayStyle.None; return; }
+            if (landingWarnCache.TryGetValue(tile, out string known)) { SetLandingWarning(known); return; }
+            SetLandingWarning("Checking metals in reach…");
+            landingWarn.schedule.Execute(() =>
+            {
+                if (landingShape != shape || !ReferenceEquals(sim, landingWarnSim)) return;   // another tile was picked meanwhile
+                string warning = real.LandingMetalWarning(tile);
+                landingWarnCache[tile] = warning;
+                SetLandingWarning(warning);
+            }).StartingIn(80);
+        }
+
+        void SetLandingWarning(string text)
+        {
+            landingWarn.text = text ?? "";
+            landingWarn.style.display = string.IsNullOrEmpty(text) ? DisplayStyle.None : DisplayStyle.Flex;
+        }
+
         /// <summary>
         /// While choosing where to land (time stopped), a button to land on this tile; once landed, where the colony is.
         /// The colony can't move after landing (decided 2026-11-14).
@@ -272,6 +311,7 @@ namespace KardashevAscent.Presentation.UI
                 return;
             landingShape = shape;
             landingActions.Clear();
+            ShowLandingWarning(sim, tile, landing && Terrains.LandingProblem(sim.GetTile(tile).Terrain) == null, shape);
             string problem = Terrains.LandingProblem(sim.GetTile(tile).Terrain);
             if (landing && problem != null)
                 landingText.text = problem + " Pick another tile.";
