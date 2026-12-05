@@ -103,7 +103,7 @@ namespace KardashevAscent.AdvisorTests
             Assert.IsFalse(NextStepAdvisor.FreeSpot(sim, BuildingType.SolarPanel, out _, out _));
             var a = Card(sim);
             HasRealButton(a);
-            StringAssert.Contains("power line to tile", a.Text);
+            Assert.IsTrue(a.Text.Contains("power line to tile"), $"CARD [{a.ButtonLabel}] {a.Text.Replace((char)10, (char)124)}");
             Assert.AreNotEqual("Solar panel", a.ButtonLabel);
             int links = sim.WireLinks().Count();
             a.ButtonAction();
