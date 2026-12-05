@@ -42,15 +42,34 @@ namespace KardashevAscent.Simulation.Tests.Game
             Assert.AreEqual(3, Chemistry.CorrosivityCategory(0.1, true), "chloride raises it a class");
         }
 
+        static double Lost(Material m, double kg, Shelter shelter, ChemEnvironment env, double days) =>
+            Chemistry.Step(m, kg, shelter, env, 0, days).Delta.TryGetValue(m, out double d) ? -d : 0.0;
+
         [Test]
-        public void SodiumDoesNotSurviveOpenHumidAir_ASealedStoreKeepsMostOfIt_AndDryAirLeavesItAlone()
+        public void SodiumAndLithiumCorrodeInOpenHumidAir_SealedIsAlmostLossless_AndDryAirLeavesThemAlone()
         {
-            double left = 100.0 + Chemistry.Step(Material.Sodium, 100.0, Shelter.OpenPile, Humid, 0, 30.0).Delta[Material.Sodium];
-            Assert.Less(left, 1.0, "under 1 % of it left after a month at 70 % RH");
-            double kept = 100.0 + Chemistry.Step(Material.Sodium, 100.0, Shelter.Sealed, Humid, 0, 30.0).Delta[Material.Sodium];
-            Assert.Greater(kept, 90.0);
+            double open = Lost(Material.Sodium, 100.0, Shelter.OpenPile, Humid, 30.0);
+            Assert.Greater(open, 3.0, "a 100 kg sodium stack loses a few kg a month at 70 % RH");
+            Assert.Greater(open / 100.0, 3.0 * Lost(Material.Lithium, 100.0, Shelter.OpenPile, Humid, 30.0) / 100.0, "sodium is the faster of the two");
+            Assert.Less(Lost(Material.Sodium, 100.0, Shelter.Sealed, Humid, 365.0), 0.05);
             var dry = new ChemEnvironment(15.0, 0.0, 101_325.0, 0.2, false);
             Assert.AreEqual(0, Chemistry.Step(Material.Sodium, 100.0, Shelter.OpenPile, dry, 0, 30.0).Delta.Count, "no moisture, no reaction");
+            var mars = new ChemEnvironment(-60.0, 50.0, 600.0, 0.0, false);
+            Assert.Less(Lost(Material.Lithium, 1000.0, Shelter.OpenPile, mars, 365.0), 1.0, "Mars air holds almost no water");
+        }
+
+        [Test]
+        public void ABiggerStackLosesLessPerKg_AOneTonneLithiumStackUnderOnePercentADay_AndStepLengthDoesNotMatter()
+        {
+            var room = new ChemEnvironment(20.0, 60.0, 101_325.0, 0.2095, false);
+            double small = Lost(Material.Lithium, 10.0, Shelter.OpenPile, room, 1.0) / 10.0;
+            double big = Lost(Material.Lithium, 1000.0, Shelter.OpenPile, room, 1.0) / 1000.0;
+            Assert.Greater(small, 3.0 * big);
+            Assert.Less(big, 0.01);
+            Assert.Greater(big, 0.0001);
+            double left = 100.0;
+            for (int d = 0; d < 30; d++) left -= Lost(Material.Lithium, left, Shelter.OpenPile, room, 1.0);
+            Assert.AreEqual(100.0 - Lost(Material.Lithium, 100.0, Shelter.OpenPile, room, 30.0), left, 1e-6);
         }
 
         [Test]

@@ -305,7 +305,7 @@ namespace KardashevAscent.Simulation.Tests.Game
         public void TheReport_CountsDeadRobots_FromTheSimulationsCounter_NotTheLog()
         {
             string text = System.IO.File.ReadAllText(SourcePath());
-            StringAssert.Contains("robots destroyed {sim.RobotsDestroyed}", text);
+            StringAssert.Contains("METAL CORRODED lithium {(sim.Chemistry.LostKg.TryGetValue(Material.Lithium, out double liGone) ? liGone : 0.0):0} kg sodium {(sim.Chemistry.LostKg.TryGetValue(Material.Sodium, out double naGone) ? naGone : 0.0):0} kg, robots destroyed {sim.RobotsDestroyed}", text);
             StringAssert.DoesNotContain("robots destroyed {sim." + "OperationsLog", text);
         }
 
