@@ -53,6 +53,25 @@ namespace KardashevAscent.Simulation.Tests.Advisor
         }
 
         [Test]
+        public void WithNoCopperLeft_TheRecoveryPlanCancelsAPaidSite()
+        {
+            var sim = NewMars();
+            int home = sim.BaseTileId;
+            int slot = Enumerable.Range(0, sim.SlotCount(home)).First(s => sim.GetBuilding(home, s) == BuildingType.None && sim.CanPlace(BuildingType.ChargingStation, home, s));
+            Assert.IsTrue(sim.PlaceChargingStation(home, slot));
+            Run(sim, 2, () => sim.ConstructionRemainingAt(home, slot)[Material.Copper] < sim.BuildBill(BuildingType.ChargingStation)[Material.Copper] - 1e-6);
+            Assert.IsTrue(sim.IsUnderConstruction(home, slot), "still a site");
+            sim.Materials.Set(Material.Copper, 0.0);
+            sim.Materials.Set(Material.Aluminium, 0.0);
+            var plan = KardashevAscent.Presentation.UI.DeadEndPlan.For(sim);
+            Assert.IsNotNull(plan, "a copper-less colony with a paid site has a way back");
+            Assert.IsTrue(plan.Cancel);
+            Assert.AreEqual(slot, plan.Slot);
+            Assert.IsTrue(sim.OrderSalvage(plan.Tile, plan.Slot));
+            Assert.Greater(sim.Materials[Material.Copper] + sim.Materials[Material.Aluminium], 0.0);
+        }
+
+        [Test]
         public void SurveyingTheRecordMarsBaseTile_RevealsItsSalt()
         {
             var sim = NewMars(surveyAll: false);

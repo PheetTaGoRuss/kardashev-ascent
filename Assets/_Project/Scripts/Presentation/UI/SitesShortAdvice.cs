@@ -152,7 +152,42 @@ namespace KardashevAscent.Presentation.UI
             // (e) survey
             var look = new NextStepAdvisor.Advice { Text = "" };
             SurveyStep(sim, home, Material.Copper, "copper", select, look, new Far());
-            return look.ButtonAction != null && look.ButtonLabel != "Guide" ? look : null;
+            return look.ButtonAction != null && look.ButtonLabel != "Guide" ? look : Recover(sim, home);
+        }
+
+        // a salvage destroys something the player built: the first press only asks
+        static (IPlanetSimulation Sim, int Tile, int Slot) confirming;
+
+        /// <summary>The last resort when no copper can be had: cancel a site or salvage a building to pay for the next missing refinery (<see cref="DeadEndPlan"/>).</summary>
+        static NextStepAdvisor.Advice Recover(IPlanetSimulation sim, int home)
+        {
+            for (int s = 0; s < sim.SlotCount(home); s++)
+                if (sim.IsSalvageOrdered(home, s))
+                    return new NextStepAdvisor.Advice { Text = " A building is being salvaged for its metal: wait." };
+            DeadEndPlan.Plan p = DeadEndPlan.For(sim);
+            if (p == null) return null;
+            string name = BuildingCatalog.NameOf(p.Type).ToLowerInvariant(), target = BuildingCatalog.NameOf(p.For).ToLowerInvariant();
+            string gain = $"recovers {NextStepAdvisor.MassText(p.CopperKg)} copper (or its aluminium), {(p.Enough ? "enough" : "a first part")} for the {target}";
+            int tile = p.Tile, slot = p.Slot;
+            if (p.Cancel)
+                return new NextStepAdvisor.Advice
+                {
+                    Text = $" No copper to be had. Cancelling the {name} site on tile {tile} {gain}.",
+                    ButtonLabel = $"Cancel {name} site",
+                    ButtonAction = () => { if (sim.IsUnderConstruction(tile, slot)) sim.OrderSalvage(tile, slot); }
+                };
+            if (confirming.Sim == sim && confirming.Tile == tile && confirming.Slot == slot)
+                return new NextStepAdvisor.Advice
+                {
+                    Text = $" Salvaging destroys the unwired {name} on tile {tile}; it {gain}. Confirm?",
+                    ButtonLabel = "Confirm salvage", ButtonAction = () => { confirming = default; sim.OrderSalvage(tile, slot); },
+                    SecondaryLabel = "Keep it", SecondaryAction = () => confirming = default
+                };
+            return new NextStepAdvisor.Advice
+            {
+                Text = $" No copper to be had. Salvaging the unwired {name} on tile {tile} {gain}.",
+                ButtonLabel = $"Salvage {name}…", ButtonAction = () => confirming = (sim, tile, slot)
+            };
         }
 
         /// <summary>The short material with the biggest share of its need missing (a tie goes to the larger gap).</summary>

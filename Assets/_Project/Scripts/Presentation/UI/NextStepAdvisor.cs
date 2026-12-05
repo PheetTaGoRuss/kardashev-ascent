@@ -172,7 +172,7 @@ namespace KardashevAscent.Presentation.UI
             if (blocker != null)
             {
                 string note = kept > 0.0 ? " " + RefineryReserve.Note(sim) : "";
-                return new Advice { Text = $"{head} {what} wait for copper.{note}{blocker.Text}", ButtonLabel = blocker.ButtonLabel, ButtonAction = blocker.ButtonAction };
+                return new Advice { Text = $"{head} {what} wait for copper.{note}{blocker.Text}", ButtonLabel = blocker.ButtonLabel, ButtonAction = blocker.ButtonAction, SecondaryLabel = blocker.SecondaryLabel, SecondaryAction = blocker.SecondaryAction };
             }
             if (missing.IsEmpty) return new Advice { Text = $"{head} {RefineryReserve.Note(sim)}\n{other?.Text}", ButtonLabel = other?.ButtonLabel, ButtonAction = other?.ButtonAction };
             blocker = MissingAdvice(sim, sim.BaseTileId, missing, bill, select);

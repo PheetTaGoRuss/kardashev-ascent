@@ -17,6 +17,7 @@
     <Compile Include="$(RepoRoot)/Assets/_Project/Scripts/Simulation/**/*.cs" />
     <Compile Include="$(RepoRoot)/Assets/_Project/Tests/EditMode/**/*.cs" />
     <Compile Include="$(RepoRoot)/tools/simtests/*.cs" />
+    <Compile Include="$(RepoRoot)/Assets/_Project/Scripts/Presentation/UI/DeadEndPlan.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
