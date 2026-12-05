@@ -27,6 +27,10 @@ namespace KardashevAscent.Simulation.Robots
         readonly HexSphere sphere;
         readonly PlanetSurface surface;
         readonly Dictionary<int, (double[] Hours, int[] Previous)> cache = new Dictionary<int, (double[], int[])>();
+        /// <summary>Metres climbed along the route between two tiles, remembered until the routes or the heights change (the range checks ask the same pairs for every robot, every pass).</summary>
+        readonly Dictionary<(int, int), double> uphill = new Dictionary<(int, int), double>();
+        double[] uphillHeights;
+        const int UphillCacheSize = 200_000;
         /// <summary>Barrier tiles the colony has opened (tunnel, blasting, bridge); shared with <see cref="Amphibious"/>.</summary>
         readonly HashSet<int> opened;
         /// <summary>Water tiles dammed by a barrage: boats can reach their edge but not cross them. Shared with <see cref="Amphibious"/>.</summary>
@@ -57,8 +61,8 @@ namespace KardashevAscent.Simulation.Robots
         {
             bool changed = on ? dammed.Add(tile) : dammed.Remove(tile);
             if (!changed) return;
-            cache.Clear();
-            amphibious?.cache.Clear();
+            cache.Clear(); uphill.Clear();
+            amphibious?.cache.Clear(); amphibious?.uphill.Clear();
         }
 
         public bool IsDammed(int tile) => dammed.Contains(tile);
@@ -68,8 +72,8 @@ namespace KardashevAscent.Simulation.Robots
         {
             bool changed = open ? opened.Add(tile) : opened.Remove(tile);
             if (!changed) return;
-            cache.Clear();
-            amphibious?.cache.Clear();
+            cache.Clear(); uphill.Clear();
+            amphibious?.cache.Clear(); amphibious?.uphill.Clear();
         }
 
         public bool IsOpened(int tile) => opened.Contains(tile);
@@ -90,7 +94,7 @@ namespace KardashevAscent.Simulation.Robots
         public void SetEnergyCost(Func<int, int, double, double> extraWh, double hoursPerWh)
         {
             ExtraWh = extraWh; HoursPerWh = hoursPerWh;
-            cache.Clear();
+            cache.Clear(); uphill.Clear();
             if (amphibious != null) amphibious.SetEnergyCost(extraWh, hoursPerWh);
         }
 
@@ -182,6 +186,19 @@ namespace KardashevAscent.Simulation.Robots
         public double HoursBetween(int from, int to) => from == to ? 0.0 : HoursFrom(from)[to];
 
         /// <summary>The tiles to drive through from <paramref name="from"/> to <paramref name="to"/> (not including the start), or null if unreachable.</summary>
+        /// <summary>Metres climbed on the cheapest route from one tile to another: every uphill step (remembered per pair; the same sum as walking the route).</summary>
+        public double UphillM(int from, int to, double[] heights)
+        {
+            if (!ReferenceEquals(heights, uphillHeights)) { uphill.Clear(); uphillHeights = heights; }
+            if (uphill.TryGetValue((from, to), out double up)) return up;
+            var route = Route(from, to);
+            up = 0.0; int at = from;
+            if (route != null) foreach (int t in route) { up += Math.Max(0.0, heights[t] - heights[at]); at = t; }
+            if (uphill.Count >= UphillCacheSize) uphill.Clear();
+            uphill[(from, to)] = up;
+            return up;
+        }
+
         public List<int> Route(int from, int to)
         {
             if (from == to) return new List<int>();
@@ -277,9 +294,7 @@ namespace KardashevAscent.Simulation.Robots
         public double TripClimbWh(Robot r, int fromTile, int toTile)
         {
             if (HeightM == null) return 0.0;
-            var route = RoutesFor(r).Route(fromTile, toTile);
-            double up = 0.0; int at = fromTile;
-            if (route != null) foreach (int t in route) { up += Math.Max(0.0, HeightM[t] - HeightM[at]); at = t; }
+            double up = RoutesFor(r).UphillM(fromTile, toTile, HeightM);
             if (AscentHomeM != null) up += AscentHomeM[toTile];
             return Logistics.HaulPhysics.ClimbEnergyWh(Logistics.HaulPhysics.DefaultRobotMassKg, 0.0, GravityMs2, up, r.Attribute(RobotAttribute.EnergyEfficiency))
                    * Logistics.HaulPhysics.ClimbEffortShare * ReliefReserveScale;

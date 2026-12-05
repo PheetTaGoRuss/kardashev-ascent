@@ -305,6 +305,25 @@ namespace KardashevAscent.Simulation.Robots
 
         Dictionary<MemoKey, bool> roundTripMemo;
         Dictionary<MemoKey, double> tripChargeMemo;
+        /// <summary>
+        /// Self-check only: the robot, task and inputs already worked out afresh in this pass. The same robot asking the same question with the same inputs in the same pass gets the same fresh answer,
+        /// so it is checked once (the check across robots that share a signature, the one that finds a missing input, is untouched). With the next two, the 48-hour self-check test went from 90 s to 31 s under dotnet (2026-12-05).
+        /// </summary>
+        HashSet<(int, WorkTask, (int, int, int, long, long, long, long))> selfChecked;
+        /// <summary>
+        /// Self-check only: the tasks and trip signatures whose "out of reach for sure" shortcut was already held against the full trip charge in this pass. The full answer reads the robot only through
+        /// its trip signature (that is what the signature is, and the remembered trip charges are checked robot by robot against it), so one check per signature and task covers every robot that has it.
+        /// </summary>
+        HashSet<(WorkTask, (int, int, int, long, long, long))> selfCheckedSure;
+
+        /// <summary>True when this self-check has not been made yet in this pass (always true outside a pass).</summary>
+        bool FirstSelfCheck(int kind, Robot r, WorkTask t)
+        {
+            if (kind == 1) return selfCheckedSure == null || selfCheckedSure.Add((t, TripSignature(r)));
+            if (selfChecked == null) return true;
+            var sig = RangeSignature(r);
+            return selfChecked.Add((r.Id * 4 + kind, t, sig));
+        }
 
         /// <summary>Can it get to a task's tile and back to a charger, keeping 20 %? (Always true without movement.)</summary>
         bool InRange(Robot r, WorkTask t)
@@ -314,7 +333,7 @@ namespace KardashevAscent.Simulation.Robots
             if (roundTripMemo == null || r.RangeSigId < 0 || !Movement.HasCharger) return InRangeUncached(r, t);   // with no charger the check is a few operations: not worth a table
             var key = new MemoKey(r.RangeSigId, t);
             if (!roundTripMemo.TryGetValue(key, out bool roundTrip)) roundTripMemo[key] = roundTrip = InRangeUncached(r, t, true);
-            else if (SelfCheckMemos && roundTrip != InRangeUncached(r, t, true)) throw new InvalidOperationException($"Remembered range answer for {r.Name} and {t.Kind}@{t.Tile} is {roundTrip}, worked out afresh it is not.");
+            else if (SelfCheckMemos && FirstSelfCheck(0, r, t) && roundTrip != InRangeUncached(r, t, true)) throw new InvalidOperationException($"Remembered range answer for {r.Name} and {t.Kind}@{t.Tile} is {roundTrip}, worked out afresh it is not.");
             if (roundTrip) return true;
             // the only exception to the round-trip rule: a one-way trip to an outpost whose own panels will charge the robot (see PlanetSimulation.Outposts)
             return t.Kind == TaskKind.Build && OneWayOutpostOk != null && OneWayOutpostOk(r, t.Tile);
@@ -852,8 +871,9 @@ namespace KardashevAscent.Simulation.Robots
             }
             roundTripMemo = new Dictionary<MemoKey, bool>();
             tripChargeMemo = new Dictionary<MemoKey, double>();
+            if (SelfCheckMemos) { selfChecked = new HashSet<(int, WorkTask, (int, int, int, long, long, long, long))>(); selfCheckedSure = new HashSet<(WorkTask, (int, int, int, long, long, long))>(); }
             try { AssignCore(tasks, needs); }
-            finally { roundTripMemo = null; tripChargeMemo = null; }
+            finally { roundTripMemo = null; tripChargeMemo = null; selfChecked = null; selfCheckedSure = null; }
         }
 
         void AssignCore(IReadOnlyList<WorkTask> tasks, ColonyNeeds needs)
@@ -1531,7 +1551,7 @@ namespace KardashevAscent.Simulation.Robots
             if (capacity <= 0.0) return false;
             double least = RobotSpecs.ReturnToChargeFraction + (Movement.EnergyWh(go + back) / r.Attribute(RobotAttribute.EnergyEfficiency) + Movement.TripClimbWh(r, r.Tile, t.Tile)) / capacity;
             bool sure = least > 1.0 + 1e-6;
-            if (sure && SelfCheckMemos && TripChargeUncached(r, t) <= 1.0 + 1e-9) throw new InvalidOperationException($"{r.Name} was ruled out of reach of {t.Kind}@{t.Tile}, but the full check finds it in reach.");
+            if (sure && SelfCheckMemos && FirstSelfCheck(1, r, t) && TripChargeUncached(r, t) <= 1.0 + 1e-9) throw new InvalidOperationException($"{r.Name} was ruled out of reach of {t.Kind}@{t.Tile}, but the full check finds it in reach.");
             return sure;
         }
 
@@ -1568,7 +1588,7 @@ namespace KardashevAscent.Simulation.Robots
             if (tripChargeMemo == null || r.TripSigId < 0) return TripChargeUncached(r, t);
             var key = new MemoKey(r.TripSigId, t);
             if (!tripChargeMemo.TryGetValue(key, out double c)) tripChargeMemo[key] = c = TripChargeUncached(r, t);
-            else if (SelfCheckMemos && !c.Equals(TripChargeUncached(r, t))) throw new InvalidOperationException($"Remembered trip charge for {r.Name} and {t.Kind}@{t.Tile} is {c}, worked out afresh it is {TripChargeUncached(r, t)}.");
+            else if (SelfCheckMemos && FirstSelfCheck(2, r, t) && !c.Equals(TripChargeUncached(r, t))) throw new InvalidOperationException($"Remembered trip charge for {r.Name} and {t.Kind}@{t.Tile} is {c}, worked out afresh it is {TripChargeUncached(r, t)}.");
             return c;
         }
 
