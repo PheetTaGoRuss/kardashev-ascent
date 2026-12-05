@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using KardashevAscent.Simulation.Resources;
 using KardashevAscent.Simulation.Robots;
 
 namespace KardashevAscent.Simulation.Game
@@ -27,13 +28,17 @@ namespace KardashevAscent.Simulation.Game
         public const int ChargeDriveWindowDays = 30;
         /// <summary>A charger near work is advised when it saves at least this share of all robot time over the window ([rule] TBD, director 2026-12-05).</summary>
         public const double ChargerNearWorkMinShare = 0.03;
+        /// <summary>Once advised, the same work tile stays advised until the saving falls below this share (hysteresis: no flicker around 3 %; [rule] TBD, UI brain 2026-12-05).</summary>
+        public const double ChargerNearWorkKeepShare = 0.02;
 
-        // one bucket a day: hours robots drove toward a charger, keyed by the work they left and the charger; and all robot hours that day (not saved: a loaded game starts the window again)
+        // one bucket a day: hours robots drove toward a charger, keyed by the work they left and the charger; and all robot hours that day. Not saved: a loaded game starts the
+        // window again, so the advice cannot appear in the first game day after a load (by design, not a bug; UI brain 2026-12-05).
         readonly Dictionary<(int Work, int Charger), double>[] chargeDriveHours = new Dictionary<(int, int), double>[ChargeDriveWindowDays];
         readonly double[] chargeDriveRobotHours = new double[ChargeDriveWindowDays];
         readonly Dictionary<int, int> lastWorkTile = new Dictionary<int, int>();
         int chargeDriveDay = -1;
         ChargerNearWork chargerNearWorkCache = ChargerNearWork.None;
+        int chargerNearWorkShown = -1;   // the work tile last advised (hysteresis)
         long chargerNearWorkKey = long.MinValue;
 
         /// <summary>One step of the stat: O(robots), no allocation once the day's bucket exists.</summary>
@@ -110,6 +115,7 @@ namespace KardashevAscent.Simulation.Game
             if (key == chargerNearWorkKey) return chargerNearWorkCache;
             chargerNearWorkKey = key;
             chargerNearWorkCache = FindChargerNearWork();
+            chargerNearWorkShown = chargerNearWorkCache.WorkTile;
             return chargerNearWorkCache;
         }
 
@@ -125,13 +131,14 @@ namespace KardashevAscent.Simulation.Game
                         if (!byWork.TryGetValue(kv.Key.Work, out var to)) byWork[kv.Key.Work] = to = new Dictionary<int, double>();
                         to[kv.Key.Charger] = (to.TryGetValue(kv.Key.Charger, out double h) ? h : 0.0) + kv.Value;
                     }
-            double min = ChargerNearWorkMinShare * all;
+            double show = ChargerNearWorkMinShare * all, keep = ChargerNearWorkKeepShare * all;
             HashSet<int> docks = null;
             ChargerNearWork best = ChargerNearWork.None; double bestSaved = 0.0;
             foreach (int w in byWork.Keys.OrderBy(t => t))
             {
                 var to = byWork[w];
                 double total = to.Values.Sum();
+                double min = w == chargerNearWorkShown ? keep : show;
                 if (2.0 * total < min || 2.0 * total <= bestSaved) continue;   // both ways: the drive back to work is saved too
                 if (docks == null) docks = new HashSet<int>(RobotFacilities().Select(f => f.Tile));
                 if (docks.Contains(w) || HasChargerSite(w)) continue;          // a charger there already (or being built): the advice has been followed
@@ -150,6 +157,8 @@ namespace KardashevAscent.Simulation.Game
                 else if (RoomButNoPower(w)) { kind = ChargerNearWorkKind.PowerLine; at = w; }
                 else if (next >= 0 && RoomButNoPower(next)) { kind = ChargerNearWorkKind.PowerLine; at = next; }
                 if (kind == ChargerNearWorkKind.Nothing) continue;   // neither tile can take a charger: no advice that cannot be followed
+                // paid from stock now (stand-ins counted, queued sites' bills set aside): an efficiency tweak never waits on copper or sends the player mining (UI brain 2026-12-05)
+                if (!PayableNow(kind == ChargerNearWorkKind.Build ? BuildBill(BuildingType.ChargingStation) : BuildBill(BuildingType.ChargingStation).Plus(BuildBill(BuildingType.PowerLine)))) continue;
                 double saved = at == w ? 2.0 * total : 2.0 * to[g] * fraction;
                 if (saved < min || saved <= bestSaved) continue;
                 double drive = 2.0 * total / all;
@@ -160,6 +169,17 @@ namespace KardashevAscent.Simulation.Game
                 bestSaved = saved;
             }
             return best;
+        }
+
+        /// <summary>The stock pays this bill now, after the bills of queued sites, with aluminium or sodium standing in where the ore is short (the stand-ins a new site would choose).</summary>
+        bool PayableNow(MaterialBill bill)
+        {
+            if (Debug.FreeBuilding || Debug.InfiniteMaterials) return true;
+            MaterialBill reserved = Build.Remaining;
+            MaterialBill pay = StandIns.Apply(bill, ChooseStandIns(bill, reserved));
+            foreach (Material m in Resources.Materials.All)
+                if (Materials[m] - reserved[m] < pay[m] - 1e-9) return false;
+            return true;
         }
 
         /// <summary>The tile after <paramref name="from"/> on the route to <paramref name="to"/>, or -1.</summary>

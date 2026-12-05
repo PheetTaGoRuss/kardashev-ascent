@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using KardashevAscent.Simulation.Game;
 using KardashevAscent.Simulation.Planet;
+using KardashevAscent.Simulation.Resources;
 using KardashevAscent.Simulation.Solar;
 using NUnit.Framework;
 
@@ -19,7 +20,13 @@ namespace KardashevAscent.Simulation.Tests.Game
             SolarConstants.SolarLuminosity, SolarConstants.AstronomicalUnit, 0.0167, 23.44 * Math.PI / 180.0,
             282.94 * Math.PI / 180.0, 24.0, 365.256 * 24.0, 0.32, 0.3, 25.0);
 
-        static PlanetSimulation Create(bool wired = false) => new PlanetSimulation(Sphere, Surface, Earthlike) { ConstructionTimeEnabled = false, WiredGrid = wired };
+        /// <summary>A colony with plenty in stock (the stock rule has its own test).</summary>
+        static PlanetSimulation Create(bool wired = false, bool stocked = true)
+        {
+            var sim = new PlanetSimulation(Sphere, Surface, Earthlike) { ConstructionTimeEnabled = false, WiredGrid = wired };
+            if (stocked) foreach (Material m in Materials.All) sim.Materials.Add(m, 1e6);
+            return sim;
+        }
 
         /// <summary>An open land tile next to <paramref name="from"/> that a charging station could stand on (power aside), not the base.</summary>
         static int OpenNeighbour(PlanetSimulation sim, int from, int not = -1)
@@ -106,6 +113,44 @@ namespace KardashevAscent.Simulation.Tests.Game
             StringAssert.StartsWith($"Run a power line to tile {w}, then build a charger there:", a.Text);
             Fill(sim, w);
             Assert.AreEqual(ChargerNearWorkKind.Nothing, sim.ChargerNearWorkAdvice().Kind, "full as well as unpowered: no line");
+        }
+
+        [Test]
+        public void AChargerTheStockCannotPayNow_IsNotAdvised_StandInsCount()
+        {
+            var sim = Create(stocked: false);
+            int w = OpenNeighbour(sim, sim.BaseTileId);
+            foreach (Material m in Materials.All) sim.Materials.Set(m, 0.0);
+            sim.AddChargeDrive(w, sim.BaseTileId, 100.0, 1000.0);
+            Assert.AreEqual(ChargerNearWorkKind.Nothing, sim.ChargerNearWorkAdvice().Kind, "nothing in stock: an efficiency tweak never sends the player mining");
+            MaterialBill bill = sim.BuildBill(BuildingType.ChargingStation);
+            foreach (Material m in Materials.All) sim.Materials.Set(m, bill[m]);
+            sim.AddChargeDrive(w, sim.BaseTileId, 0.0, 0.0);   // asks again
+            Assert.AreEqual(ChargerNearWorkKind.Build, sim.ChargerNearWorkAdvice().Kind, "the bill in stock: advised");
+            Assert.Greater(bill[Material.Copper], 0.0, "a charger takes copper");
+            sim.Debug.UnlockAll = true;   // aluminium wiring known
+            foreach (Material m in Materials.All) sim.Materials.Set(m, bill[m]);
+            sim.Materials.Set(Material.Copper, 0.0);
+            sim.Materials.Set(Material.Aluminium, bill[Material.Aluminium] + bill[Material.Copper] * StandIns.AluminiumPerCopperKg * 1.01);
+            sim.AddChargeDrive(w, sim.BaseTileId, 0.0, 0.0);
+            Assert.AreEqual(ChargerNearWorkKind.Build, sim.ChargerNearWorkAdvice().Kind, "no copper, but aluminium stands in: advised");
+        }
+
+        [Test]
+        public void OnceShown_TheLineStaysDownTo2Percent_AndGoesBelow()
+        {
+            var sim = Create();
+            int w = OpenNeighbour(sim, sim.BaseTileId);
+            sim.AddChargeDrive(w, sim.BaseTileId, 12.5, 1000.0);   // 2.5 %: not shown on its own
+            Assert.AreEqual(ChargerNearWorkKind.Nothing, sim.ChargerNearWorkAdvice().Kind);
+            sim.AddChargeDrive(w, sim.BaseTileId, 5.0, 0.0);       // 3.5 %: shown
+            Assert.AreEqual(ChargerNearWorkKind.Build, sim.ChargerNearWorkAdvice().Kind);
+            sim.AddChargeDrive(w, sim.BaseTileId, 0.0, 400.0);     // 2.5 %: kept
+            Assert.AreEqual(ChargerNearWorkKind.Build, sim.ChargerNearWorkAdvice().Kind, "between 2 and 3 % a shown line stays");
+            sim.AddChargeDrive(w, sim.BaseTileId, 0.0, 500.0);     // 1.8 %: gone
+            Assert.AreEqual(ChargerNearWorkKind.Nothing, sim.ChargerNearWorkAdvice().Kind);
+            sim.AddChargeDrive(w, sim.BaseTileId, 3.0, 0.0);       // 2.3 %: not back until 3 %
+            Assert.AreEqual(ChargerNearWorkKind.Nothing, sim.ChargerNearWorkAdvice().Kind);
         }
 
         [Test]
