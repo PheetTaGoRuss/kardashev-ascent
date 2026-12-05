@@ -53,6 +53,33 @@ namespace KardashevAscent.Simulation.Tests.Advisor
         }
 
         [Test]
+        public void SalvagingAFinishedPanel_AndCancellingASite_PutCopperBackInStock_OnAFreshMars()
+        {
+            var sim = NewMars();
+            int home = sim.BaseTileId;
+            int slot = Enumerable.Range(0, sim.SlotCount(home)).First(s => sim.GetBuilding(home, s) == BuildingType.None && sim.CanPlace(BuildingType.SolarPanel, home, s));
+            double lat = sim.GetTile(home).Latitude;
+            Assert.IsTrue(sim.PlacePanel(home, slot, Math.Abs(lat), lat >= 0.0 ? Math.PI : 0.0));
+            Run(sim, 60, () => !sim.IsUnderConstruction(home, slot));
+            Assert.IsFalse(sim.IsUnderConstruction(home, slot));
+            double copper = sim.Materials[Material.Copper];
+            Assert.IsTrue(sim.OrderSalvage(home, slot));
+            Run(sim, 60, () => sim.GetBuilding(home, slot) == BuildingType.None);
+            double back = sim.Materials[Material.Copper] - copper;
+            TestContext.WriteLine($"salvaged panel returned {back:0.##} kg copper (stock {copper:0.#} -> {sim.Materials[Material.Copper]:0.#}), day {sim.TimeHours / 24.0:0.0}");
+            Assert.AreEqual(BuildingType.None, sim.GetBuilding(home, slot));
+            Assert.Greater(back, 0.0);
+
+            double before = sim.Materials[Material.Copper];
+            Assert.IsTrue(sim.PlacePanel(home, slot, Math.Abs(lat), lat >= 0.0 ? Math.PI : 0.0));
+            sim.Tick(3.0);
+            double paid = before - sim.Materials[Material.Copper];
+            Assert.IsTrue(sim.OrderSalvage(home, slot), "a site is cancelled at once");
+            TestContext.WriteLine($"cancelled site: paid {paid:0.##} kg, stock after {sim.Materials[Material.Copper]:0.##} (before placing {before:0.##})");
+            Assert.AreEqual(before, sim.Materials[Material.Copper], 1e-6);
+        }
+
+        [Test]
         public void SurveyingTheRecordMarsBaseTile_RevealsItsSalt()
         {
             var sim = NewMars(surveyAll: false);
