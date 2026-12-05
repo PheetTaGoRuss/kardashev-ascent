@@ -64,21 +64,55 @@ namespace KardashevAscent.Presentation.UI
             return WithLineCancel(sim, a);
         }
 
+        /// <summary>What the colony's demand takes over a night (half a day), Wh.</summary>
+        public static double NightNeedWh(IPlanetSimulation sim) => sim.DemandTargetW * (sim.DayLengthHours > 0.0 ? sim.DayLengthHours : 24.0) / 2.0;
+
+        /// <summary>Aluminium the batches running now make per day, kg.</summary>
+        public static double AluminiumPerDayKg(IPlanetSimulation sim)
+        {
+            double day = sim.DayLengthHours > 0.0 ? sim.DayLengthHours : 24.0, kg = 0.0;
+            foreach (RefineBatchRecord rb in sim.CaptureState().RefineBatches)
+            {
+                RefineRecipe r = Refining.Of(rb.Process);
+                if (r.Output == Material.Aluminium && r.Hours > 0.0) kg += r.OutputKg / r.Hours * day;
+            }
+            return kg;
+        }
+
+        static string LineWait(IPlanetSimulation sim, int tile, int slot, int to, double owed)
+        {
+            double al = owed * StandIns.AluminiumPerCopperKg, rate = AluminiumPerDayKg(sim);
+            string supply = rate > 0.0 ? $"aluminium arrives at {MassText(rate)}/day" : "no aluminium batch is running";
+            string held = RefineryReserve.AluminiumKg(sim) > 0.0 ? " The aluminium in stock is held for the refineries." : "";
+            int far = to == tile ? tile : to;
+            string powers = null;
+            for (int s = 0; s < sim.SlotCount(far) && powers == null; s++)
+            {
+                BuildingType t = sim.GetBuilding(far, s);
+                if (t != BuildingType.None && t != BuildingType.PowerLine) powers = BuildingCatalog.NameOf(t).ToLowerInvariant();
+            }
+            string use = powers != null ? $"It would connect the {powers} there." : "Nothing stands at its far end yet.";
+            return $"The power line to tile {to} waits for {MassText(owed)} copper or ≈{MassText(al)} aluminium; {supply}.{held} {use}";
+        }
+
         /// <summary>A power line site that waits for copper nobody can bring gets a second button to cancel it (never the only one).</summary>
         static Advice WithLineCancel(IPlanetSimulation sim, Advice a)
         {
-            if (a == null || a.ButtonAction == null || a.SecondaryAction != null) return a;
+            if (a == null) return a;
             foreach (BuildingRecord r in sim.CaptureState().Buildings)
             {
                 if (r.Type != BuildingType.PowerLine || !r.UnderConstruction) continue;
                 double owed = sim.ConstructionRemainingAt(r.Tile, r.Slot)[Material.Copper];
-                if (owed <= 1e-9 || owed <= sim.Materials[Material.Copper] || CopperComing(sim)) continue;
+                if (owed <= 1e-9 || owed <= sim.Materials[Material.Copper]) continue;
                 int tile = r.Tile, slot = r.Slot, to = tile;
                 foreach (var w in sim.WireLinks())
                     if (!w.Built && (w.From == tile || w.To == tile)) { to = w.From == tile ? w.To : w.From; break; }
-                a.Text += $"\nThe power line to tile {to} owes {MassText(owed)} copper and none is being mined: it can be cancelled.";
-                a.SecondaryLabel = $"Cancel line to tile {to} ({MassText(owed)} Cu)";
-                a.SecondaryAction = () => { if (sim.IsUnderConstruction(tile, slot)) sim.RemoveBuilding(tile, slot); };
+                a.Text += "\n" + LineWait(sim, tile, slot, to, owed);
+                if (a.ButtonAction != null && a.SecondaryAction == null && !CopperComing(sim))
+                {
+                    a.SecondaryLabel = $"Cancel line to tile {to} ({MassText(owed)} Cu)";
+                    a.SecondaryAction = () => { if (sim.IsUnderConstruction(tile, slot)) sim.RemoveBuilding(tile, slot); };
+                }
                 break;
             }
             return a;
@@ -110,7 +144,21 @@ namespace KardashevAscent.Presentation.UI
                     label = "Storage"; action = showStorage;
                 }
             }
-            else if (!sim.IsColonyGrowing)
+            else if (sim.DemandTargetW < target)
+            {
+                // growing or not: until the day's mean generation covers the milestone, more is needed. A short night comes first.
+                if (sim.BatteryCapacityWh < NightNeedWh(sim))
+                {
+                    if (StuckOnMaterial(sim, BuildingType.Battery, "Batteries", head, other, selectTile) is Advice nightStuck)
+                        return nightStuck;
+                    if (showStorage != null && CanBuildNow(sim, BuildingType.Battery))
+                    {
+                        step = "The batteries would not carry a night at this demand: build battery yards.";
+                        label = "Storage"; action = showStorage;
+                    }
+                }
+            }
+            if (step == null && sim.HoursSinceBrownout >= day && sim.DemandTargetW < target)
             {
                 double each = home >= 0 ? PanelDayAverageW(sim, home) : 0.0;
                 int sites = 0;
@@ -132,7 +180,7 @@ namespace KardashevAscent.Presentation.UI
                     }
                 }
             }
-            else
+            if (step == null && sim.HoursSinceBrownout >= day && sim.IsColonyGrowing)
                 step = "The colony is growing into its power: keep the nights free of brownouts.";
 
             if (step == null)
@@ -174,6 +222,8 @@ namespace KardashevAscent.Presentation.UI
                 string note = kept > 0.0 ? " " + RefineryReserve.Note(sim) : "";
                 return new Advice { Text = $"{head} {what} wait for copper.{note}{blocker.Text}", ButtonLabel = blocker.ButtonLabel, ButtonAction = blocker.ButtonAction, SecondaryLabel = blocker.SecondaryLabel, SecondaryAction = blocker.SecondaryAction };
             }
+            if (missing[Material.Lithium] > 1e-9 && SitesShortAdvice.LithiumStep(sim, sim.BaseTileId, missing[Material.Lithium], select, proceed, proceedLabel) is Advice li)
+                return new Advice { Text = $"{head} {what} wait for lithium.{li.Text}", ButtonLabel = li.ButtonLabel, ButtonAction = li.ButtonAction };
             if (missing.IsEmpty) return new Advice { Text = $"{head} {RefineryReserve.Note(sim)}\n{other?.Text}", ButtonLabel = other?.ButtonLabel, ButtonAction = other?.ButtonAction };
             blocker = MissingAdvice(sim, sim.BaseTileId, missing, bill, select);
             if (blocker == null || blocker.ButtonAction == null)
@@ -455,6 +505,12 @@ namespace KardashevAscent.Presentation.UI
             {
                 copper.Text = (reason != null ? reason(Material.Copper) : ReasonText(sim, Material.Copper, need)) + copper.Text.TrimStart();
                 return copper;
+            }
+
+            if (notMined.Contains(Material.Lithium) && SitesShortAdvice.LithiumStep(sim, home, missing[Material.Lithium], select, null, null) is Advice lithium)
+            {
+                lithium.Text = (reason != null ? reason(Material.Lithium) : ReasonText(sim, Material.Lithium, need)) + lithium.Text.TrimStart();
+                return lithium;
             }
 
             // the first one there is a step to take for; otherwise the first one (refine it: the Guide)

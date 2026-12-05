@@ -973,6 +973,8 @@ namespace KardashevAscent.EditorTools
                     int unwiredCount = 0;
                     foreach (var u in sim.UnwiredBuildings()) unwiredCount++;
                     Log(string.Format(inv, "M2 aluminiumReserveKg={0:0.#} unwired={1}", Presentation.UI.RefineryReserve.AluminiumKg(sim), unwiredCount));
+                    Log(string.Format(inv, "M2 batteryCapacityMWh={0:0.0} nightNeedMWh={1:0.0} aluminiumPerDayKg={2:0.#}",
+                        sim.BatteryCapacityWh / 1e6, Presentation.UI.NextStepAdvisor.NightNeedWh(sim) / 1e6, Presentation.UI.NextStepAdvisor.AluminiumPerDayKg(sim)));
                     var count = new SortedDictionary<string, int[]>();
                     var owed = new SortedDictionary<string, double>();
                     foreach (var b in sim.CaptureState().Buildings)

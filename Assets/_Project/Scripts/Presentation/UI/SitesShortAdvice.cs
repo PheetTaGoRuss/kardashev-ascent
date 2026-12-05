@@ -155,6 +155,73 @@ namespace KardashevAscent.Presentation.UI
             return look.ButtonAction != null && look.ButtonLabel != "Guide" ? look : Recover(sim, home);
         }
 
+        /// <summary>
+        /// The first step that can succeed toward lithium: mine a known reachable deposit; the sodium route (build the electrolysis cell, survey or mine salt, queue a batch);
+        /// place the step from the sodium in stock; survey for lithium. Null when none can. Text starts with a space.
+        /// </summary>
+        public static NextStepAdvisor.Advice LithiumStep(IPlanetSimulation sim, int home, double shortKg, Action<int> select, Action proceed, string proceedLabel)
+        {
+            DepositMap map = sim.Deposits;
+            if (map == null || home < 0) return null;
+            int at = map.IsKnown(home, Material.Lithium) && map.GradeOf(home, Material.Lithium) > 0.0 && !map.IsExhausted(home, Material.Lithium) && sim.IsOpenGround(home)
+                     ? home : Nearest(sim, home, Material.Lithium).Tile;
+            if (at >= 0 && !sim.IsMiningOrdered(at, Material.Lithium) && sim.MiningBlocker(at, Material.Lithium) == null)
+            {
+                ReachAdvice reach = at == home ? default : ReachAdviceCache.For(sim, at);
+                if (at == home || reach.Kind == ReachKind.Nothing || reach.Kind == ReachKind.InReach)
+                {
+                    int t = at;
+                    return new NextStepAdvisor.Advice
+                    {
+                        Text = $" Mine lithium at tile {t}.", ButtonLabel = $"Mine lithium at tile {t}",
+                        ButtonAction = () => { if (!sim.IsMiningOrdered(t, Material.Lithium)) sim.OrderMining(t, Material.Lithium); if (t != home && sim.StockTarget(home, Material.Lithium) <= 0.0) sim.SetStockTarget(home, Material.Lithium, StockTargetKg(Material.Lithium)); }
+                    };
+                }
+            }
+            double naNeed = shortKg * StandIns.SodiumPerLithiumKg;
+            NextStepAdvisor.Advice wait = null;
+            if (sim.Materials[Material.Sodium] < naNeed - 1e-9)
+            {
+                if (sim.RefineryCount(PlanetSimulation.KindOf(BuildingType.Electrolyser)) == 0)
+                {
+                    MaterialBill bill = sim.BillToBuild(BuildingType.Electrolyser);
+                    if (sim.KnowledgeBlocker(BuildingType.Electrolyser) == null && bill != null && bill.Minus(sim.Materials).IsEmpty)
+                        for (int slot = 0; slot < sim.SlotCount(home); slot++)
+                        {
+                            if (sim.GetBuilding(home, slot) != BuildingType.None || !sim.CanPlace(BuildingType.Electrolyser, home, slot) || sim.RefineryBlocker(BuildingType.Electrolyser, home, slot) != null) continue;
+                            int s = slot;
+                            return new NextStepAdvisor.Advice { Text = " Make sodium instead: build the electrolysis cell.", ButtonLabel = "Build electrolysis cell", ButtonAction = () => sim.PlaceRefinery(BuildingType.Electrolyser, home, s) };
+                        }
+                }
+                else
+                {
+                    SaltState salt = SaltSource(sim, home, out int saltTile, out _);
+                    double saltKg = StockTargetKg(Material.Salt);
+                    if (salt == SaltState.Unsurveyed && SaltSurvey(sim, home, select) is NextStepAdvisor.Advice look && look.ButtonAction != null && look.ButtonLabel != "Guide")
+                        return new NextStepAdvisor.Advice { Text = " Make sodium instead." + look.Text, ButtonLabel = look.ButtonLabel, ButtonAction = look.ButtonAction };
+                    if (salt == SaltState.Minable && sim.Materials[Material.Salt] < naNeed * 3.0)
+                        return new NextStepAdvisor.Advice { Text = $" Make sodium instead: mine salt on tile {saltTile}.", ButtonLabel = "Mine salt", ButtonAction = () => MineSalt(sim, home, saltTile, select, saltKg) };
+                    foreach (RefineProcess q in sim.RefineQueue)
+                        if (Refining.Of(q).Output == Material.Sodium) wait = new NextStepAdvisor.Advice { Text = " A sodium batch is queued: wait." };
+                    foreach (RefineBatchRecord rb in sim.CaptureState().RefineBatches)
+                        if (Refining.Of(rb.Process).Output == Material.Sodium) wait = new NextStepAdvisor.Advice { Text = " A sodium batch is running: wait." };
+                    if (wait == null)
+                        foreach (RefineProcess p in new[] { RefineProcess.SodiumFromSalt, RefineProcess.SodiumFromRock })
+                        {
+                            if (sim.RefineBlocker(p) != null) continue;
+                            RefineProcess pick = p;
+                            return new NextStepAdvisor.Advice { Text = " Make sodium instead: queue a batch.", ButtonLabel = "Queue sodium", ButtonAction = () => sim.OrderRefine(pick) };
+                        }
+                }
+            }
+            else if (proceed != null)
+                return new NextStepAdvisor.Advice { Text = $" Sodium in stock covers it ({NextStepAdvisor.MassText(naNeed)}): order it, the site takes sodium.", ButtonLabel = proceedLabel, ButtonAction = proceed };
+            if (wait != null) return wait;
+            var survey = new NextStepAdvisor.Advice { Text = "" };
+            SurveyStep(sim, home, Material.Lithium, "lithium", select, survey, new Far());
+            return survey.ButtonAction != null && survey.ButtonLabel != "Guide" ? survey : null;
+        }
+
         // a salvage destroys something the player built: the first press only asks
         static (IPlanetSimulation Sim, int Tile, int Slot) confirming;
 
