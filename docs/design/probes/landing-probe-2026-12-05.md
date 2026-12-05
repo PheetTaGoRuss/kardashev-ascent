@@ -5,6 +5,9 @@ Probe code (not for push): local branch `probe/landing-windows` in the `ka-r9` w
 Env: `KA_YEARLY=1 KA_NG=1 KA_WIN=1 KA_DAYS=365 [KA_BASE=tile]`, filter `Name=ViridiaTwoYears` or `Name=MarsTwoYears`.
 Bot-world comparison: the same without `KA_NG` and `KA_BASE`. Full 60-day window logs are next to this file.
 
+## Correction (found after the runs): every Mars result below is invalid
+The probe's hand-built Mars record left out `chemistry.ancientWater: true` (planets.json), so Mars had no salt at all. With the flag, tile 4595 meets the metal rule (salt on the base tile, copper within two chargers), and so do 1562, 2809, 1745, 5649 and 2711. No survey is needed for the rule to see it. The Mars runs, the "170 tiles, none passes" finding and the lithium stall reading must be redone. The Viridia record matches planets.json, so the Viridia results stand.
+
 ## Landings
 - Viridia: 1805 (default), 5265, 1442. All meet the metal rule.
 - Mars: 4595 (default) does NOT meet the metal rule (no lithium or salt within two chargers). 170 sampled tiles (latitude -40 to 40) gave none that meets both. 1562 and 2809 have at least one of the two metals groups (copper or a battery metal).
