@@ -319,6 +319,9 @@ namespace KardashevAscent.Presentation.UI
             Advice robot = RobotAdvice(sim, home, select, showWorkshop);
             if (robot != null)
                 return robot;
+            Advice near = ChargerNearWorkLine(sim);
+            if (near != null)
+                return near;
             bool idle = RobotsIdle(sim);
 
             if (idle && map != null && home >= 0 && !map.IsSurveyed(home))
@@ -996,6 +999,25 @@ namespace KardashevAscent.Presentation.UI
         }
 
         /// <summary>True when the colony has robots and none of them has work or is busy charging, repairing or shut down.</summary>
+        /// <summary>
+        /// A charger near work that robots keep leaving to charge (at least 3% of all robot time over 30 days, the biggest saving): the build tool's own button on a tile that passes its
+        /// check now, or the power line first on a tile the wired grid does not reach. No line when neither can be done now (no button that cannot succeed).
+        /// </summary>
+        static Advice ChargerNearWorkLine(IPlanetSimulation sim)
+        {
+            ChargerNearWork c = sim.ChargerNearWorkAdvice();
+            int tile = c.Tile;
+            if (c.Kind == ChargerNearWorkKind.Build)
+                return new Advice { Text = c.Text, ButtonLabel = $"Build charger on tile {tile}", ButtonAction = () => ReachAdviceCache.BuildCharger(sim, tile) };
+            if (c.Kind != ChargerNearWorkKind.PowerLine)
+                return null;
+            var wire = ReachAdviceCache.PlanWire(sim, tile);
+            if (wire.Action == null)
+                return null;   // no wire can be ordered toward it now, or one is being built: nothing to click
+            string text = wire.To == tile ? c.Text : c.Text + " " + wire.Line;
+            return new Advice { Text = text, ButtonLabel = wire.Label, ButtonAction = wire.Action };
+        }
+
         static bool RobotsIdle(IPlanetSimulation sim)
         {
             Workforce w = sim.Workforce;

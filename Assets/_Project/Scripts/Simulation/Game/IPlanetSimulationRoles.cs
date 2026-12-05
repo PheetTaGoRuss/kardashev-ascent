@@ -377,6 +377,8 @@ namespace KardashevAscent.Simulation.Game
         (int Tile, string Why) ReachOpener(int targetTile);
         /// <summary>The same advice with a kind the UI acts on (a charger tile, a chain, a Workshop upgrade) and, for an upgrade, the computed energy figures.</summary>
         ReachAdvice ReachAdviceFor(int targetTile);
+        /// <summary>The one charger near work that would save the most robot time spent driving to charge (rolling 30 days), placeable now or after a power line; Nothing otherwise. Cached per game hour.</summary>
+        ChargerNearWork ChargerNearWorkAdvice();
         /// <summary>The structured reason behind a haul (0 ok, 1 no route, 2 no stop to start from, 3 no stop to end at, 4 a leg longer than one charge, 5 a planned stop was lost), the energy of its longest leg, one charge, and the lost stop.</summary>
         (int Kind, double NeedWh, double BudgetWh, int StopTile) HaulWhyOf(int haulId);
         IReadOnlyList<int> HaulStops(int haulId);

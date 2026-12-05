@@ -30,7 +30,10 @@ namespace KardashevAscent.Simulation.Game
             return SiteOf(tileId).NearestSlots(slot, FootprintSize(type));
         }
 
-        public bool CanPlace(BuildingType type, int tileId, int slot)
+        public bool CanPlace(BuildingType type, int tileId, int slot) => CanPlace(type, tileId, slot, true);
+
+        /// <summary>The build tool's check; with <paramref name="needPower"/> false, all but the wired grid's power rule (for advice that says a power line comes first).</summary>
+        bool CanPlace(BuildingType type, int tileId, int slot, bool needPower)
         {
             if (tileId < 0 || tileId >= TileCount || slot < 0 || slot >= SlotCount(tileId))
                 return false;
@@ -46,7 +49,7 @@ namespace KardashevAscent.Simulation.Game
                 return false;   // the colony doesn't know enough yet (director 2026-11-14)
             foreach (int s in FootprintFor(type, tileId, slot))
                 if (GetBuilding(tileId, s) != BuildingType.None) return false;
-            if (!restoringState && WiredGrid && NeedsPower(type) && !IsPowered(tileId) && !IslandHasSource(tileId, true))
+            if (!restoringState && needPower && WiredGrid && NeedsPower(type) && !IsPowered(tileId) && !IslandHasSource(tileId, true))
                 return false;   // wired grid: stations and storage go where the grid reaches, or on an island that has a source (a battery there belongs to the island)
             if (!restoringState && type == BuildingType.WindTurbine && WindTurbineCount(tileId) > 0)
                 return false;   // one turbine per tile: no wake model (game rule, TBD)

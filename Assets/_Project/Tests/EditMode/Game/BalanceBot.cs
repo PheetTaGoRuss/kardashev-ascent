@@ -167,6 +167,8 @@ namespace KardashevAscent.Simulation.Tests.Game
         const double DawnLowShare = 0.20;
         /// <summary>Hauler upgrades (KA_UPGRADE=0 turns it off): when ReachAdviceFor says a target needs an upgrade, up to four haul-capable robots get a Battery module and an Insulation wrap at the Workshop (the real Fit jobs).</summary>
         static bool UpgradeRule = Environment.GetEnvironmentVariable("KA_UPGRADE") != "0";
+        /// <summary>Chargers near work from the NEXT STEP line (KA_NEARCHG=0 turns it off for the A/B).</summary>
+        static bool NearChargerRule = Environment.GetEnvironmentVariable("KA_NEARCHG") != "0";
         static bool YearlyTable = Environment.GetEnvironmentVariable("KA_YEARLY") == "1";
 
         /// <summary>One year of bot-run numbers for the yearly table.</summary>
@@ -182,7 +184,7 @@ namespace KardashevAscent.Simulation.Tests.Game
                 { string rs = q.State + " " + (q.Reason ?? ""); if (rs.Length > 90) rs = rs.Substring(0, 90); copperTask[rs] = (copperTask.TryGetValue(rs, out int cc) ? cc : 0) + 1; }
                 foreach (var r in sim.Workforce.Robots)
                 {
-                    string k = r.Activity == RobotActivity.Charging ? (r.WarmingUp ? "charging:warming-battery" : r.LastChargeW > 1.0 ? "charging:taking-power" : "charging:no-power(queue/full)") + (r.Sheltered ? "" : "/outdoors") : r.Task.HasValue ? (r.Task.Value.Kind == TaskKind.Mine ? "mine-" + (Material)r.Task.Value.Slot : r.Task.Value.Kind.ToString().ToLower()) : r.State == RobotState.Returning ? "returning" : "idle";
+                    string k = r.Activity == RobotActivity.Charging ? (r.WarmingUp ? "charging:warming-battery" : r.LastChargeW > 1.0 ? "charging:taking-power" : r.IsTravelling && r.Facility.HasValue ? "charging:driving-to-charger" : "charging:no-power(queue/full)") + (r.Sheltered ? "" : "/outdoors") : r.Task.HasValue ? (r.Task.Value.Kind == TaskKind.Mine ? "mine-" + (Material)r.Task.Value.Slot : r.Task.Value.Kind.ToString().ToLower()) : r.State == RobotState.Returning ? "returning" : "idle";
                     robotSteps[k] = (robotSteps.TryGetValue(k, out int c) ? c : 0) + 1; robotN++;
                 }
             }
@@ -321,6 +323,7 @@ namespace KardashevAscent.Simulation.Tests.Game
             int exhausted = 0; var exhaustedWhat = new List<string>();
             sim.DepositExhausted += (tile, m) => { exhausted++; exhaustedWhat.Add($"{m}@d{(int)(sim.TimeHours / 24)}"); };
             var outpostNotes = new List<string>();
+            int nearChargers = 0, nearWires = 0; var nearNotes = new List<string>();
             var stuckNotes = new List<string>(); var travelHours = new Dictionary<int, double>(); double longestTravel = 0.0;
             int hvPlaced = 0; double peakSolar = 0.0; string peakNote = ""; int accN = 0; double accBase = 0, accTop = 0, accDock = 0, accPri = 0, accServed = 0, accChg = 0, accGen = 0, accCurt = 0, accDemand = 0, accKard = 0, accBattChg = 0, accRobot = 0, accShop = 0; var dawnSoc = new List<double>(); bool wasDay = false;
             double generatedWh = 0.0; var lostNotes = new List<string>();
@@ -516,6 +519,17 @@ namespace KardashevAscent.Simulation.Tests.Game
                     if (!Enumerable.Range(0, sim.SlotCount(ot)).Any(sl => sim.GetBuilding(ot, sl) == BuildingType.ChargingStation) && sim.IslandHasSource(ot, true))
                         for (int sl = 12; sl < 20; sl++) if (sim.PlaceChargingStation(ot, sl)) break;
                 // (no base chargers on cabled tiles: a power line costs 112 kg of copper a tile; chargers stand on outposts instead)
+                // the NEXT STEP line "build a charger near work" (2026-12-05), followed like a player: once a day, the build tool's button, or one wire toward the tile first
+                if (NearChargerRule && hour % 24 == 0)
+                {
+                    ChargerNearWork near = sim.ChargerNearWorkAdvice();
+                    if (near.Kind == ChargerNearWorkKind.Build)
+                    {
+                        for (int sl = 0; sl < sim.SlotCount(near.Tile); sl++)
+                            if (sim.PlaceChargingStation(near.Tile, sl)) { nearChargers++; if (nearNotes.Count < 6) nearNotes.Add($"day {hour / 24}: charger at {near.Tile} for work {near.WorkTile} ({near.DriveShare:P1} driving to {near.ChargerTile})"); break; }
+                    }
+                    else if (near.Kind == ChargerNearWorkKind.PowerLine) { Powered(sim, sphere, near.Tile); nearWires++; }
+                }
 
                 // haulers that can carry through the cold: a Battery module and an Insulation wrap on up to four robots, once the advice says a target needs it
                 if (UpgradeRule && hour % 24 == 0 && sim.MilestonesReached >= 2)
@@ -661,6 +675,7 @@ namespace KardashevAscent.Simulation.Tests.Game
             summary += $" REACH: {Enumerable.Range(0, sim.TileCount).Count(t => t != home && !sim.GetTile(t).IsWater && sim.IsOpenGround(t) && sim.Routes != null && !double.IsInfinity(sim.Routes.HoursBetween(home, t)) && sim.FeasiblePayloadKg(home, t, PlanetSimulation.BasePayloadKg) >= PlanetSimulation.MinHaulLoadKg)} tiles take a load from the base, robots destroyed {sim.RobotsDestroyed}, upgraded haulers {sim.Workforce.Robots.Count(r => r.Has(RobotModule.BigBattery) && r.Has(RobotModule.ThermalInsulation))}, stand-in restarts {sim.StandInRestarts} [{string.Join("; ", sim.StandInRestartNotes)}].";
             if (accN > 0) summary += $" GRID SPLIT (MW): served colony {accServed / accN / 1e6:0.0} of which baseline {accBase / accN / 1e6:0.0}; dock/critical {accDock / accN / 1e6:0.00}; priority {accPri / accN / 1e6:0.00}; top-up {accTop / accN / 1e6:0.00}; battery charge {accChg / accN / 1e6:0.0}."
                 + $" DEMAND TABLE (last 30 days, means, MW): generation {accGen / accN / 1e6:0.0}, curtailed {accCurt / accN / 1e6:0.0}, colony demand {accDemand / accN / 1e6:0.0} (baseline {sim.BaseDemandW / 1e6:0.00} now; target {sim.DemandTargetW / 1e6:0.0}), battery charging {accBattChg / accN / 1e6:0.0}, robot charging {accRobot / accN / 1e6:0.00}, workshop+refinery+crushing {accShop / accN / 1e6:0.00}, counted as used by the milestone {accKard / accN / 1e6:0.0}; battery at dawn {(dawnSoc.Count > 0 ? dawnSoc.Average() * 100.0 : double.NaN):0} % of {sim.BatteryCapacityWh / 1e6:0} MWh.";
+            summary += $" CHARGERS NEAR WORK: {(NearChargerRule ? "on" : "off")}, {nearChargers} built, {nearWires} wire days" + (nearNotes.Count > 0 ? " [" + string.Join("; ", nearNotes) + "]" : "") + ".";
             if (outpostNotes.Count > 0) summary += " Outpost candidates tried: " + string.Join(" | ", outpostNotes.Take(4)) + ".";
             var blockers = sim.Workforce.Tasks.Open.Where(q => q.State == TaskState.AssistanceNeeded || q.State == TaskState.Blocked).Take(4).Select(q => $"{q.Task.Kind}@{q.Task.Tile}: {q.Reason}");
             var deaths = sim.OperationsLog.Where(o => o.Quantity == "Robot destroyed").Take(2).Select(o => o.Text);
