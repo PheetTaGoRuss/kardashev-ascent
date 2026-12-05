@@ -198,6 +198,7 @@ namespace KardashevAscent.Simulation.Game
             Upkeep.Apply(Workforce, dt, grid.DockServedW, grid.PriorityServedW - networkServedW, topUpW, IsFlaringStar, moving,
                          Materials, LiveAirTemperatureAt(BaseTileId), LiveAirTemperatureAt, shelter.Contains, islandOffers);
             SimProfile.Stop("UpkeepApply", ptu);
+            { long pt = SimProfile.Start(); RecordChargeDrives(dt); SimProfile.Stop("RecordChargeDrives", pt); }
             { long pt = SimProfile.Start(); HandleRobotWeather(); SimProfile.Stop("HandleRobotWeather", pt); }
             { long pt = SimProfile.Start(); ExposeWrecks(); SimProfile.Stop("ExposeWrecks", pt); }
             { long pt = SimProfile.Start(); StepRescue(dt); SimProfile.Stop("StepRescue", pt); }
