@@ -212,5 +212,63 @@ namespace KardashevAscent.AdvisorTests
             HasRealButton(a);
             StringAssert.StartsWith("Survey", a.ButtonLabel);
         }
+
+        [Test]
+        public void AChargerNearWork_RidesAlongWithThePanelStep_OrTakesTheMainSlotWhenPanelsCannotBePlaced()
+        {
+            var sim = NewMars();
+            sim.DebugAddMaterials(5000.0);
+            int home = sim.BaseTileId, w = Sphere(sim).Neighbors[home].First(n => !sim.GetTile(n).IsWater && sim.IsOpenGround(n));
+            sim.AddChargeDrive(w, home, 100.0, 1000.0);   // robots spend 10 % of their time driving between work there and the base charger
+            ChargerNearWork near = sim.ChargerNearWorkAdvice();
+            Assert.AreEqual(ChargerNearWorkKind.PowerLine, near.Kind, "the simulation advises a charger near work (the wired grid does not reach the work tile yet)");
+            // a new landing: the card's own step (batteries after the landing day) and the idle robots come first
+            var a = Card(sim);
+            StringAssert.DoesNotContain(near.Text, a.Text, "a higher rule fires: no charger line");
+            // the colony growing into its power: the idle robots still come first
+            sim.Colony.Restore(1e6, 1000.0, 50e6, 0.0, 0.0);
+            Assert.IsTrue(sim.IsColonyGrowing);
+            sim.Grid.Battery.AddCapacity(NextStepAdvisor.NightGoalWh(sim));   // a night is covered: the battery step (3a) stays quiet
+            a = Card(sim);
+            StringAssert.Contains("growing", a.Text);
+            StringAssert.DoesNotContain(near.Text, a.Text, "idle robots outrank it");
+            a.ButtonAction();   // the robots go to work
+
+            // (a) rule 11's panel button can succeed: panels stay the main line and button, the charger is the second, and both buttons work
+            bool placed = false;
+            void Panel() { placed = NextStepAdvisor.FreeSpot(sim, BuildingType.SolarPanel, out int t, out int s) && sim.PlacePanel(t, s, 0.3, Math.PI); }
+            a = NextStepAdvisor.Evaluate(sim, home, _ => { }, () => { }, () => { }, () => { }, Panel, () => { }, _ => { });
+            HasRealButton(a);
+            StringAssert.Contains("growing", a.Text);
+            StringAssert.Contains("more solar panel", a.Text);
+            StringAssert.Contains("Also: " + near.Text, a.Text);
+            Assert.AreEqual("Solar panel", a.ButtonLabel);
+            Assert.IsNotNull(a.SecondaryAction, "the charger's button is the second");
+            StringAssert.StartsWith("Wire", a.SecondaryLabel);
+            a.ButtonAction();
+            Assert.IsTrue(placed, "the panel button places a panel");
+            int links = sim.WireLinks().Count();
+            a.SecondaryAction();
+            Assert.Greater(sim.WireLinks().Count(), links, "the second button orders the power line toward the work tile");
+
+            // (b) rule 11's button cannot succeed (no panel placer): the charger takes the main slot
+            var sim2 = NewMars();
+            sim2.DebugAddMaterials(5000.0);
+            sim2.AddChargeDrive(w, home, 100.0, 1000.0);
+            sim2.Colony.Restore(1e6, 1000.0, 50e6, 0.0, 0.0);
+            sim2.Grid.Battery.AddCapacity(NextStepAdvisor.NightGoalWh(sim2));
+            Card(sim2).ButtonAction();   // the robots go to work
+            near = sim2.ChargerNearWorkAdvice();
+            a = NextStepAdvisor.Evaluate(sim2, home, _ => { }, () => { }, () => { }, () => { }, null, () => { }, _ => { });
+            HasRealButton(a);
+            StringAssert.Contains(near.Text, a.Text);
+            StringAssert.DoesNotContain("Also:", a.Text);
+            StringAssert.DoesNotContain("more solar panel", a.Text);
+            links = sim2.WireLinks().Count();
+            a.ButtonAction();
+            Assert.Greater(sim2.WireLinks().Count(), links, "the power line toward the work tile is ordered");
+        }
+
+        static HexSphere Sphere(PlanetSimulation sim) => sim.Sphere;
     }
 }
