@@ -206,8 +206,16 @@ namespace KardashevAscent.Simulation.Game
                 long pp2 = SimProfile.Start();
                 var plannedHauls = HaulPlanner.Plan(demands, sources, Available, Hours, BasePayloadKg * capacity, MaxHaulsPerDemand, PayloadBetween);
                 SimProfile.Stop("PlanHauls:Plan(routes)", pp2);
+                var lackLeft = new Dictionary<(int Tile, Material Material), double>();
+                foreach (HaulDemand d in demands) lackLeft[(d.Tile, d.Material)] = d.Kg;
                 foreach (PlannedHaul h in plannedHauls)
                 {
+                    // [rule] 2026-12-08 (director): a stock-target load is at least MinHaulLoadKg unless it fills the target. Record-built Viridia 1805: the
+                    // base's lithium target pulled each few grams a mine made as its own load, ~7,300 robot-hours a year on loads under 1 kg. Ore waits at the
+                    // mine until it makes a load (mine push has the same floor). Sites (phase 0) are never held back by it.
+                    double left = lackLeft.TryGetValue((h.To, h.Material), out double ll) ? ll : 0.0;
+                    if (phase == 1 && h.Kg < MinHaulLoadKg - 1e-6 && h.Kg < left - 1e-6) continue;
+                    lackLeft[(h.To, h.Material)] = left - h.Kg;
                     HaulOrder made = haulBook.Add(h.From, h.To, h.Material, h.Kg);
                     if (made != null) { made.Stops = PlanHaul(h.From, h.To, h.Kg).Stops; made.Cause = phase == 0 ? HaulCause.Site : HaulCause.StockTarget; }
                 }
