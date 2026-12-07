@@ -199,6 +199,32 @@ namespace KardashevAscent.Simulation.Tests.Game
         }
 
         [Test]
+        public void TheCrumbARestartGivesBack_DoesNotMakeTheNextSiteWaitAWeek()
+        {
+            PlanetSimulation.StandInRestartAfterHours = weekBefore;   // the real rule
+            var sim = new PlanetSimulation(Sphere, Surface, Earthlike) { ConstructionTimeEnabled = false };
+            sim.Materials.Clear();
+            foreach (Material m in Materials.All) sim.Materials.Add(m, 5000.0);
+            foreach (var r in sim.Workforce.Robots) sim.Workforce.Pause(r.GroupId);
+            var slots = new System.Collections.Generic.List<int>();
+            for (int s = 0; s < sim.SlotCount(sim.BaseTileId) && slots.Count < 2; s++)
+                if (sim.PlaceBattery(sim.BaseTileId, s)) slots.Add(s);
+            Assert.AreEqual(2, slots.Count);
+            double needLi = sim.Build.RemainingAt(sim.BaseTileId, slots[0])[Material.Lithium];
+            double wholeNa = sim.StandInNeedKg(sim.BaseTileId, slots[0], Material.Sodium);
+            sim.Materials.Take(Material.Lithium, sim.Materials[Material.Lithium] - 0.05 * needLi);   // a crumb of lithium
+            sim.Materials.Take(Material.Sodium, sim.Materials[Material.Sodium]);
+            sim.Build.Pay(sim.Materials, null);
+            Assert.Greater(sim.Build.MaterialShare(sim.BaseTileId, slots[0]), 0.0);
+            Assert.Less(sim.Build.MaterialShare(sim.BaseTileId, slots[0]), PlanetSimulation.StandInCrumbShare);
+            sim.Materials.Add(Material.Sodium, 2.5 * wholeNa);
+            sim.Tick(1.0);
+            sim.Tick(24.0);   // the first gives the crumb back, the second takes it up and must not sit on it for a week
+            foreach (int s in slots)
+                Assert.AreEqual(StandIn.SodiumForLithium, sim.StandInsAt(sim.BaseTileId, s) & StandIn.SodiumForLithium, "slot " + s + " uses sodium within a day");
+        }
+
+        [Test]
         public void ARestartedSite_SurvivesASaveAndLoad_WithTheNewBillAndNoFlag()
         {
             var (sim, slot) = PartPaidAluminiumSite(1000.0);

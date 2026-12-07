@@ -113,8 +113,11 @@ namespace KardashevAscent.Simulation.Game
             Shelter s = ShelterOf(tile, m);
             var (mean, sd) = HumidityClimateAt(tile);
             ChemEnvironment env = new ChemEnvironment(AnnualAirTemperature(tile), mean, PressurePaAt(tile), OxygenFraction, CoastTile(tile), SurfaceGravityMs2, AirMolarMassKg);
-            ChemResult r = Resources.Chemistry.Step(m, 1.0, s, env, Chemistry_WetShare(tile, mean, sd), 1.0);
-            double lost = 0.0; foreach (var kv in r.Delta) if (kv.Key == m && kv.Value < 0.0) lost = -kv.Value;
+            // the metals react at their surface, so the rate depends on how big the stack is: what is stored here, else a 1 t stack
+            double kg = inventories != null && inventories.Has(PlaceId.Depot(tile)) ? inventories.StockOf(PlaceId.Depot(tile))[m] : 0.0;
+            if (kg <= 0.0) kg = 1000.0;
+            ChemResult r = Resources.Chemistry.Step(m, kg, s, env, Chemistry_WetShare(tile, mean, sd), 1.0);
+            double lost = 0.0; foreach (var kv in r.Delta) if (kv.Key == m && kv.Value < 0.0) lost = -kv.Value / kg;
             return 1.0 - Math.Pow(Math.Max(0.0, 1.0 - lost), 365.25);
         }
 

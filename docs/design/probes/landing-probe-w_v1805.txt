@@ -1,0 +1,43 @@
+to day 60: M=0 dayPower 0.37 MW panels 11 robots 4 idle 7% cutoff mean 1.1 max 4 sites 4
+   stuck SealedStore@1811.30 68% since day 55: task none; reach ok; powered False; hauls to it: none
+   shortfall ; stock Fe 1655 Cu 15 rock 0
+   3x Mine: short of workers (N/N): N robot(s) are cut off from the network (safe mode), N robot(s) are busy
+   2x Haul: free robots can't reach it on one charge
+to day 120: M=0 dayPower 1.30 MW panels 11 robots 5 idle 2% cutoff mean 2.9 max 5 sites 11
+   stuck SolarPanel@1859.1 0% since day 65: task none; reach ok; powered False; hauls to it: Rock 45 from 1830 robot on it / Rock 45 from 1830 robot on it / Rock 10 from 1830 robot on it
+   shortfall Rock 1192; stock Fe 904 Cu 1161 rock 0
+   19x Haul: free robots can't reach it even on a full charge: one moves toward it through chargers
+   18x Haul: free robots can't reach it on one charge
+   4x Mine: short of workers (N/N): N robot(s) are cut off from the network (safe mode), N robot(s) are busy
+to day 180: M=0 dayPower 5.67 MW panels 27 robots 6 idle 6% cutoff mean 3.9 max 6 sites 9
+   stuck ChargingStation@1859.2 0% since day 65: task none; reach ok; powered False; hauls to it: Rock 45 from 1808 waiting / Rock 45 from 1808 waiting / Rock 45 from 1808 waiting
+   shortfall Rock 6036; stock Fe 1603 Cu 1525 rock 0
+   16x Haul: free robots can't reach it even on a full charge: one moves toward it through chargers
+   1x Mine: short of workers (N/N): N robot(s) are cut off from the network (safe mode), N robot(s) are busy
+   1x Haul: reserved for RN (charging)
+M1 day 215
+to day 240: M=1 dayPower 10.36 MW panels 44 robots 6 idle 7% cutoff mean 3.8 max 6 sites 11
+   stuck ChargingStation@1859.2 0% since day 65: task none; reach ok; powered False; hauls to it: Rock 0 from 1808 waiting / Rock 42 from 1808 waiting / Iron 0 from 1805 robot on it
+   shortfall Rock 3902; stock Fe 4922 Cu 1484 rock 0
+   23x Haul: too far: no robot can drive there and back to a charger
+   14x Haul: waiting for a free robot (N robot(s) are held by rule Night safing below N % battery, N robot(s) are cut off from the network (safe mode))
+   2x Mine: too far: no robot can drive there and back to a charger
+to day 300: M=1 dayPower 13.83 MW panels 49 robots 8 idle 3% cutoff mean 3.8 max 7 sites 12
+   stuck ChargingStation@1859.2 0% since day 65: task none; reach ok; powered False; hauls to it: Iron 0 from 1805 robot on it / Iron 0 from 1805 robot on it / Iron 0 from 1805 robot on it
+   shortfall Rock 7979; stock Fe 2456 Cu 1507 rock 0
+   93x Haul: free robots can't reach it on one charge
+   3x Mine: short of workers (N/N): N robot(s) are cut off from the network (safe mode), N robot(s) are busy
+   2x Haul: free robots can't reach it even on a full charge: one moves toward it through chargers
+to day 360: M=1 dayPower 13.09 MW panels 65 robots 15 idle 5% cutoff mean 6.6 max 15 sites 18
+   stuck ChargingStation@1859.2 0% since day 65: task none; reach ok; powered False; hauls to it: Iron 0 from 1805 robot on it / Iron 0 from 1805 robot on it / Iron 0 from 1805 robot on it
+   shortfall Rock 15141; stock Fe 7129 Cu 1545 rock 0
+   164x Haul: free robots can't reach it on one charge
+   5x Haul: reserved for RN (charging)
+   3x Mine: short of workers (N/N): N robot(s) are cut off from the network (safe mode), N robot(s) are busy
+to day 365: M=1 dayPower 15.66 MW panels 66 robots 15 idle 1% cutoff mean 9.2 max 13 sites 18
+   stuck ChargingStation@1859.2 0% since day 65: task none; reach ok; powered False; hauls to it: Iron 0 from 1805 robot on it / Iron 0 from 1805 robot on it / Iron 0 from 1805 robot on it
+   shortfall Rock 15561; stock Fe 7390 Cu 1522 rock 0
+   157x Haul: free robots can't reach it on one charge
+   13x Build: short of workers (N/N): N robot(s) are cut off from the network (safe mode), N robot(s) are held by rule Night safing below N % battery, N robot(s) are busy
+   4x Haul: reserved for RN (charging)
+   haul blocked 3x a storm is forecast in N day(s) on the route (◐ wind N m/s ±N, a storm is above N)

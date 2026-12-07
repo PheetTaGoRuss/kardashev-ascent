@@ -115,9 +115,18 @@ namespace KardashevAscent.Simulation.Resources
 
         /// <summary>
         /// 2 Na + 2 H2O gives 2 NaOH + H2 and 2 Li + 2 H2O gives 2 LiOH + H2 (the alkali metals react with water; lithium more slowly, and it also takes up N2 to Li3N, ignored here).
-        /// Rates, share of the metal a day in air saturated at 20 C: sodium 0.5, lithium 0.1, proportional to the water vapour in the air (game rule, TBD; a clean sodium surface tarnishes in minutes in damp air).
+        /// Corrosion goes with the surface, not the mass (2026-12-05). Lithium: bulk lithium in 1 cm2 wells at 80 F and 50 % RH gained about 48 mg/cm2 in 240 h (R. J. Sherrod, C. H. Skinner, B. Koel,
+        /// "Thermal gravimetric analysis of lithium oxidation in air", PPPL SULI poster, 25 C panel; the rate is read off a graph, high side; see also Hart et al., J. Nucl. Mater. 468 (2016) 71, not read).
+        /// All of that gain counted as LiOH (2.45 kg gained per kg of Li) gives 2.0 mg of Li a cm2 a day, 0.026 kg a m2 a day in air saturated at 20 C. The surface passivates and some of the
+        /// gain may be hydrate or carbonate, so this is on the high side. Sodium: five times lithium (assumption, TBD).
         /// </summary>
-        public const double SodiumPerDayAtSaturation = 0.5, LithiumPerDayAtSaturation = 0.1;
+        public const double LithiumKgPerM2DayAtSaturation = 0.026, SodiumKgPerM2DayAtSaturation = 5.0 * LithiumKgPerM2DayAtSaturation;
+        public const double LithiumDensity = 534.0, SodiumDensity = 968.0;
+        /// <summary>Exposed surface of a stack of ingots against the outer faces of a solid cube of the same mass: the gaps between ingots (assumption, TBD).</summary>
+        public const double IngotStackAreaFactor = 3.0;
+
+        /// <summary>Exposed surface of a stack of this much metal, m2: a bigger stack has less surface per kg.</summary>
+        public static double StackAreaM2(double kg, double density) => kg <= 0.0 ? 0.0 : IngotStackAreaFactor * 6.0 * Math.Pow(kg / density, 2.0 / 3.0);
         static readonly double NaOHPerNa = (22.990 + 15.999 + 1.008) / 22.990, LiOHPerLi = (6.941 + 15.999 + 1.008) / 6.941;
         static readonly double WaterPerNa = 18.015 / 22.990, HydrogenPerNa = 1.008 / 22.990;   // 2 Na + 2 H2O gives 2 NaOH + H2: per Na, one H2O in and half an H2 out (1.008 per mole of Na)      // per kg of metal: water taken and hydrogen given off
         static readonly double WaterPerLi = 18.015 / 6.941, HydrogenPerLi = 1.008 / 6.941;
@@ -196,8 +205,12 @@ namespace KardashevAscent.Simulation.Resources
                 case Material.Lithium:
                 {
                     bool na = m == Material.Sodium;
-                    double rate = (na ? SodiumPerDayAtSaturation : LithiumPerDayAtSaturation) * humid * air;
-                    double lost = kg * (1.0 - Math.Exp(-rate * days));
+                    double flux = (na ? SodiumKgPerM2DayAtSaturation : LithiumKgPerM2DayAtSaturation) * humid * air;   // kg a m2 a day
+                    if (flux <= 0.0 || kg <= 0.0) break;   // no moisture or no air: nothing (the cube root round trip is not exact)
+                    double perCube = StackAreaM2(1.0, na ? SodiumDensity : LithiumDensity);
+                    // dm/dt = -flux * area(m) with area as m^(2/3): the cube root of the mass falls steadily (the same answer for any step length)
+                    double root = Math.Max(0.0, Math.Pow(kg, 1.0 / 3.0) - flux * perCube * days / 3.0);
+                    double lost = Math.Max(0.0, Math.Min(kg, kg - root * root * root));
                     if (lost <= 0.0) break;
                     r.Add(m, -lost); r.Add(na ? Material.SodiumHydroxide : Material.LithiumHydroxide, lost * (na ? NaOHPerNa : LiOHPerLi));
                     r.WaterFromAir = lost * (na ? WaterPerNa : WaterPerLi); r.HydrogenVented = lost * (na ? HydrogenPerNa : HydrogenPerLi);

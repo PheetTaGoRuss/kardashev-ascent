@@ -1,0 +1,26 @@
+M1 day 40
+to day 60: M=1 dayPower 23.61 MW panels 68 robots 15 idle 5% cutoff mean 0.3 max 13 sites 15
+   stuck SolarPanel@472.41 0% since day 50: task none; reach ok; powered True; hauls to it: Rock 150 from 471 robot on it / Rock 150 from 471 waiting
+   shortfall Rock 11772; stock Fe 20000 Cu 595 rock 150
+to day 120: M=1 dayPower 66.10 MW panels 163 robots 16 idle 18% cutoff mean 0.6 max 16 sites 28
+   stuck SolarPanel@484.16 14% since day 115: task none; reach ok; powered True; hauls to it: Rock 150 from 471 robot on it / Rock 150 from 471 robot on it / Rock 150 from 471 robot on it
+   shortfall Rock 13395; stock Fe 20000 Cu 1500 rock 150
+to day 180: M=1 dayPower 93.44 MW panels 243 robots 16 idle 13% cutoff mean 1.0 max 16 sites 19
+   stuck SolarPanel@1173.39 0% since day 170: task none; reach ok; powered True; hauls to it: Rock 150 from 471 robot on it / Rock 150 from 471 robot on it / Rock 150 from 471 robot on it
+   shortfall Rock 13083; stock Fe 20000 Cu 1457 rock 450
+   1x Mine: short of workers (N/N): N robot(s) are charging or waiting to charge, N robot(s) are busy
+   1x Haul: free robots can't reach it on one charge
+   1x Haul: waiting for a free robot
+to day 240: M=2 dayPower 115.65 MW panels 302 robots 16 idle 10% cutoff mean 1.1 max 16 sites 23
+   stuck SolarPanel@1183.40 0% since day 210: task none; reach ok; powered True; hauls to it: Lithium 0 from 471 waiting / Lithium 0 from 471 robot on it
+   shortfall Rock 13933; stock Fe 20000 Cu 1500 rock 750
+to day 300: M=2 dayPower 139.83 MW panels 355 robots 16 idle 7% cutoff mean 1.3 max 16 sites 20
+   stuck SolarPanel@1183.40 0% since day 210: task none; reach ok; powered True; hauls to it: Lithium 0 from 471 robot on it / Lithium 0 from 471 robot on it / Lithium 0 from 471 robot on it
+   shortfall Rock 14396; stock Fe 20000 Cu 2358 rock 0
+   1x Haul: reserved for RN (idle)
+to day 360: M=2 dayPower 150.78 MW panels 402 robots 16 idle 9% cutoff mean 1.1 max 16 sites 23
+   stuck SolarPanel@1183.40 0% since day 210: task none; reach ok; powered True; hauls to it: Lithium 0 from 471 waiting / Lithium 0 from 471 waiting
+   shortfall Rock 15528; stock Fe 20000 Cu 1630 rock 300
+to day 365: M=2 dayPower 149.57 MW panels 407 robots 16 idle 3% cutoff mean 0.9 max 16 sites 20
+   stuck SolarPanel@1183.40 0% since day 210: task none; reach ok; powered True; hauls to it: Lithium 0 from 471 waiting / Lithium 0 from 471 waiting
+   shortfall Rock 15153; stock Fe 20000 Cu 1535 rock 450
