@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using KardashevAscent.Simulation.Logistics;
 using KardashevAscent.Simulation.Resources;
 using KardashevAscent.Simulation.Robots;
 
@@ -20,6 +22,43 @@ namespace KardashevAscent.Simulation.Game
                         using (Materials.Because(Resources.MassReason.Debug)) { Materials.Set(m, DebugOptions.MaterialFloorKg); }
             if (Debug.FullBattery && Grid.Battery.CapacityWh > 0.0)
                 Grid.Battery.SetStored(Grid.Battery.CapacityWh);
+        }
+
+        /// <summary>A robot's load is a small haul below this many kg (statistics, 2026-12-08).</summary>
+        public const double SmallHaulKg = 1.0;
+        /// <summary>
+        /// Robot-hours spent on hauls whose whole load (the lead and its riders) is under <see cref="SmallHaulKg"/>: each robot counts once, while it heads to
+        /// the pickup or carries the load. Statistics since this game was started or loaded (not saved).
+        /// </summary>
+        public double SmallHaulRobotHours { get; private set; }
+        /// <summary><see cref="SmallHaulRobotHours"/> by what made the lead order: "Cause to-pickup|loaded made-small|shrunk" (shrunk: the order was planned at 1 kg or more).</summary>
+        public IReadOnlyDictionary<string, double> SmallHaulHoursByKind => smallHaulByKind;
+        /// <summary><see cref="SmallHaulRobotHours"/> by lead order route: "Cause Material from>to".</summary>
+        public IReadOnlyDictionary<string, double> SmallHaulHoursByRoute => smallHaulByRoute;
+        readonly Dictionary<string, double> smallHaulByKind = new Dictionary<string, double>();
+        readonly Dictionary<string, double> smallHaulByRoute = new Dictionary<string, double>();
+        readonly Dictionary<int, (double Kg, HaulOrder Lead)> loadByRobot = new Dictionary<int, (double, HaulOrder)>();
+
+        /// <summary>Add <paramref name="hours"/> to the small-haul statistics for every robot whose haul load is now under <see cref="SmallHaulKg"/>.</summary>
+        internal void CountSmallHauls(double hours)
+        {
+            loadByRobot.Clear();
+            foreach (HaulOrder o in haulBook.Orders)
+            {
+                if (o.RobotId < 0) continue;
+                if (loadByRobot.TryGetValue(o.RobotId, out var c)) loadByRobot[o.RobotId] = (c.Kg + o.Kg, o.LeadId < 0 ? o : c.Lead);
+                else loadByRobot[o.RobotId] = (o.Kg, o);
+            }
+            foreach (var kv in loadByRobot)
+            {
+                if (kv.Value.Kg >= SmallHaulKg) continue;
+                HaulOrder lead = kv.Value.Lead;
+                SmallHaulRobotHours += hours;
+                string kind = $"{lead.Cause} {(lead.Stage == 0 ? "to-pickup" : "loaded")} {(lead.PlannedKg >= SmallHaulKg ? "shrunk" : "made-small")}";
+                smallHaulByKind[kind] = (smallHaulByKind.TryGetValue(kind, out double a) ? a : 0.0) + hours;
+                string route = $"{lead.Cause} {lead.Material} {lead.FromTile}>{lead.ToTile}";
+                smallHaulByRoute[route] = (smallHaulByRoute.TryGetValue(route, out double b) ? b : 0.0) + hours;
+            }
         }
 
         /// <summary>Tests: set a tile's depot stock of a material (as if delivered, or rusted away).</summary>

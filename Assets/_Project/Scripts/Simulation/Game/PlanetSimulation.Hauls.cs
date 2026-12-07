@@ -207,7 +207,7 @@ namespace KardashevAscent.Simulation.Game
                 foreach (PlannedHaul h in plannedHauls)
                 {
                     HaulOrder made = haulBook.Add(h.From, h.To, h.Material, h.Kg);
-                    if (made != null) made.Stops = PlanHaul(h.From, h.To, h.Kg).Stops;
+                    if (made != null) { made.Stops = PlanHaul(h.From, h.To, h.Kg).Stops; made.Cause = phase == 0 ? HaulCause.Site : HaulCause.StockTarget; }
                 }
             }
 
@@ -235,7 +235,7 @@ namespace KardashevAscent.Simulation.Game
                     if (kg < MinHaulLoadKg - 1e-6 && kg < avail - 1e-6) continue;
                     if (kg <= HaulPlanner.DustKg) continue;
                     HaulOrder made = haulBook.Add(mine, BaseTileId, m, kg);
-                    if (made != null) made.Stops = PlanHaul(mine, BaseTileId, kg).Stops;
+                    if (made != null) { made.Stops = PlanHaul(mine, BaseTileId, kg).Stops; made.Cause = HaulCause.MinePush; }
                 }
             }
             SimProfile.Stop("PlanHauls:minepush", pp3);
