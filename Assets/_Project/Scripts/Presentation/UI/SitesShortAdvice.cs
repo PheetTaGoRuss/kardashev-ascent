@@ -80,6 +80,32 @@ namespace KardashevAscent.Presentation.UI
         /// The text starts with a space; a null button means "under way: wait".
         /// </summary>
         public static NextStepAdvisor.Advice CopperStep(IPlanetSimulation sim, int home, double shortKg, Action<int> select, Action proceed, string proceedLabel)
+            => WithAluminaStockpile(sim, CopperChain(sim, home, shortKg, select, proceed, proceedLabel));
+
+        /// <summary>
+        /// The alumina plant is wired and idle, the cell is missing and the last day had no brownout: queue alumina anyway (second button, or the main one when the
+        /// step has none), so aluminium flows from the cell's first day.
+        /// </summary>
+        public static NextStepAdvisor.Advice WithAluminaStockpile(IPlanetSimulation sim, NextStepAdvisor.Advice a)
+        {
+            double day = sim.DayLengthHours > 0.0 ? sim.DayLengthHours : 24.0;
+            if (sim.RefineryCount(PlanetSimulation.KindOf(BuildingType.AluminaPlant)) == 0 || sim.RefineryCount(PlanetSimulation.KindOf(BuildingType.Electrolyser)) > 0
+                || sim.HoursSinceBrownout < day) return a;
+            foreach (RefineProcess q in sim.RefineQueue) if (Refining.Of(q).Output == Material.Alumina) return a;
+            foreach (RefineBatchRecord rb in sim.CaptureState().RefineBatches) if (Refining.Of(rb.Process).Output == Material.Alumina) return a;
+            RefineProcess pick = default; bool found = false;
+            foreach (RefineRecipe r in Refining.All)
+                if (r.Output == Material.Alumina && sim.RefineBlocker(r.Process) == null) { pick = r.Process; found = true; break; }
+            if (!found) return a;
+            Action queue = () => sim.OrderRefine(pick);
+            const string text = " Stockpile alumina for the cell meanwhile.";
+            if (a == null) return new NextStepAdvisor.Advice { Text = text, ButtonLabel = "Queue alumina", ButtonAction = queue };
+            if (a.ButtonAction == null) { a.Text += text; a.ButtonLabel = "Queue alumina"; a.ButtonAction = queue; }
+            else if (a.SecondaryAction == null) { a.Text += text; a.SecondaryLabel = "Queue alumina"; a.SecondaryAction = queue; }
+            return a;
+        }
+
+        static NextStepAdvisor.Advice CopperChain(IPlanetSimulation sim, int home, double shortKg, Action<int> select, Action proceed, string proceedLabel)
         {
             DepositMap map = sim.Deposits;
             if (map == null || home < 0) return null;
@@ -211,12 +237,33 @@ namespace KardashevAscent.Presentation.UI
             return step == null ? null : new NextStepAdvisor.Advice { Text = text + step.Text, ButtonLabel = step.ButtonLabel, ButtonAction = step.ButtonAction };
         }
 
+        /// <summary>Copper is on its way: mined at a known tile, or aluminium (its stand-in) from a batch running or queued.</summary>
+        static bool CopperArriving(IPlanetSimulation sim)
+        {
+            if (NextStepAdvisor.MiningTile(sim, sim.BaseTileId, Material.Copper) >= 0 || NextStepAdvisor.AluminiumPerDayKg(sim) > 0.0) return true;
+            foreach (RefineProcess q in sim.RefineQueue)
+                if (Refining.Of(q).Output == Material.Aluminium) return true;
+            return false;
+        }
+
         /// <summary>The step for a refinery that already stands, finished or as a site, but is not working: wire it, or wait. Null when none stands.</summary>
         static NextStepAdvisor.Advice Standing(IPlanetSimulation sim, BuildingType type)
         {
             if (!DeadEndPlan.Find(sim, type, out int tile, out int slot, out bool site)) return null;
             string what = BuildingCatalog.NameOf(type).ToLowerInvariant();
-            if (site) return new NextStepAdvisor.Advice { Text = $" The {what} is being built: wait." };
+            if (site)
+            {
+                // a "wait" only when what the site owes is arriving; a site owing copper with none coming gets the recovery card (until the sim lets it take aluminium)
+                double cu = sim.ConstructionRemainingAt(tile, slot)[Material.Copper] - sim.Materials[Material.Copper];
+                if (cu <= 1e-9 || CopperArriving(sim)) return new NextStepAdvisor.Advice { Text = $" The {what} is being built: wait." };
+                if (!DestructiveGuard.CanOffer(sim, tile, slot)) return null;
+                int t = tile, sl = slot;
+                return new NextStepAdvisor.Advice
+                {
+                    Text = $" The {what} site on tile {t} is stuck: owes copper ({NextStepAdvisor.MassText(cu)}), none coming. Cancelling it refunds what was paid.",
+                    ButtonLabel = $"Cancel {what} site", ButtonAction = () => DestructiveGuard.CancelSite(sim, t, sl, true)
+                };
+            }
             if (sim.IsBuildingWired(tile, slot)) return new NextStepAdvisor.Advice { Text = $" The {what} on tile {tile} is not working: check it." };
             var wire = new NextStepAdvisor.Advice { Text = $" The {what} on tile {tile} isn't wired.", ButtonLabel = $"Wire the {what}" };
             wire.ButtonAction = () => { if (!sim.IsBuildingWired(tile, slot) && !sim.PlaceBuildingWire(tile, slot)) wire.Result = sim.WireProblem ?? "Could not wire it."; };
