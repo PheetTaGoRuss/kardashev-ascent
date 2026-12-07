@@ -682,7 +682,9 @@ namespace KardashevAscent.Simulation.Tests.Game
                 }
 
                 // robots, up to a crew of 12
-                if (robotsOrdered < 16 && Cu(sim) > 120.0)
+                // the game builds a robot with 40 kg of aluminium in place of copper when copper is under 40 kg (PlanetSimulation.Manufacturing.cs UseAluminium, line 47; director 2026-12-08):
+                // the bot orders then too, so a colony whose copper is out of reach still grows its crew; the starter copper kept for chargers is never spent this way
+                if (robotsOrdered < 16 && (Cu(sim) > 120.0 || (sim.Materials[Material.Copper] < 40.0 && sim.Materials[Material.Aluminium] >= 40.0)))
                 {
                     robotNote = sim.OrderRobot(RobotKind.General) ?? "ordered";
                     if (robotNote == "ordered") robotsOrdered++;
