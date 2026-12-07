@@ -375,8 +375,9 @@ namespace KardashevAscent.AdvisorTests
             BuildWorkshop(sim);
             int plant = Place(sim, BuildingType.AluminaPlant, s => sim.PlaceRefinery(BuildingType.AluminaPlant, sim.BaseTileId, s));
             Run(sim, () => !sim.IsUnderConstruction(sim.BaseTileId, plant));
-            Assert.IsTrue(sim.PlaceBuildingWire(sim.BaseTileId, plant), sim.WireProblem);
-            for (int h = 0; h < 30 && sim.HoursSinceBrownout < sim.DayLengthHours; h++) sim.Tick(1.0);
+            FillTheBase(sim);   // panels in every other slot, all wired: a day without a brownout
+            for (int h = 0; h < 30 * 24 && sim.HoursSinceBrownout < sim.DayLengthHours; h++) sim.Tick(1.0);
+            Assert.GreaterOrEqual(sim.HoursSinceBrownout, sim.DayLengthHours, "a day without a brownout");
             Empty(sim, Material.Copper, Material.Aluminium);
             var a = SitesShortAdvice.CopperStep(sim, sim.BaseTileId, 10.0, _ => { }, null, null);
             string why = $"plants={sim.RefineryCount(PlanetSimulation.KindOf(BuildingType.AluminaPlant))} sinceBrownout={sim.HoursSinceBrownout:0} blockers="
