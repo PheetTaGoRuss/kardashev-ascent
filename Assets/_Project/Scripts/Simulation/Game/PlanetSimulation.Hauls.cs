@@ -43,6 +43,7 @@ namespace KardashevAscent.Simulation.Game
         {
             if (tileId < 0 || tileId >= TileCount || kg < 0.0 || double.IsNaN(kg)) return false;
             haulBook.SetTarget(tileId, material, kg);
+            kitTargetTiles.Remove(tileId);   // the player's target: the kit no longer moves the tile's targets
             return true;
         }
 
@@ -135,6 +136,7 @@ namespace KardashevAscent.Simulation.Game
             long pp1 = SimProfile.Start();
             var siteWanted = new Dictionary<(int Tile, Material Material), double>(wanted);
             var targetWanted = new Dictionary<(int Tile, Material Material), double>();
+            FollowKitTargets();
             foreach (StockTarget t in haulBook.Targets())
                 targetWanted[(t.Tile, t.Material)] = (targetWanted.TryGetValue((t.Tile, t.Material), out double tw) ? tw : 0.0) + t.Kg;
 
@@ -620,6 +622,8 @@ namespace KardashevAscent.Simulation.Game
                 state.HaulOrders.Add(new HaulOrderRecord { Id = o.Id, FromTile = o.FromTile, ToTile = o.ToTile, Material = o.Material, Kg = o.Kg, Stage = o.Stage, RobotId = o.RobotId, GoAnyway = o.GoAnyway, WreckId = o.WreckId, LeadId = o.LeadId });
             foreach (StockTarget t in haulBook.Targets())
                 state.StockTargets.Add(new StockTargetRecord { Tile = t.Tile, Material = t.Material, Kg = t.Kg });
+            state.KitTargetTiles.AddRange(kitTargetTiles);
+            state.KitTargetTiles.Sort();
         }
 
         void RestoreHauls(SimulationState state)
@@ -638,6 +642,9 @@ namespace KardashevAscent.Simulation.Game
                             targets.Add(new StockTarget(r.Tile, r.Material, r.Kg));
             }
             haulBook.Restore(orders, targets, state.NextHaulId);
+            kitTargetTiles.Clear();
+            if (state.Version >= 81 && state.KitTargetTiles != null)
+                foreach (int t in state.KitTargetTiles) if (t >= 0 && t < TileCount) kitTargetTiles.Add(t);
         }
     }
 }
