@@ -103,9 +103,23 @@ namespace KardashevAscent.Simulation.Game
             // Reservation order (decided 2026-11-26): sites under construction and plant inputs are planned first and keep stock back; stock targets are buffers, planned after and never keep stock back
             // from a site (a copper target at the base starved the first outpost kit).
             var wanted = new Dictionary<(int Tile, Material Material), double>();
+            // The sites' own share, with the least dust tolerance of the sites on the tile that owe it (Construction.DustTolerance: a shortfall within it counts as there).
+            var siteOnly = new Dictionary<(int Tile, Material Material), double>();
+            var siteTol = new Dictionary<(int Tile, Material Material), double>();
+            var siteBills = new Dictionary<int, List<MaterialBill>>();   // what each site on a tile still owes
             foreach (var site in Build.Sites())
-                foreach (var (m, kg) in Build.RemainingAt(site.Tile, site.Slot).Items())
+            {
+                MaterialBill owes = Build.RemainingAt(site.Tile, site.Slot);
+                if (!siteBills.TryGetValue(site.Tile, out var bills)) siteBills[site.Tile] = bills = new List<MaterialBill>();
+                bills.Add(owes);
+                foreach (var (m, kg) in owes.Items())
+                {
                     wanted[(site.Tile, m)] = (wanted.TryGetValue((site.Tile, m), out double w) ? w : 0.0) + kg;
+                    siteOnly[(site.Tile, m)] = (siteOnly.TryGetValue((site.Tile, m), out double so) ? so : 0.0) + kg;
+                    double tol = Construction.DustTolerance(site.Bill[m]);
+                    siteTol[(site.Tile, m)] = siteTol.TryGetValue((site.Tile, m), out double st) ? Math.Min(st, tol) : tol;
+                }
+            }
             // An idle plant with a batch waiting wants its input at its tile (what its input buffer already holds counts).
             foreach (RefineryKind kind in new[] { RefineryKind.AluminaPlant, RefineryKind.Electrolyser, RefineryKind.Recycler })
             {
@@ -162,6 +176,34 @@ namespace KardashevAscent.Simulation.Game
                 return h;
             }
 
+            // What the sites on each tile lack now (stock and loads on their way count). A material lacking a real load or more (MinHaulLoadKg) holds the tile's sites back;
+            // smaller lacks never hold each other back (all of them are brought).
+            double SiteLack((int Tile, Material Material) k) =>
+                (siteOnly.TryGetValue(k, out double sn) ? sn : 0.0) - StockAt(k.Tile)[k.Material] - haulBook.InFlightTo(k.Tile, k.Material);
+            var tilesHeldBack = new Dictionary<int, List<Material>>();
+            foreach (var k in siteOnly.Keys)
+                if (SiteLack(k) >= Math.Max(MinHaulLoadKg, siteTol[k]))
+                {
+                    if (!tilesHeldBack.TryGetValue(k.Tile, out var ms)) tilesHeldBack[k.Tile] = ms = new List<Material>();
+                    ms.Add(k.Material);
+                }
+            // True when every site on the tile that owes this material also owes another one that is still lacking: none of them can be paid in full yet.
+            bool HeldByOther((int Tile, Material Material) k)
+            {
+                if (!tilesHeldBack.TryGetValue(k.Tile, out var held) || !siteBills.TryGetValue(k.Tile, out var bills)) return false;
+                bool any = false;
+                foreach (MaterialBill b in bills)
+                {
+                    if (b[k.Material] <= 1e-12) continue;
+                    any = true;
+                    bool other = false;
+                    foreach (var (m, kg) in b.Items())
+                        if (m != k.Material && kg > 1e-12 && held.Contains(m)) { other = true; break; }
+                    if (!other) return false;
+                }
+                return any;
+            }
+
             for (int phase = 0; phase < 2; phase++)
             {
                 var allWanted = new Dictionary<(int Tile, Material Material), double>(siteWanted);
@@ -175,12 +217,16 @@ namespace KardashevAscent.Simulation.Game
                     double lack = need - StockAt(k.Tile)[k.Material] - haulBook.InFlightTo(k.Tile, k.Material);
                     // Only what the depot has room for: a haul into a full store would leave the robot with its cargo.
                     double room = RoomAt(k.Tile, k.Material) - haulBook.InFlightTo(k.Tile, k.Material);
-                    // A site short by under a gram of one material is sent a small load all the same (2026-12-03, Mars): Construction pays only when every material owed is there, so the missing
-                    // sliver held back the grams of the others and the site was never built. The depot takes what it needs; the rest goes back.
-                    if (siteWanted.ContainsKey(k) && lack > SliverKg && lack <= HaulPlanner.DustKg && room > SliverKg)
+                    // The sites' part of the lack is not hauled (2026-12-08, Viridia new game: a 5 g iron top-up every six hours to one tile for a year, ~28,000 robot-hours) when
+                    //  - it is within the dust tolerance: Construction counts the material as there (this replaced the 2 g sliver loads of 2026-12-03), or
+                    //  - it is a top-up under the smallest load (MinHaulLoadKg) and another material is still lacking at the tile: the sites cannot pay in full anyway, and what
+                    //    rusts meanwhile is brought in one load once the other material is there or on its way.
+                    double siteLack = SiteLack(k);
+                    if (siteLack > 0.0)
                     {
-                        demands.Add(new HaulDemand(k.Tile, k.Material, 2.0 * HaulPlanner.DustKg));
-                        continue;
+                        bool withinDust = siteLack <= siteTol[k];
+                        bool heldByOther = siteLack < MinHaulLoadKg && HeldByOther(k);
+                        if (withinDust || heldByOther) lack -= siteLack;
                     }
                     lack = Math.Min(lack, room);
                     if (lack > HaulPlanner.DustKg) demands.Add(new HaulDemand(k.Tile, k.Material, lack));
@@ -261,9 +307,6 @@ namespace KardashevAscent.Simulation.Game
         const double HaulDustKg = 5.0;
 
         const double HaulStaleHours = 24.0;
-
-        /// <summary>Below this a site shortfall is rounding, kg.</summary>
-        const double SliverKg = 1e-9;
 
         bool HaulPickupReachable(HaulOrder o)
         {
@@ -351,6 +394,7 @@ namespace KardashevAscent.Simulation.Game
         void AddHaulTasks(List<WorkTask> tasks)
         {
             if (!LogisticsEnabled) return;
+            dustOrders.Clear();
             int i = 0;
             foreach (HaulOrder o in haulBook.Orders)
             {
@@ -358,6 +402,8 @@ namespace KardashevAscent.Simulation.Game
                 // A robot starts only if the plan still holds: a load not yet picked up whose stops or battery chain failed waits, with its reason.
                 if (o.Stage == 0)
                 {
+                    // under a gram there is nothing to carry: such an order never holds a robot (it leaves the book; a real lack is planned again)
+                    if (o.WreckId == 0 && o.Kg <= HaulPlanner.DustKg && o.RobotId < 0) { dustOrders.Add(o.Id); i++; continue; }
                     HaulPlan plan = PlanHaul(o.FromTile, o.ToTile, o.Kg);
                     // a load planned when the battery could carry more (a warmer hour) that no longer fits: cut it to what fits now (the rest is planned again as a new haul)
                     if (!plan.Feasible && o.WreckId == 0 && o.Kg > MinHaulLoadKg)
@@ -394,7 +440,10 @@ namespace KardashevAscent.Simulation.Game
                 }
                 tasks.Add(HaulTaskOf(o, i++));
             }
+            foreach (int id in dustOrders) haulBook.Remove(id);
         }
+
+        readonly List<int> dustOrders = new List<int>();
 
         // ---- doing the work (called from the field work of a step) ----
 
@@ -414,9 +463,11 @@ namespace KardashevAscent.Simulation.Game
                     if (r == null) continue;
                     double moved = inventories.Move(o.WreckId != 0 ? PlaceId.Wreck(o.WreckId) : PlaceId.Depot(o.FromTile), PlaceId.Cargo(r.Id), o.Material, Math.Min(o.Kg, PayloadKg(r)));
                     Workforce.Release(t);
-                    if (moved <= 1e-9)
+                    if (moved <= HaulPlanner.DustKg)
                     {
-                        haulBook.Remove(o.Id);   // the source ran dry: the demand is planned again
+                        // the source ran dry, or held under a gram: what was picked up goes back and the demand is planned again (a robot never drives off with nothing)
+                        if (moved > 0.0) inventories.Move(PlaceId.Cargo(r.Id), o.WreckId != 0 ? PlaceId.Wreck(o.WreckId) : PlaceId.Depot(o.FromTile), o.Material, moved);
+                        haulBook.Remove(o.Id);
                         continue;
                     }
                     o.Kg = moved;

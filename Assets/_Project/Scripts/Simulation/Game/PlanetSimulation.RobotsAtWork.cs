@@ -61,13 +61,13 @@ namespace KardashevAscent.Simulation.Game
             return tasks;
         }
 
-        /// <summary>True when the stock holds some of every material a site still needs (what is left of its bill, not the whole bill).</summary>
+        /// <summary>True when the stock holds some of every material a site still needs (what is left of its bill, not the whole bill); a material owed within its dust tolerance does not count.</summary>
         bool CanAdvance(MaterialBill bill, double share, MaterialStock stock)
         {
             if (Construction.OnlyDustLeft(bill, share)) return true;   // dust is not waited for: Pay counts it as paid
             double left = 1.0 - share;
             foreach (var (m, kg) in bill.Items())
-                if (kg * left > 1e-9 && stock[m] <= 1e-9) return false;
+                if (kg * left > Construction.DustTolerance(kg) && stock[m] <= 1e-9) return false;
             return true;
         }
 

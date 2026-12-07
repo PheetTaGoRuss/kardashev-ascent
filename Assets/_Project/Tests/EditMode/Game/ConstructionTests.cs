@@ -86,12 +86,11 @@ namespace KardashevAscent.Simulation.Tests.Game
         public void Pay_OnlyDustLeft_CountsAsPaidInFull_EvenWithNothingInStock()
         {
             // A share of 1 - 1e-7 owes 0.1 g of the 1000 kg of iron: more than the billionth tolerance, less than a gram.
-            // It must not wait for that dust (the bot found batteries held in the queue for years, 2026-12-02).
+            // It must not wait for that dust (the bot found batteries held in the queue for years, 2026-12-02). Since 2026-12-08 such a site
+            // is paid in full by the payment itself (the shortfall is within the dust tolerance); OnlyDustLeft still finishes sites saved that way.
             var c = new Construction();
             c.Start(1, 0, Bill(1000.0, 10.0), 5.0);
             c.Pay(Stock(1000.0 * (1.0 - 1e-7), 10.0), null);
-            Assert.Less(c.MaterialShare(1, 0), 1.0 - 1e-9, "the setup leaves dust owing");
-            c.Pay(Stock(0.0, 0.0), null);
             Assert.AreEqual(1.0, c.MaterialShare(1, 0), 0.0);
             Assert.AreEqual(0.0, c.RemainingAt(1, 0).TotalKg, 0.0);
             Assert.IsTrue(Construction.OnlyDustLeft(Bill(1000.0, 10.0), 1.0 - 1e-7));
@@ -99,17 +98,31 @@ namespace KardashevAscent.Simulation.Tests.Game
         }
 
         [Test]
-        public void Pay_ASolarPanelPaidTo99995_IsPaidInFull_ThoughGramsAreOwed()
+        public void Pay_ASolarPanelShortByGrams_IsPaidInFull()
         {
             // Mars bot, 2026-12-03: eight sites paid to 0.99995 owed 2 to 13 g of rock and iron, which no haul under the 5 kg minimum brings;
-            // none was open work and nothing was built for two years. Grams over the one-gram dust, under a ten-thousandth of the bill.
+            // none was open work and nothing was built for two years. Grams over the one-gram dust, under a ten-thousandth of the bill: paid in full.
             var c = new Construction();
             c.Start(1, 0, Bill(1035.0, 103.5), 5.0);
-            c.Pay(Stock(1035.0 * (1.0 - 5e-5), 103.5), null);
-            Assert.Greater(1035.0 * (1.0 - c.MaterialShare(1, 0)), Construction.DustKg, "the setup owes more than a gram");
-            c.Pay(Stock(0.0, 0.0), null);
+            Assert.Greater(1035.0 * 5e-5, Construction.DustKg, "the stock is short by more than a gram");
+            var stock = Stock(1035.0 * (1.0 - 5e-5), 103.5);
+            c.Pay(stock, null);
             Assert.AreEqual(1.0, c.MaterialShare(1, 0), 0.0);
+            Assert.AreEqual(0.0, stock[Material.Iron], 1e-12, "all the iron there is taken");
             Assert.IsTrue(Construction.OnlyDustLeft(Bill(1035.0, 103.5), 1.0 - 5e-5));
+        }
+
+        [Test]
+        public void Pay_AShortfallOverTheDustTolerance_StillPaysOnlyItsShare()
+        {
+            // the tolerance is a ten-thousandth of the bill (at least a gram): a site short by a tenth of a percent pays 99.9 % and owes the rest
+            var c = new Construction();
+            c.Start(1, 0, Bill(1000.0, 10.0), 5.0);
+            c.Pay(Stock(999.0, 10.0), null);
+            Assert.AreEqual(0.999, c.MaterialShare(1, 0), 1e-9);
+            Assert.AreEqual(1.0, c.RemainingAt(1, 0)[Material.Iron], 1e-9);
+            Assert.AreEqual(0.1, Construction.DustTolerance(1000.0), 1e-12);
+            Assert.AreEqual(Construction.DustKg, Construction.DustTolerance(1.0), 0.0, "never under a gram");
         }
 
         [Test]
