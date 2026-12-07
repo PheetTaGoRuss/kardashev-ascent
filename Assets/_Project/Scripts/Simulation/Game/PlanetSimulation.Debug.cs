@@ -22,6 +22,16 @@ namespace KardashevAscent.Simulation.Game
                 Grid.Battery.SetStored(Grid.Battery.CapacityWh);
         }
 
+        /// <summary>Tests: set a tile's depot stock of a material (as if delivered, or rusted away).</summary>
+        internal void SetDepotKgForTests(int tileId, Material material, double kg)
+        {
+            MaterialStock s = StockAt(tileId);
+            using (s.Because(Resources.MassReason.Debug)) { s.Set(material, kg); }
+        }
+
+        /// <summary>Tests: put a haul order in the book as if planned. Returns its id.</summary>
+        internal int AddHaulOrderForTests(int from, int to, Material material, double kg) => haulBook.Add(from, to, material, kg).Id;
+
         /// <summary>Set the milestone count (tests about what milestones unlock).</summary>
         internal void SetMilestonesForTests(int milestones) => MilestonesReached = milestones;
 

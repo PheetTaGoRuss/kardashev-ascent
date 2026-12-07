@@ -190,6 +190,13 @@ namespace KardashevAscent.Simulation.Game
         /// the bot built nothing for the last two of five years with the first eight sites of the queue stuck that way (2026-12-03).</summary>
         public const double DustShare = 1e-4;
 
+        /// <summary>
+        /// How short of a material a site may be and still count it as all there, kg: a gram, or a ten-thousandth of the bill's <paramref name="billKg"/> of it, whichever is more
+        /// (the same tolerance as <see cref="DustShare"/>, per material). Depot iron that rusts a few grams while a site waits for its rock is not hauled again for those grams (Viridia
+        /// new game, 2026-12-08: a 5 g top-up every six hours to one tile, about 28,000 robot-hours in a year); the site pays in full with what is there.
+        /// </summary>
+        public static double DustTolerance(double billKg) => Math.Max(DustKg, DustShare * billKg);
+
         /// <summary>Whether what a site still owes is only dust: every material under <see cref="DustKg"/>, or the share within <see cref="DustShare"/> of 1.</summary>
         public static bool OnlyDustLeft(MaterialBill bill, double share)
         {
@@ -221,18 +228,19 @@ namespace KardashevAscent.Simulation.Game
                 }
                 // The same share of everything still needed, as much as the scarcest material allows.
                 double left = 1.0 - s.Share;
+                // A material short by no more than its dust tolerance counts as all there (it is taken as far as it goes).
                 double f = 1.0;
                 foreach (var (m, kg) in s.Bill.Items())
                 {
                     double need = kg * left;
-                    if (need > 1e-12)
+                    if (need > 1e-12 && stock[m] < need - DustTolerance(kg))
                         f = Math.Min(f, stock[m] / need);
                 }
                 if (f > 1e-12)
                 {
                     f = Math.Min(1.0, f);
                     foreach (var (m, kg) in s.Bill.Items())
-                        using (stock.Because(Resources.MassReason.SitePaid)) stock.Take(m, kg * left * f);
+                        using (stock.Because(Resources.MassReason.SitePaid)) stock.Take(m, Math.Min(stock[m], kg * left * f));
                     s.Share = f >= 1.0 - 1e-12 ? 1.0 : s.Share + left * f;
                     // A share within a billionth of 1 is paid in full: the same tolerance the finish check below uses. Before, a site paid to
                     // 1 - 1e-11 (the scarcest pile a hair short, as when a little lithium had reacted) counted as paid here but not for the

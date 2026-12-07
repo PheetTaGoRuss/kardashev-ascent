@@ -32,12 +32,13 @@ namespace KardashevAscent.Simulation.Tests.Game
             double eps = 0.0005 / bill[Material.Lithium];   // leaves half a gram of lithium, and more than a gram of what the bill has more of
             var given = new MaterialStock();
             foreach (var (m, kg) in bill.Items()) given.Add(m, kg * (1.0 - eps));
+            Assert.IsTrue(bill.Items().Any(i => i.Kg * eps > 2e-3), "something else is short by more than a gram");
+            // since 2026-12-08 the shortfall is within the dust tolerance of each material: the payment covers it, no sliver is hauled
+            Assert.IsTrue(bill.Items().All(i => i.Kg * eps <= Construction.DustTolerance(i.Kg)), "the setup is within the tolerance");
             sim.Build.Pay(_ => given, key => key.Tile == near);
-            MaterialBill owed = sim.Build.RemainingAt(near, 0);
-            Assert.AreEqual(0.0005, owed[Material.Lithium], 1e-7);
-            Assert.IsTrue(owed.Items().Any(i => i.Kg > 2e-3), "something else is owed by more than a gram");
             foreach (Robot r in sim.Workforce.Robots) sim.Workforce.Resume(r.GroupId);
             for (int h = 0; h < 600 && sim.IsUnderConstruction(near, 0); h++) sim.Tick(1.0);
+            Assert.IsFalse(sim.HaulOrders().Any(o => o.To == near && o.Kg < 1.0), "no gram hauls");
             Assert.IsFalse(sim.IsUnderConstruction(near, 0), "left: " + (sim.IsUnderConstruction(near, 0) ? string.Join(", ", sim.Build.RemainingAt(near, 0).Items().Select(i => $"{i.Material} {i.Kg:R} (tile {sim.KgAt(near, i.Material):R})")) : ""));
         }
 
