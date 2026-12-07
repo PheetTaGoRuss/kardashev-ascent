@@ -106,13 +106,9 @@ namespace KardashevAscent.Simulation.Game
             // The sites' own share, with the least dust tolerance of the sites on the tile that owe it (Construction.DustTolerance: a shortfall within it counts as there).
             var siteOnly = new Dictionary<(int Tile, Material Material), double>();
             var siteTol = new Dictionary<(int Tile, Material Material), double>();
-            var siteBills = new Dictionary<int, List<MaterialBill>>();   // what each site on a tile still owes
             foreach (var site in Build.Sites())
             {
-                MaterialBill owes = Build.RemainingAt(site.Tile, site.Slot);
-                if (!siteBills.TryGetValue(site.Tile, out var bills)) siteBills[site.Tile] = bills = new List<MaterialBill>();
-                bills.Add(owes);
-                foreach (var (m, kg) in owes.Items())
+                foreach (var (m, kg) in Build.RemainingAt(site.Tile, site.Slot).Items())
                 {
                     wanted[(site.Tile, m)] = (wanted.TryGetValue((site.Tile, m), out double w) ? w : 0.0) + kg;
                     siteOnly[(site.Tile, m)] = (siteOnly.TryGetValue((site.Tile, m), out double so) ? so : 0.0) + kg;
@@ -176,33 +172,9 @@ namespace KardashevAscent.Simulation.Game
                 return h;
             }
 
-            // What the sites on each tile lack now (stock and loads on their way count). A material lacking a real load or more (MinHaulLoadKg) holds the tile's sites back;
-            // smaller lacks never hold each other back (all of them are brought).
+            // What the sites on a tile lack now (stock and loads on their way count).
             double SiteLack((int Tile, Material Material) k) =>
                 (siteOnly.TryGetValue(k, out double sn) ? sn : 0.0) - StockAt(k.Tile)[k.Material] - haulBook.InFlightTo(k.Tile, k.Material);
-            var tilesHeldBack = new Dictionary<int, List<Material>>();
-            foreach (var k in siteOnly.Keys)
-                if (SiteLack(k) >= Math.Max(MinHaulLoadKg, siteTol[k]))
-                {
-                    if (!tilesHeldBack.TryGetValue(k.Tile, out var ms)) tilesHeldBack[k.Tile] = ms = new List<Material>();
-                    ms.Add(k.Material);
-                }
-            // True when every site on the tile that owes this material also owes another one that is still lacking: none of them can be paid in full yet.
-            bool HeldByOther((int Tile, Material Material) k)
-            {
-                if (!tilesHeldBack.TryGetValue(k.Tile, out var held) || !siteBills.TryGetValue(k.Tile, out var bills)) return false;
-                bool any = false;
-                foreach (MaterialBill b in bills)
-                {
-                    if (b[k.Material] <= 1e-12) continue;
-                    any = true;
-                    bool other = false;
-                    foreach (var (m, kg) in b.Items())
-                        if (m != k.Material && kg > 1e-12 && held.Contains(m)) { other = true; break; }
-                    if (!other) return false;
-                }
-                return any;
-            }
 
             for (int phase = 0; phase < 2; phase++)
             {
@@ -217,17 +189,11 @@ namespace KardashevAscent.Simulation.Game
                     double lack = need - StockAt(k.Tile)[k.Material] - haulBook.InFlightTo(k.Tile, k.Material);
                     // Only what the depot has room for: a haul into a full store would leave the robot with its cargo.
                     double room = RoomAt(k.Tile, k.Material) - haulBook.InFlightTo(k.Tile, k.Material);
-                    // The sites' part of the lack is not hauled (2026-12-08, Viridia new game: a 5 g iron top-up every six hours to one tile for a year, ~28,000 robot-hours) when
-                    //  - it is within the dust tolerance: Construction counts the material as there (this replaced the 2 g sliver loads of 2026-12-03), or
-                    //  - it is a top-up under the smallest load (MinHaulLoadKg) and another material is still lacking at the tile: the sites cannot pay in full anyway, and what
-                    //    rusts meanwhile is brought in one load once the other material is there or on its way.
+                    // The sites' part of the lack is not hauled while it is within the dust tolerance: Construction counts the material as there (2026-12-08, Viridia new game: a 5 g
+                    // iron top-up every six hours to one tile for a year, ~28,000 robot-hours; this replaced the 2 g sliver loads of 2026-12-03). Holding small top-ups back while
+                    // another material was missing was tried and dropped: in record-built Viridia runs it left 2 of 3 colonies stalled under 20 panels for a year.
                     double siteLack = SiteLack(k);
-                    if (siteLack > 0.0)
-                    {
-                        bool withinDust = siteLack <= siteTol[k];
-                        bool heldByOther = siteLack < MinHaulLoadKg && HeldByOther(k);
-                        if (withinDust || heldByOther) lack -= siteLack;
-                    }
+                    if (siteLack > 0.0 && siteLack <= siteTol[k]) lack -= siteLack;
                     lack = Math.Min(lack, room);
                     if (lack > HaulPlanner.DustKg) demands.Add(new HaulDemand(k.Tile, k.Material, lack));
                 }

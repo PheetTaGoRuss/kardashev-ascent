@@ -12,7 +12,7 @@ namespace KardashevAscent.Simulation.Tests.Game
     /// <summary>
     /// The zero-gram haul loop (Viridia new game from the record, landing 1805, 2026-12-08): a site's depot held its iron but no rock; the iron rusted a few grams at a
     /// time and each loss sent a 5 g haul from the base, every six hours for a year (490 orders, ~28,000 robot-hours). The rules: a haul under a gram never holds a robot;
-    /// no small top-up goes to a site still missing a real load of another material; a shortfall within the dust tolerance counts as there.
+    /// a shortfall within the dust tolerance counts as there and is not hauled.
     /// </summary>
     public class ZeroGramHaulTests
     {
@@ -76,31 +76,6 @@ namespace KardashevAscent.Simulation.Tests.Game
         }
 
         [Test]
-        public void ASiteMissingItsRock_IsNotToppedUpWithIron_UntilTheRockComes_ThenFinishes()
-        {
-            var sim = Make(out int near);
-            NoRock(sim);
-            foreach (Robot r in sim.Workforce.Robots) sim.Workforce.SetRobotPriorityOverride(r.Id, TaskKind.Mine, TaskPriority.Disabled);
-            MaterialBill bill = PanelWaitingForRock(sim, near, 1.0, withRock: false);
-            Assert.Greater(1.0, Construction.DustTolerance(bill[Material.Iron]), "a kilogram short is more than the tolerance");
-            for (int h = 0; h < 72; h++)
-            {
-                sim.Tick(1.0);
-                Assert.IsFalse(sim.HaulOrders().Any(o => o.To == near && o.Material == Material.Iron), $"hour {h}: no iron top-up while the rock is missing");
-            }
-            // the rock comes: it is hauled, the kilogram of iron with it, and the panel is built
-            sim.Materials.Add(Material.Rock, 20000.0);
-            bool ironSent = false;
-            for (int h = 0; h < 2000 && sim.IsUnderConstruction(near, 0); h++)
-            {
-                sim.Tick(1.0);
-                ironSent |= sim.HaulOrders().Any(o => o.To == near && o.Material == Material.Iron);
-            }
-            Assert.IsTrue(ironSent, "the iron top-up went once the rock was on its way");
-            Assert.IsFalse(sim.IsUnderConstruction(near, 0), "left: " + (sim.IsUnderConstruction(near, 0) ? string.Join(", ", sim.Build.RemainingAt(near, 0).Items().Select(i => $"{i.Material} {i.Kg:0.000} (tile {sim.KgAt(near, i.Material):0.000})")) : ""));
-        }
-
-        [Test]
         public void ASiteShortByRustedGrams_WithinTheTolerance_IsNotSentAHaul_AndFinishes()
         {
             var sim = Make(out int near);
@@ -117,34 +92,21 @@ namespace KardashevAscent.Simulation.Tests.Game
             Assert.IsFalse(sim.IsUnderConstruction(near, 0), "the panel is built with what is there");
         }
 
+
         [Test]
-        public void TwoSitesOnATile_TheOneNotHeldBack_StillGetsItsSmallLoad()
+        public void ASiteWaitingForRock_IsNotSentTheGramsOfIronThatRustedAway()
         {
+            // the trace: the depot holds the site's iron but no rock comes; a few grams of the iron rust away
             var sim = Make(out int near);
-            sim.Materials.Set(Material.Copper, 0.0);   // no copper anywhere, nor aluminium (which stands in for it): the panel waits for it
-            sim.Materials.Set(Material.Aluminium, 0.0);
-            Assert.IsTrue(sim.PlacePanel(near, 0, 0.3, Math.PI));
-            MaterialBill panel = sim.Build.RemainingAt(near, 0);
-            Assert.GreaterOrEqual(panel[Material.Copper], PlanetSimulation.MinHaulLoadKg, "the panel owes a real load of copper");
-            foreach (var (m, kg) in panel.Items())
-                if (m != Material.Copper) sim.SetDepotKgForTests(near, m, kg);
-            // a battery yard on the same tile owes no copper; it is a kilogram short of lithium (which the panel does not owe), and that must still be brought
-            Assert.IsTrue(sim.PlaceBattery(near, 1));
-            MaterialBill yard = sim.Build.RemainingAt(near, 1);
-            Assert.AreEqual(0.0, yard[Material.Copper], 0.0, "the yard owes no copper");
-            Assert.AreEqual(0.0, panel[Material.Lithium], 0.0, "the panel owes no lithium");
-            Assert.Greater(yard[Material.Lithium], 1.0, "the yard owes lithium");
-            foreach (var (m, kg) in yard.Items())
-                sim.SetDepotKgForTests(near, m, sim.KgAt(near, m) + (m == Material.Lithium ? kg - 1.0 : kg));
-            bool sent = false;
-            for (int h = 0; h < 600 && sim.IsUnderConstruction(near, 1); h++)
+            NoRock(sim);
+            foreach (Robot r in sim.Workforce.Robots) sim.Workforce.SetRobotPriorityOverride(r.Id, TaskKind.Mine, TaskPriority.Disabled);
+            MaterialBill bill = PanelWaitingForRock(sim, near, 0.005, withRock: false);
+            Assert.Greater(Construction.DustTolerance(bill[Material.Iron]), 0.005, "five grams are within the tolerance of the panel's iron");
+            for (int h = 0; h < 72; h++)
             {
                 sim.Tick(1.0);
-                sent |= sim.HaulOrders().Any(o => o.To == near && o.Material == Material.Lithium);
+                Assert.IsFalse(sim.HaulOrders().Any(o => o.To == near && o.Material == Material.Iron), $"hour {h}: no haul for rusted grams of iron");
             }
-            Assert.IsTrue(sent, "the yard's lithium was sent");
-            Assert.IsFalse(sim.IsUnderConstruction(near, 1), "the yard is built though the panel still waits for copper");
-            Assert.IsTrue(sim.IsUnderConstruction(near, 0), "the panel still waits for copper");
         }
     }
 }
