@@ -358,12 +358,12 @@ namespace KardashevAscent.AdvisorTests
             sim.Tick(1.0);
             Assert.IsTrue(sim.IsUnderConstruction(sim.BaseTileId, slot));
             bool owesCopper = sim.ConstructionRemainingAt(sim.BaseTileId, slot)[Material.Copper] > 1e-9;   // the lander's refinery kit can pay the first cell
+            if (!owesCopper) return;   // paid in stock: "being built: wait" is true
             foreach (var a in new[] { SitesShortAdvice.CopperStep(sim, sim.BaseTileId, 10.0, _ => { }, null, null), Card(sim) })
             {
                 TestContext.WriteLine($"{a?.Text} [{a?.ButtonLabel}]");
                 Assert.IsFalse(a != null && a.ButtonAction == null && a.Text.Contains("being built: wait"), a?.Text);
             }
-            if (!owesCopper) return;
             var c = SitesShortAdvice.CopperStep(sim, sim.BaseTileId, 10.0, _ => { }, null, null);
             HasRealButton(c);
             StringAssert.Contains("stuck: owes copper", c.Text);
