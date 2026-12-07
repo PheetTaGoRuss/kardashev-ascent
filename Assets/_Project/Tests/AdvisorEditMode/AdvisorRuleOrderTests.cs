@@ -379,8 +379,9 @@ namespace KardashevAscent.AdvisorTests
             for (int h = 0; h < 30 && sim.HoursSinceBrownout < sim.DayLengthHours; h++) sim.Tick(1.0);
             Empty(sim, Material.Copper, Material.Aluminium);
             var a = SitesShortAdvice.CopperStep(sim, sim.BaseTileId, 10.0, _ => { }, null, null);
-            TestContext.WriteLine($"{a?.Text} [{a?.ButtonLabel}|{a?.SecondaryLabel}]");
-            Assert.IsNotNull(a);
+            string why = $"plants={sim.RefineryCount(PlanetSimulation.KindOf(BuildingType.AluminaPlant))} sinceBrownout={sim.HoursSinceBrownout:0} blockers="
+                + string.Join(",", Refining.All.Where(r => r.Output == Material.Alumina).Select(r => sim.RefineBlocker(r.Process) ?? "none"));
+            Assert.IsNotNull(a, why);
             Assert.IsTrue(a.ButtonLabel == "Queue alumina" || a.SecondaryLabel == "Queue alumina", a.Text);
             int queued = sim.RefineQueue.Count();
             (a.ButtonLabel == "Queue alumina" ? a.ButtonAction : a.SecondaryAction)();
