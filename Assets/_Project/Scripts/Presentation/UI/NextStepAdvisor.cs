@@ -107,10 +107,20 @@ namespace KardashevAscent.Presentation.UI
         }
 
         /// <summary>The battery step when the capacity is short of the goal: the waiting yard sites first, else a new yard or its missing material. Null when neither can be pressed.</summary>
-        static Advice NightStep(IPlanetSimulation sim, string head, Advice other, Action showStorage, Action<int> selectTile)
+        /// <summary>Days within which a battery yard must be payable for batteries to lead the milestone card.</summary>
+        public const double YardPayableDays = 5.0;
+
+        static Advice NightStep(IPlanetSimulation sim, string head, Advice other, Action showStorage, Action<int> selectTile, out Advice supply)
         {
+            supply = null;
             if (sim.BatteryCapacityWh >= NightGoalWh(sim)) return null;
             string why = $" Batteries hold {sim.BatteryCapacityWh / 1e6:0} MWh; a night at the target needs about {NightGoalWh(sim) / 1e6:0} MWh.";
+            if (!YardPayableSoon(sim, out double shortLi, out double days))
+            {
+                // batteries can't be paid soon: panels lead, and the card names the supply step that would pay a yard
+                supply = YardSupply(sim, shortLi, days, selectTile);
+                return null;
+            }
             if (SitesShortAdvice.WaitingYards(sim, selectTile) is Advice yards)
             {
                 yards.Text = head + why + yards.Text;
@@ -120,6 +130,67 @@ namespace KardashevAscent.Presentation.UI
             if (showStorage != null && CanBuildNow(sim, BuildingType.Battery))
                 return new Advice { Text = head + why + " Build battery yards.", ButtonLabel = "Storage", ButtonAction = showStorage };
             return null;
+        }
+
+        /// <summary>
+        /// True when one battery yard's lithium can be paid within <see cref="YardPayableDays"/>: from lithium in stock, sodium in stock (the stand-in) or sodium batches
+        /// already running or queued. Sites that already wait take first call on it. Out: the lithium still short, and days to cover it at the present sodium rate (or
+        /// infinity when no sodium is being made).
+        /// </summary>
+        public static bool YardPayableSoon(IPlanetSimulation sim, out double shortLi, out double days)
+        {
+            double yard = sim.BuildBill(BuildingType.Battery)?[Material.Lithium] ?? 0.0, owed = 0.0;
+            foreach (BuildingRecord r in sim.CaptureState().Buildings)
+                if (r.Type == BuildingType.Battery && r.UnderConstruction) owed += sim.ConstructionRemainingAt(r.Tile, r.Slot)[Material.Lithium];
+            double ratio = StandIns.SodiumPerLithiumKg > 0.0 ? StandIns.SodiumPerLithiumKg : 1.0;
+            double have = sim.Materials[Material.Lithium] + sim.Materials[Material.Sodium] / ratio;
+            shortLi = Math.Max(0.0, (owed > 1e-9 ? owed : yard) - have);
+            if (shortLi <= 1e-9) { days = 0.0; return true; }
+            double rate = SodiumPerDayKg(sim) / ratio;
+            days = rate > 0.0 ? shortLi / rate : double.PositiveInfinity;
+            return days <= YardPayableDays;
+        }
+
+        /// <summary>Sodium the batches running and queued make per day, kg (a queued batch counts at the rate it will run).</summary>
+        public static double SodiumPerDayKg(IPlanetSimulation sim)
+        {
+            double day = sim.DayLengthHours > 0.0 ? sim.DayLengthHours : 24.0, kg = 0.0;
+            bool running = false;
+            foreach (RefineBatchRecord rb in sim.CaptureState().RefineBatches)
+            {
+                RefineRecipe r = Refining.Of(rb.Process);
+                if (r.Output == Material.Sodium && r.Hours > 0.0) { kg += r.OutputKg / r.Hours * day; running = true; }
+            }
+            if (!running)
+                foreach (RefineProcess q in sim.RefineQueue)
+                {
+                    RefineRecipe r = Refining.Of(q);
+                    if (r.Output == Material.Sodium && r.Hours > 0.0) { kg = r.OutputKg / r.Hours * day; break; }
+                }
+            return kg;
+        }
+
+        /// <summary>The step that would pay a battery yard (mine salt, queue sodium, another cell when the cells are busy), with an ETA. Null when there is none.</summary>
+        static Advice YardSupply(IPlanetSimulation sim, double shortLi, double days, Action<int> selectTile)
+        {
+            string eta = double.IsPositiveInfinity(days) ? " No sodium is being made." : $" Sodium for a yard in about {Math.Ceiling(days):0} days.";
+            string lead = $"Battery yards wait for supply ({MassText(shortLi)} lithium or its sodium).{eta}";
+            if (sim.RefineryCount(PlanetSimulation.KindOf(BuildingType.Electrolyser)) > 0 && RefineryLoad.SecondJustified(sim, BuildingType.Electrolyser))
+                return new Advice { Text = lead + " The electrolysis cell is busy: build another." };
+            Advice step = SitesShortAdvice.LithiumStep(sim, sim.BaseTileId, shortLi, selectTile, null, null);
+            if (step == null) return new Advice { Text = lead };
+            return new Advice { Text = lead + step.Text, ButtonLabel = step.ButtonLabel, ButtonAction = step.ButtonAction };
+        }
+
+        /// <summary>The battery supply step rides along with the card: second line, and its button when the card has a free slot.</summary>
+        static Advice WithSupply(Advice card, Advice supply)
+        {
+            if (card == null || supply == null) return card;
+            card.Text += "\n" + supply.Text;
+            if (supply.ButtonAction == null) return card;
+            if (card.ButtonAction == null) { card.ButtonLabel = supply.ButtonLabel; card.ButtonAction = supply.ButtonAction; }
+            else if (card.SecondaryAction == null) { card.SecondaryLabel = supply.ButtonLabel; card.SecondaryAction = supply.ButtonAction; }
+            return card;
         }
 
         /// <summary>Aluminium the batches running now make per day, kg.</summary>
@@ -164,10 +235,10 @@ namespace KardashevAscent.Presentation.UI
                 foreach (var w in sim.WireLinks())
                     if (!w.Built && (w.From == tile || w.To == tile)) { to = w.From == tile ? w.To : w.From; break; }
                 a.Text += "\n" + LineWait(sim, tile, slot, to, owed);
-                if (a.ButtonAction != null && a.SecondaryAction == null && !CopperComing(sim))
+                if (a.ButtonAction != null && a.SecondaryAction == null && !CopperComing(sim) && DestructiveGuard.CanOffer(sim, tile, slot))
                 {
                     a.SecondaryLabel = $"Cancel line to tile {to} ({MassText(owed)} Cu)";
-                    a.SecondaryAction = () => { if (sim.IsUnderConstruction(tile, slot)) sim.RemoveBuilding(tile, slot); };
+                    a.SecondaryAction = () => DestructiveGuard.CancelSite(sim, tile, slot, false);
                 }
                 break;
             }
@@ -183,6 +254,9 @@ namespace KardashevAscent.Presentation.UI
         /// before stays as a second line and a second button.
         /// </summary>
         static Advice MilestoneCard(IPlanetSimulation sim, Advice other, Action showStorage, Action buildPanels, Action<int> selectTile)
+            => WithSupply(MilestoneBody(sim, other, showStorage, buildPanels, selectTile, out Advice supply), supply);
+
+        static Advice MilestoneBody(IPlanetSimulation sim, Advice other, Action showStorage, Action buildPanels, Action<int> selectTile, out Advice supply)
         {
             int n = sim.MilestonesReached, home = sim.BaseTileId;
             double target = Kardashev.PowerForMilestone(n + 1, sim.TypeITargetW);
@@ -190,9 +264,9 @@ namespace KardashevAscent.Presentation.UI
             double day = sim.DayLengthHours > 0.0 ? sim.DayLengthHours : 24.0;
             string step = null, label = null;
             Action action = null;
-            if (NightStep(sim, head, other, showStorage, selectTile) is Advice night)
+            if (NightStep(sim, head, other, showStorage, selectTile, out supply) is Advice night)
                 return night;
-            if (sim.HoursSinceBrownout < day && showStorage != null && CanBuildNow(sim, BuildingType.Battery))
+            if (sim.HoursSinceBrownout < day && supply == null && showStorage != null && CanBuildNow(sim, BuildingType.Battery))
             {
                 step = "A brownout in the last day stops the colony growing: build battery yards.";
                 label = "Storage"; action = showStorage;
