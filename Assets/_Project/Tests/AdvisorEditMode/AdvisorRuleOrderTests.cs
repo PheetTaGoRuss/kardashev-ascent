@@ -212,5 +212,184 @@ namespace KardashevAscent.AdvisorTests
             HasRealButton(a);
             StringAssert.StartsWith("Survey", a.ButtonLabel);
         }
+
+        [Test]
+        public void AChargerNearWork_RidesAlongWithThePanelStep_OrTakesTheMainSlotWhenPanelsCannotBePlaced()
+        {
+            var sim = NewMars();
+            sim.DebugAddMaterials(5000.0);
+            int home = sim.BaseTileId, w = Sphere(sim).Neighbors[home].First(n => !sim.GetTile(n).IsWater && sim.IsOpenGround(n));
+            sim.AddChargeDrive(w, home, 100.0, 1000.0);   // robots spend 10 % of their time driving between work there and the base charger
+            ChargerNearWork near = sim.ChargerNearWorkAdvice();
+            Assert.AreEqual(ChargerNearWorkKind.PowerLine, near.Kind, "the simulation advises a charger near work (the wired grid does not reach the work tile yet)");
+            // a new landing: the card's own step (batteries after the landing day) and the idle robots come first
+            var a = Card(sim);
+            StringAssert.DoesNotContain(near.Text, a.Text, "a higher rule fires: no charger line");
+            // the colony growing into its power: the idle robots still come first
+            sim.Colony.Restore(1e6, 1000.0, 50e6, 0.0, 0.0);
+            Assert.IsTrue(sim.IsColonyGrowing);
+            sim.Grid.Battery.AddCapacity(NextStepAdvisor.NightGoalWh(sim));   // a night is covered: the battery step (3a) stays quiet
+            a = Card(sim);
+            StringAssert.Contains("growing", a.Text);
+            StringAssert.DoesNotContain(near.Text, a.Text, "idle robots outrank it");
+            a.ButtonAction();   // the robots go to work
+
+            // (a) rule 11's panel button can succeed: panels stay the main line and button, the charger is the second, and both buttons work
+            bool placed = false;
+            void Panel() { placed = NextStepAdvisor.FreeSpot(sim, BuildingType.SolarPanel, out int t, out int s) && sim.PlacePanel(t, s, 0.3, Math.PI); }
+            a = NextStepAdvisor.Evaluate(sim, home, _ => { }, () => { }, () => { }, () => { }, Panel, () => { }, _ => { });
+            HasRealButton(a);
+            StringAssert.Contains("growing", a.Text);
+            StringAssert.Contains("more solar panel", a.Text);
+            StringAssert.Contains("Also: " + near.Text, a.Text);
+            Assert.AreEqual("Solar panel", a.ButtonLabel);
+            Assert.IsNotNull(a.SecondaryAction, "the charger's button is the second");
+            StringAssert.StartsWith("Wire", a.SecondaryLabel);
+            a.ButtonAction();
+            Assert.IsTrue(placed, "the panel button places a panel");
+            int links = sim.WireLinks().Count();
+            a.SecondaryAction();
+            Assert.Greater(sim.WireLinks().Count(), links, "the second button orders the power line toward the work tile");
+
+            // (b) rule 11's button cannot succeed (no panel placer): the charger takes the main slot
+            var sim2 = NewMars();
+            sim2.DebugAddMaterials(5000.0);
+            sim2.AddChargeDrive(w, home, 100.0, 1000.0);
+            sim2.Colony.Restore(1e6, 1000.0, 50e6, 0.0, 0.0);
+            sim2.Grid.Battery.AddCapacity(NextStepAdvisor.NightGoalWh(sim2));
+            Card(sim2).ButtonAction();   // the robots go to work
+            near = sim2.ChargerNearWorkAdvice();
+            a = NextStepAdvisor.Evaluate(sim2, home, _ => { }, () => { }, () => { }, () => { }, null, () => { }, _ => { });
+            HasRealButton(a);
+            StringAssert.Contains(near.Text, a.Text);
+            StringAssert.DoesNotContain("Also:", a.Text);
+            StringAssert.DoesNotContain("more solar panel", a.Text);
+            links = sim2.WireLinks().Count();
+            a.ButtonAction();
+            Assert.Greater(sim2.WireLinks().Count(), links, "the power line toward the work tile is ordered");
+        }
+
+        /// <summary>All material every site still owes, kg.</summary>
+        static double Owed(PlanetSimulation sim)
+        {
+            double kg = 0.0;
+            foreach (BuildingRecord r in sim.CaptureState().Buildings)
+                if (r.UnderConstruction)
+                    foreach (Material m in Enum.GetValues(typeof(Material))) kg += sim.ConstructionRemainingAt(r.Tile, r.Slot)[m];
+            return kg;
+        }
+
+        static bool Destructive(string label) => label != null && (label.StartsWith("Cancel") || label.StartsWith("Salvage") || label.StartsWith("Confirm salvage") || label.StartsWith("Reorder"));
+
+        [Test]
+        public void ADestructiveButton_IsOfferedOncePerSite_AndNeverLeavesMoreOwed()
+        {
+            var sim = NewMars();
+            int home = sim.BaseTileId;
+            int slot = Place(sim, BuildingType.ChargingStation, s => sim.PlaceChargingStation(home, s));
+            for (int h = 0; h < 48 && sim.ConstructionRemainingAt(home, slot)[Material.Copper] >= sim.BuildBill(BuildingType.ChargingStation)[Material.Copper] - 1e-6; h++) sim.Tick(1.0);
+            Empty(sim, Material.Copper, Material.Aluminium);
+            var plan = DeadEndPlan.For(sim);
+            Assert.IsNotNull(plan);
+            Assert.IsTrue(DestructiveGuard.CanOffer(sim, plan.Tile, plan.Slot));
+            double before = Owed(sim);
+            DestructiveGuard.CancelSite(sim, plan.Tile, plan.Slot, true);
+            Assert.LessOrEqual(Owed(sim), before + 1e-6, "a cancel never leaves more owed");
+            Assert.IsFalse(DestructiveGuard.CanOffer(sim, plan.Tile, plan.Slot), "once per site");
+            // the same site again (the player rebuilds it): the advice never offers to destroy it a second time
+            Assert.IsTrue(sim.PlaceChargingStation(home, slot));
+            sim.Tick(1.0);
+            Empty(sim, Material.Copper, Material.Aluminium);
+            for (int i = 0; i < 3; i++)
+            {
+                var a = SitesShortAdvice.CopperStep(sim, home, 12.0, _ => { }, null, null);
+                var c = Card(sim);
+                TestContext.WriteLine($"{a?.Text} [{a?.ButtonLabel}] / {c?.Text} [{c?.ButtonLabel}|{c?.SecondaryLabel}]");
+                Assert.IsFalse(Destructive(a?.ButtonLabel) && a.Text.Contains($"tile {home}"), a?.Text);
+                Assert.IsFalse(Destructive(c?.ButtonLabel) || Destructive(c?.SecondaryLabel), c?.Text);
+                sim.Tick(1.0);
+            }
+        }
+
+        [Test]
+        public void APartPaidBatterySite_IsNeverReordered()
+        {
+            var sim = NewMars();
+            BuildWorkshop(sim);
+            int slot = Place(sim, BuildingType.Battery, s => sim.PlaceBattery(sim.BaseTileId, s));
+            double whole = sim.BuildBill(BuildingType.Battery)[Material.Lithium];
+            sim.Materials.Set(Material.Lithium, whole * 0.5);
+            for (int h = 0; h < 48 && sim.ConstructionRemainingAt(sim.BaseTileId, slot)[Material.Lithium] >= whole - 1e-6; h++) sim.Tick(1.0);
+            Assert.IsTrue(sim.IsUnderConstruction(sim.BaseTileId, slot));
+            sim.Materials.Set(Material.Sodium, whole * StandIns.SodiumPerLithiumKg * 3.0);
+            var y = SitesShortAdvice.WaitingYards(sim, _ => { });
+            var c = Card(sim);
+            TestContext.WriteLine($"{y?.Text} [{y?.ButtonLabel}] / {c?.Text} [{c?.ButtonLabel}|{c?.SecondaryLabel}]");
+            Assert.IsFalse(Destructive(y?.ButtonLabel));
+            Assert.IsFalse(Destructive(c?.ButtonLabel) || Destructive(c?.SecondaryLabel));
+        }
+
+        [Test]
+        public void BatteriesThatCannotBePaidSoon_GiveWayToPanels_AndTheCardNamesTheSupplyStep()
+        {
+            var sim = NewMars();
+            BuildWorkshop(sim);
+            Empty(sim, Material.Lithium, Material.Sodium);
+            Assert.Less(sim.BatteryCapacityWh, NextStepAdvisor.NightGoalWh(sim));
+            Assert.IsFalse(NextStepAdvisor.YardPayableSoon(sim, out _, out double days));
+            Assert.IsTrue(double.IsPositiveInfinity(days));
+            var a = Card(sim);
+            HasRealButton(a);
+            Assert.AreNotEqual("Storage", a.ButtonLabel);
+            StringAssert.DoesNotContain("a night at the target", a.Text);
+            StringAssert.Contains("Battery yards wait for supply", a.Text);
+        }
+
+        [Test]
+        public void ASiteOwingCopper_WithNoneComing_NeverGetsAWaitWithNoButton()
+        {
+            var sim = NewMars();
+            BuildWorkshop(sim);
+            int plant = Place(sim, BuildingType.AluminaPlant, s => sim.PlaceRefinery(BuildingType.AluminaPlant, sim.BaseTileId, s));
+            Run(sim, () => !sim.IsUnderConstruction(sim.BaseTileId, plant));
+            sim.PlaceBuildingWire(sim.BaseTileId, plant);
+            Empty(sim, Material.Copper, Material.Aluminium);
+            int slot = Place(sim, BuildingType.Electrolyser, s => sim.PlaceRefinery(BuildingType.Electrolyser, sim.BaseTileId, s));
+            sim.Tick(1.0);
+            Assert.IsTrue(sim.IsUnderConstruction(sim.BaseTileId, slot));
+            bool owesCopper = sim.ConstructionRemainingAt(sim.BaseTileId, slot)[Material.Copper] > 1e-9;   // the lander's refinery kit can pay the first cell
+            if (!owesCopper) return;   // paid in stock: "being built: wait" is true
+            foreach (var a in new[] { SitesShortAdvice.CopperStep(sim, sim.BaseTileId, 10.0, _ => { }, null, null), Card(sim) })
+            {
+                TestContext.WriteLine($"{a?.Text} [{a?.ButtonLabel}]");
+                Assert.IsFalse(a != null && a.ButtonAction == null && a.Text.Contains("being built: wait"), a?.Text);
+            }
+            var c = SitesShortAdvice.CopperStep(sim, sim.BaseTileId, 10.0, _ => { }, null, null);
+            HasRealButton(c);
+            StringAssert.Contains("stuck: owes copper", c.Text);
+        }
+
+        [Test]
+        public void AnIdleAluminaPlant_WithTheCellMissing_IsOfferedAluminaToStockpile()
+        {
+            var sim = NewMars();
+            BuildWorkshop(sim);
+            int plant = Place(sim, BuildingType.AluminaPlant, s => sim.PlaceRefinery(BuildingType.AluminaPlant, sim.BaseTileId, s));
+            Run(sim, () => !sim.IsUnderConstruction(sim.BaseTileId, plant));
+            FillTheBase(sim);   // panels in every other slot, all wired: a day without a brownout
+            for (int h = 0; h < 30 * 24 && sim.HoursSinceBrownout < sim.DayLengthHours; h++) sim.Tick(1.0);
+            Assert.GreaterOrEqual(sim.HoursSinceBrownout, sim.DayLengthHours, "a day without a brownout");
+            Empty(sim, Material.Copper, Material.Aluminium);
+            var a = SitesShortAdvice.CopperStep(sim, sim.BaseTileId, 10.0, _ => { }, null, null);
+            string why = $"plants={sim.RefineryCount(PlanetSimulation.KindOf(BuildingType.AluminaPlant))} sinceBrownout={sim.HoursSinceBrownout:0} blockers="
+                + string.Join(",", Refining.All.Where(r => r.Output == Material.Alumina).Select(r => sim.RefineBlocker(r.Process) ?? "none"));
+            Assert.IsNotNull(a, why);
+            Assert.IsTrue(a.ButtonLabel == "Queue alumina" || a.SecondaryLabel == "Queue alumina", a.Text);
+            int queued = sim.RefineQueue.Count();
+            (a.ButtonLabel == "Queue alumina" ? a.ButtonAction : a.SecondaryAction)();
+            Assert.Greater(sim.RefineQueue.Count() + sim.CaptureState().RefineBatches.Count, queued);
+        }
+
+        static HexSphere Sphere(PlanetSimulation sim) => sim.Sphere;
     }
 }

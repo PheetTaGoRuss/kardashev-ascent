@@ -122,6 +122,9 @@ namespace KardashevAscent.Simulation.Game
         /// </summary>
         Resources.MaterialBill BillToBuild(BuildingType type);
 
+        /// <summary>Copper still in the lander's refinery kit, kg: for the first alumina plant and electrolysis cell only, held apart from the stock (2026-12-08).</summary>
+        double RefineryKitCopperKg { get; }
+
         /// <summary>The stand-ins the building or site at this slot was made with.</summary>
         Resources.StandIn StandInsAt(int tileId, int slot);
 

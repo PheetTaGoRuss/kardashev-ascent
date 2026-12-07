@@ -395,6 +395,7 @@ namespace KardashevAscent.Presentation.UI
             resourcesText.style.color = sim.ConstructionShortfall.IsEmpty ? StyleKeyword.Null : UiPalette.Critical;
             if (resourcesTip != null)
                 resourcesTip.Text = $"Materials: {(stock.Length > 0 ? stock : "none yet")}\n" +
+                                    (sim.RefineryKitCopperKg > 0.0 ? $"Refinery kit: {sim.RefineryKitCopperKg:0} kg Cu (for the first alumina plant and electrolysis cell only)\n" : "") +
                                     (sim.ConstructionShortfall.IsEmpty ? "" : $"Sites are short of {sim.ConstructionShortfall.Describe()}\n") +
                                     $"{surveyed} tile{(surveyed == 1 ? "" : "s")} surveyed. Workshops and jobs: Manufacturing (U).";
         }

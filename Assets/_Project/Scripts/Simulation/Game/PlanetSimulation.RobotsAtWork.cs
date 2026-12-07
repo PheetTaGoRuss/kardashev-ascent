@@ -17,6 +17,7 @@ namespace KardashevAscent.Simulation.Game
         /// <summary>Open work: construction sites in queue order, then salvage orders in the order asked.</summary>
         List<WorkTask> OpenTasks()
         {
+            ApplyRefineryKit();
             ReconsiderStandIns();
             var tasks = new List<WorkTask>(Build.QueueCount + salvageOrders.Count);
             int i = 0;
