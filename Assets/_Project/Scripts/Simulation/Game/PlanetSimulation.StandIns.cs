@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using KardashevAscent.Simulation.Resources;
 using KardashevAscent.Simulation.Robots;
@@ -136,6 +137,52 @@ namespace KardashevAscent.Simulation.Game
             }
         }
 
+        /// <summary>The buildings the lander's refinery kit has the copper for: one of each (2026-12-08, [rule]).</summary>
+        public static readonly BuildingType[] RefineryKitTypes = { BuildingType.AluminaPlant, BuildingType.Electrolyser };
+
+        /// <summary>Whether the kit's copper for this building type is still with the lander: no site or building of the type uses it (a cancelled site or a salvaged building gives it back).</summary>
+        public bool RefineryKitHolds(BuildingType type)
+        {
+            if (Array.IndexOf(RefineryKitTypes, type) < 0) return false;
+            foreach (var kv in standIns)
+                if ((kv.Value & StandIn.CopperFromRefineryKit) != 0 && GetBuilding(kv.Key.Tile, kv.Key.Slot) == type) return false;
+            return true;
+        }
+
+        /// <summary>Copper still in the refinery kit, kg (shown with the stock; no other site can take it).</summary>
+        public double RefineryKitCopperKg
+        {
+            get
+            {
+                double kg = 0.0;
+                foreach (BuildingType t in RefineryKitTypes)
+                    if (RefineryKitHolds(t)) kg += BuildBill(t)[Material.Copper];
+                return kg;
+            }
+        }
+
+        /// <summary>
+        /// The first site of a kit type in queue order that nothing has gone into yet takes the kit's copper: its bill owes no copper (nor the aluminium standing in for it).
+        /// Called before the stand-ins are reconsidered, so the kit never goes to any other site and no stand-in eats into it.
+        /// </summary>
+        void ApplyRefineryKit()
+        {
+            if (Build.QueueCount == 0) return;
+            foreach (BuildingType type in RefineryKitTypes)
+            {
+                if (!RefineryKitHolds(type)) continue;
+                foreach (var site in Build.Sites())
+                {
+                    if (GetBuilding(site.Tile, site.Slot) != type || site.Share > 0.0 || site.WorkDone > 0.0) continue;
+                    StandIn was = StandInsAt(site.Tile, site.Slot);
+                    StandIn use = (was & ~StandIn.AluminiumForCopper) | StandIn.CopperFromRefineryKit;
+                    Build.Rebill(site.Tile, site.Slot, StandIns.Apply(Undo(site.Bill, was), use));
+                    standIns[(site.Tile, site.Slot)] = use;
+                    break;
+                }
+            }
+        }
+
         /// <summary>The kg of a stand-in (aluminium, sodium, slag) the whole of a site would take if it switched to it: 0 when the slot has no site, the site already uses it, or its bill has nothing it replaces.</summary>
         public double StandInNeedKg(int tileId, int slot, Material material)
         {
@@ -162,6 +209,7 @@ namespace KardashevAscent.Simulation.Game
         public MaterialBill BillToBuild(BuildingType type)
         {
             MaterialBill bill = BuildBill(type);
+            if (RefineryKitHolds(type)) bill = bill.Without(Material.Copper);   // the kit brings its copper
             return StandIns.Apply(bill, ChooseStandIns(bill, Build.Remaining));
         }
 
