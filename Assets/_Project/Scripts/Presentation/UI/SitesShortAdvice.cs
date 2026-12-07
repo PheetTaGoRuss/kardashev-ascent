@@ -188,7 +188,7 @@ namespace KardashevAscent.Presentation.UI
         /// </summary>
         public static NextStepAdvisor.Advice WaitingYards(IPlanetSimulation sim, Action<int> select)
         {
-            int home = sim.BaseTileId, unpaid = 0, partPaid = 0, paidTile = -1, paidSlot = -1;
+            int home = sim.BaseTileId, unpaid = 0, partPaid = 0;
             double owed = 0.0, whole = sim.BuildBill(BuildingType.Battery)?[Material.Lithium] ?? 0.0;
             foreach (BuildingRecord r in sim.CaptureState().Buildings)
             {
@@ -197,7 +197,7 @@ namespace KardashevAscent.Presentation.UI
                 if (li <= 1e-9) continue;
                 owed += li;
                 if (li >= whole - 1e-6) unpaid++;
-                else { partPaid++; paidTile = r.Tile; paidSlot = r.Slot; }
+                else partPaid++;
             }
             if (unpaid + partPaid == 0) return null;
             double yardNa = whole * StandIns.SodiumPerLithiumKg, haveNa = sim.Materials[Material.Sodium];
@@ -205,15 +205,6 @@ namespace KardashevAscent.Presentation.UI
             string text = $" {count} battery site{(count == 1 ? " waits" : "s wait")} for lithium ({NextStepAdvisor.MassText(owed)}).";
             if (unpaid > 0) text += $" {unpaid} unpaid can take sodium: {NextStepAdvisor.MassText(yardNa)} each, have {NextStepAdvisor.MassText(haveNa)}.";
             if (partPaid > 0) text += $" {partPaid} part-paid keep lithium.";
-            if (partPaid > 0 && haveNa >= yardNa - 1e-9)
-            {
-                int t = paidTile, s = paidSlot;
-                return new NextStepAdvisor.Advice
-                {
-                    Text = text + $" Sodium covers a whole yard: order the one on tile {t} again (what was paid comes back).", ButtonLabel = "Reorder with sodium",
-                    ButtonAction = () => { if (sim.IsUnderConstruction(t, s) && sim.RemoveBuilding(t, s)) sim.PlaceBattery(t, s); }
-                };
-            }
             double shortLi = unpaid > 0 ? Math.Max(0.0, unpaid * yardNa - haveNa) / StandIns.SodiumPerLithiumKg : owed;
             if (shortLi <= 1e-9) return new NextStepAdvisor.Advice { Text = text + " The sites switch to sodium: wait." };
             NextStepAdvisor.Advice step = LithiumStep(sim, home, shortLi, select, null, null);
@@ -317,18 +308,19 @@ namespace KardashevAscent.Presentation.UI
             string name = BuildingCatalog.NameOf(p.Type).ToLowerInvariant(), target = BuildingCatalog.NameOf(p.For).ToLowerInvariant();
             string gain = $"recovers {NextStepAdvisor.MassText(p.CopperKg)} copper (or its aluminium), {(p.Enough ? "enough" : "a first part")} for the {target}";
             int tile = p.Tile, slot = p.Slot;
+            if (!DestructiveGuard.CanOffer(sim, tile, slot)) return null;
             if (p.Cancel)
                 return new NextStepAdvisor.Advice
                 {
                     Text = $" No copper to be had. Cancelling the {name} site on tile {tile} {gain}.",
                     ButtonLabel = $"Cancel {name} site",
-                    ButtonAction = () => { if (sim.IsUnderConstruction(tile, slot)) sim.OrderSalvage(tile, slot); }
+                    ButtonAction = () => DestructiveGuard.CancelSite(sim, tile, slot, true)
                 };
             if (confirming.Sim == sim && confirming.Tile == tile && confirming.Slot == slot)
                 return new NextStepAdvisor.Advice
                 {
                     Text = $" Salvaging destroys the unwired {name} on tile {tile}; it {gain}. Confirm?",
-                    ButtonLabel = "Confirm salvage", ButtonAction = () => { confirming = default; sim.OrderSalvage(tile, slot); },
+                    ButtonLabel = "Confirm salvage", ButtonAction = () => { confirming = default; DestructiveGuard.Salvage(sim, tile, slot); },
                     SecondaryLabel = "Keep it", SecondaryAction = () => confirming = default
                 };
             return new NextStepAdvisor.Advice
