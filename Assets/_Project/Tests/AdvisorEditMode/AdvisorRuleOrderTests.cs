@@ -345,6 +345,50 @@ namespace KardashevAscent.AdvisorTests
             StringAssert.Contains("Battery yards wait for supply", a.Text);
         }
 
+        [Test]
+        public void ASiteOwingCopper_WithNoneComing_NeverGetsAWaitWithNoButton()
+        {
+            var sim = NewMars();
+            BuildWorkshop(sim);
+            int plant = Place(sim, BuildingType.AluminaPlant, s => sim.PlaceRefinery(BuildingType.AluminaPlant, sim.BaseTileId, s));
+            Run(sim, () => !sim.IsUnderConstruction(sim.BaseTileId, plant));
+            sim.PlaceBuildingWire(sim.BaseTileId, plant);
+            Empty(sim, Material.Copper, Material.Aluminium);
+            int slot = Place(sim, BuildingType.Electrolyser, s => sim.PlaceRefinery(BuildingType.Electrolyser, sim.BaseTileId, s));
+            sim.Tick(1.0);
+            Assert.IsTrue(sim.IsUnderConstruction(sim.BaseTileId, slot));
+            Assert.Greater(sim.ConstructionRemainingAt(sim.BaseTileId, slot)[Material.Copper], 0.0);
+            foreach (var a in new[] { SitesShortAdvice.CopperStep(sim, sim.BaseTileId, 10.0, _ => { }, null, null), Card(sim) })
+            {
+                TestContext.WriteLine($"{a?.Text} [{a?.ButtonLabel}]");
+                Assert.IsFalse(a != null && a.ButtonAction == null && a.Text.Contains("being built: wait"), a?.Text);
+            }
+            var c = SitesShortAdvice.CopperStep(sim, sim.BaseTileId, 10.0, _ => { }, null, null);
+            HasRealButton(c);
+            StringAssert.Contains("stuck: owes copper", c.Text);
+        }
+
+        [Test]
+        public void AnIdleAluminaPlant_WithTheCellMissing_IsOfferedAluminaToStockpile()
+        {
+            var sim = NewMars();
+            BuildWorkshop(sim);
+            int plant = Place(sim, BuildingType.AluminaPlant, s => sim.PlaceRefinery(BuildingType.AluminaPlant, sim.BaseTileId, s));
+            Run(sim, () => !sim.IsUnderConstruction(sim.BaseTileId, plant));
+            FillTheBase(sim);   // panels in every other slot, all wired: a day without a brownout
+            for (int h = 0; h < 30 * 24 && sim.HoursSinceBrownout < sim.DayLengthHours; h++) sim.Tick(1.0);
+            Assert.GreaterOrEqual(sim.HoursSinceBrownout, sim.DayLengthHours, "a day without a brownout");
+            Empty(sim, Material.Copper, Material.Aluminium);
+            var a = SitesShortAdvice.CopperStep(sim, sim.BaseTileId, 10.0, _ => { }, null, null);
+            string why = $"plants={sim.RefineryCount(PlanetSimulation.KindOf(BuildingType.AluminaPlant))} sinceBrownout={sim.HoursSinceBrownout:0} blockers="
+                + string.Join(",", Refining.All.Where(r => r.Output == Material.Alumina).Select(r => sim.RefineBlocker(r.Process) ?? "none"));
+            Assert.IsNotNull(a, why);
+            Assert.IsTrue(a.ButtonLabel == "Queue alumina" || a.SecondaryLabel == "Queue alumina", a.Text);
+            int queued = sim.RefineQueue.Count();
+            (a.ButtonLabel == "Queue alumina" ? a.ButtonAction : a.SecondaryAction)();
+            Assert.Greater(sim.RefineQueue.Count() + sim.CaptureState().RefineBatches.Count, queued);
+        }
+
         static HexSphere Sphere(PlanetSimulation sim) => sim.Sphere;
     }
 }
