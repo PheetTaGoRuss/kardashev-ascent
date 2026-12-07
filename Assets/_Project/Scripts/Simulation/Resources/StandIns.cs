@@ -16,6 +16,12 @@ namespace KardashevAscent.Simulation.Resources
         SodiumForLithium = 2,
         /// <summary>Slag instead of rock, 1 : 1 by mass (<see cref="StandIns.SlagPerRockKg"/>; game rule, TBD): slag is used as aggregate.</summary>
         SlagForRock = 4,
+        /// <summary>
+        /// The copper conductor comes from the lander's refinery kit (2026-12-08, [rule]): the busbars and wiring for the first alumina plant and the first electrolysis cell, carried
+        /// apart from the colony's stock. A colony with no copper and too little aluminium could otherwise never build the cell that makes aluminium (Mars, advice-only run r19).
+        /// The bill owes no copper (nor aluminium for it).
+        /// </summary>
+        CopperFromRefineryKit = 8,
     }
 
     /// <summary>
@@ -52,7 +58,9 @@ namespace KardashevAscent.Simulation.Resources
         {
             if (bill == null) return new MaterialBill();
             MaterialBill b = bill;
-            if ((use & StandIn.AluminiumForCopper) != 0 && bill[Material.Copper] > 0.0)
+            if ((use & StandIn.CopperFromRefineryKit) != 0)
+                b = b.Without(Material.Copper);
+            else if ((use & StandIn.AluminiumForCopper) != 0 && bill[Material.Copper] > 0.0)
                 b = b.Without(Material.Copper).Add(Material.Aluminium, bill[Material.Copper] * AluminiumPerCopperKg);
             if ((use & StandIn.SlagForRock) != 0 && bill[Material.Rock] > 0.0)
                 b = b.Without(Material.Rock).Add(Material.Slag, bill[Material.Rock] * SlagPerRockKg);

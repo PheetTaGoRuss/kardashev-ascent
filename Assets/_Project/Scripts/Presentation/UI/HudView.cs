@@ -421,6 +421,8 @@ namespace KardashevAscent.Presentation.UI
                     }
                     shape += Mass(m[material]) + "|";
                 }
+                double kitKg = sim.RefineryKitCopperKg;
+                shape += "kit" + Mass(kitKg);
                 if (shape != stockShape)
                 {
                     stockShape = shape;
@@ -435,6 +437,16 @@ namespace KardashevAscent.Presentation.UI
                         overflow.style.marginLeft = 4;
                         overflow.tooltip = rest;
                         stockChips.Add(overflow);
+                    }
+                    if (kitKg > 0.0)
+                    {
+                        // the lander's refinery kit: copper held apart for the first alumina plant and electrolysis cell (2026-12-08)
+                        var kit = new Label($"Refinery kit: {kitKg:0} kg Cu");
+                        kit.style.color = UiPalette.Muted;
+                        kit.AddToClassList(UiType.Secondary);
+                        kit.style.marginLeft = 4;
+                        kit.tooltip = "Copper wiring the lander brought for the first alumina plant and the first electrolysis cell. Only those two can use it, so a colony with no copper can still start making aluminium.";
+                        stockChips.Add(kit);
                     }
                     stockChips.style.flexWrap = Wrap.Wrap;   // eight chips make two rows of four
                     stockChips.style.maxWidth = 340;
