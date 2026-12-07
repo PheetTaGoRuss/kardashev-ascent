@@ -80,6 +80,32 @@ namespace KardashevAscent.Presentation.UI
         /// The text starts with a space; a null button means "under way: wait".
         /// </summary>
         public static NextStepAdvisor.Advice CopperStep(IPlanetSimulation sim, int home, double shortKg, Action<int> select, Action proceed, string proceedLabel)
+            => WithAluminaStockpile(sim, CopperChain(sim, home, shortKg, select, proceed, proceedLabel));
+
+        /// <summary>
+        /// The alumina plant is wired and idle, the cell is missing and the last day had no brownout: queue alumina anyway (second button, or the main one when the
+        /// step has none), so aluminium flows from the cell's first day.
+        /// </summary>
+        public static NextStepAdvisor.Advice WithAluminaStockpile(IPlanetSimulation sim, NextStepAdvisor.Advice a)
+        {
+            double day = sim.DayLengthHours > 0.0 ? sim.DayLengthHours : 24.0;
+            if (sim.RefineryCount(PlanetSimulation.KindOf(BuildingType.AluminaPlant)) == 0 || sim.RefineryCount(PlanetSimulation.KindOf(BuildingType.Electrolyser)) > 0
+                || sim.HoursSinceBrownout < day) return a;
+            foreach (RefineProcess q in sim.RefineQueue) if (Refining.Of(q).Output == Material.Alumina) return a;
+            foreach (RefineBatchRecord rb in sim.CaptureState().RefineBatches) if (Refining.Of(rb.Process).Output == Material.Alumina) return a;
+            RefineProcess pick = default; bool found = false;
+            foreach (RefineRecipe r in Refining.All)
+                if (r.Output == Material.Alumina && sim.RefineBlocker(r.Process) == null) { pick = r.Process; found = true; break; }
+            if (!found) return a;
+            Action queue = () => sim.OrderRefine(pick);
+            const string text = " Stockpile alumina for the cell meanwhile.";
+            if (a == null) return new NextStepAdvisor.Advice { Text = text, ButtonLabel = "Queue alumina", ButtonAction = queue };
+            if (a.ButtonAction == null) { a.Text += text; a.ButtonLabel = "Queue alumina"; a.ButtonAction = queue; }
+            else if (a.SecondaryAction == null) { a.Text += text; a.SecondaryLabel = "Queue alumina"; a.SecondaryAction = queue; }
+            return a;
+        }
+
+        static NextStepAdvisor.Advice CopperChain(IPlanetSimulation sim, int home, double shortKg, Action<int> select, Action proceed, string proceedLabel)
         {
             DepositMap map = sim.Deposits;
             if (map == null || home < 0) return null;

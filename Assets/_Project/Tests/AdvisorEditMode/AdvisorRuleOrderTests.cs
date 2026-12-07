@@ -368,6 +368,25 @@ namespace KardashevAscent.AdvisorTests
             StringAssert.Contains("stuck: owes copper", c.Text);
         }
 
+        [Test]
+        public void AnIdleAluminaPlant_WithTheCellMissing_IsOfferedAluminaToStockpile()
+        {
+            var sim = NewMars();
+            BuildWorkshop(sim);
+            int plant = Place(sim, BuildingType.AluminaPlant, s => sim.PlaceRefinery(BuildingType.AluminaPlant, sim.BaseTileId, s));
+            Run(sim, () => !sim.IsUnderConstruction(sim.BaseTileId, plant));
+            Assert.IsTrue(sim.PlaceBuildingWire(sim.BaseTileId, plant), sim.WireProblem);
+            for (int h = 0; h < 30 && sim.HoursSinceBrownout < sim.DayLengthHours; h++) sim.Tick(1.0);
+            Empty(sim, Material.Copper, Material.Aluminium);
+            var a = SitesShortAdvice.CopperStep(sim, sim.BaseTileId, 10.0, _ => { }, null, null);
+            TestContext.WriteLine($"{a?.Text} [{a?.ButtonLabel}|{a?.SecondaryLabel}]");
+            Assert.IsNotNull(a);
+            Assert.IsTrue(a.ButtonLabel == "Queue alumina" || a.SecondaryLabel == "Queue alumina", a.Text);
+            int queued = sim.RefineQueue.Count();
+            (a.ButtonLabel == "Queue alumina" ? a.ButtonAction : a.SecondaryAction)();
+            Assert.Greater(sim.RefineQueue.Count() + sim.CaptureState().RefineBatches.Count, queued);
+        }
+
         static HexSphere Sphere(PlanetSimulation sim) => sim.Sphere;
     }
 }
