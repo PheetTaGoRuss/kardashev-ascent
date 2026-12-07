@@ -345,6 +345,26 @@ namespace KardashevAscent.AdvisorTests
             StringAssert.Contains("Battery yards wait for supply", a.Text);
         }
 
+        [Test]
+        public void ASiteOwingCopper_WithNoneComing_NeverGetsAWaitWithNoButton()
+        {
+            var sim = NewMars();
+            BuildWorkshop(sim);
+            int slot = Place(sim, BuildingType.Electrolyser, s => sim.PlaceRefinery(BuildingType.Electrolyser, sim.BaseTileId, s));
+            Empty(sim, Material.Copper, Material.Aluminium);
+            sim.Tick(3.0);
+            Assert.IsTrue(sim.IsUnderConstruction(sim.BaseTileId, slot));
+            Assert.Greater(sim.ConstructionRemainingAt(sim.BaseTileId, slot)[Material.Copper], 0.0);
+            foreach (var a in new[] { SitesShortAdvice.CopperStep(sim, sim.BaseTileId, 10.0, _ => { }, null, null), Card(sim) })
+            {
+                TestContext.WriteLine($"{a?.Text} [{a?.ButtonLabel}]");
+                Assert.IsFalse(a != null && a.ButtonAction == null && a.Text.Contains("being built: wait"), a?.Text);
+            }
+            var c = SitesShortAdvice.CopperStep(sim, sim.BaseTileId, 10.0, _ => { }, null, null);
+            HasRealButton(c);
+            StringAssert.Contains("stuck: owes copper", c.Text);
+        }
+
         static HexSphere Sphere(PlanetSimulation sim) => sim.Sphere;
     }
 }

@@ -211,12 +211,33 @@ namespace KardashevAscent.Presentation.UI
             return step == null ? null : new NextStepAdvisor.Advice { Text = text + step.Text, ButtonLabel = step.ButtonLabel, ButtonAction = step.ButtonAction };
         }
 
+        /// <summary>Copper is on its way: mined at a known tile, or aluminium (its stand-in) from a batch running or queued.</summary>
+        static bool CopperArriving(IPlanetSimulation sim)
+        {
+            if (NextStepAdvisor.MiningTile(sim, sim.BaseTileId, Material.Copper) >= 0 || NextStepAdvisor.AluminiumPerDayKg(sim) > 0.0) return true;
+            foreach (RefineProcess q in sim.RefineQueue)
+                if (Refining.Of(q).Output == Material.Aluminium) return true;
+            return false;
+        }
+
         /// <summary>The step for a refinery that already stands, finished or as a site, but is not working: wire it, or wait. Null when none stands.</summary>
         static NextStepAdvisor.Advice Standing(IPlanetSimulation sim, BuildingType type)
         {
             if (!DeadEndPlan.Find(sim, type, out int tile, out int slot, out bool site)) return null;
             string what = BuildingCatalog.NameOf(type).ToLowerInvariant();
-            if (site) return new NextStepAdvisor.Advice { Text = $" The {what} is being built: wait." };
+            if (site)
+            {
+                // a "wait" only when what the site owes is arriving; a site owing copper with none coming gets the recovery card (until the sim lets it take aluminium)
+                double cu = sim.ConstructionRemainingAt(tile, slot)[Material.Copper] - sim.Materials[Material.Copper];
+                if (cu <= 1e-9 || CopperArriving(sim)) return new NextStepAdvisor.Advice { Text = $" The {what} is being built: wait." };
+                if (!DestructiveGuard.CanOffer(sim, tile, slot)) return null;
+                int t = tile, sl = slot;
+                return new NextStepAdvisor.Advice
+                {
+                    Text = $" The {what} site on tile {t} is stuck: owes copper ({NextStepAdvisor.MassText(cu)}), none coming. Cancelling it refunds what was paid.",
+                    ButtonLabel = $"Cancel {what} site", ButtonAction = () => DestructiveGuard.CancelSite(sim, t, sl, true)
+                };
+            }
             if (sim.IsBuildingWired(tile, slot)) return new NextStepAdvisor.Advice { Text = $" The {what} on tile {tile} is not working: check it." };
             var wire = new NextStepAdvisor.Advice { Text = $" The {what} on tile {tile} isn't wired.", ButtonLabel = $"Wire the {what}" };
             wire.ButtonAction = () => { if (!sim.IsBuildingWired(tile, slot) && !sim.PlaceBuildingWire(tile, slot)) wire.Result = sim.WireProblem ?? "Could not wire it."; };
