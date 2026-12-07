@@ -71,6 +71,9 @@ namespace KardashevAscent.Simulation.Game
         /// <summary>Tests: put a haul order in the book as if planned. Returns its id.</summary>
         internal int AddHaulOrderForTests(int from, int to, Material material, double kg) => haulBook.Add(from, to, material, kg).Id;
 
+        /// <summary>Tests: an order in the book, to set who carries it.</summary>
+        internal HaulOrder HaulOrderForTests(int id) => haulBook.Find(id);
+
         /// <summary>Set the milestone count (tests about what milestones unlock).</summary>
         internal void SetMilestonesForTests(int milestones) => MilestonesReached = milestones;
 
