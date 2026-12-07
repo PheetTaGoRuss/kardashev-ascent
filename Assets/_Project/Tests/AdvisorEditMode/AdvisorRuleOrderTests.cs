@@ -228,6 +228,7 @@ namespace KardashevAscent.AdvisorTests
             // the colony growing into its power: the idle robots still come first
             sim.Colony.Restore(1e6, 1000.0, 50e6, 0.0, 0.0);
             Assert.IsTrue(sim.IsColonyGrowing);
+            sim.Grid.Battery.AddCapacity(NextStepAdvisor.NightGoalWh(sim));   // a night is covered: the battery step (3a) stays quiet
             a = Card(sim);
             StringAssert.Contains("growing", a.Text);
             StringAssert.DoesNotContain(near.Text, a.Text, "idle robots outrank it");
@@ -255,6 +256,7 @@ namespace KardashevAscent.AdvisorTests
             sim2.DebugAddMaterials(5000.0);
             sim2.AddChargeDrive(w, home, 100.0, 1000.0);
             sim2.Colony.Restore(1e6, 1000.0, 50e6, 0.0, 0.0);
+            sim2.Grid.Battery.AddCapacity(NextStepAdvisor.NightGoalWh(sim2));
             Card(sim2).ButtonAction();   // the robots go to work
             near = sim2.ChargerNearWorkAdvice();
             a = NextStepAdvisor.Evaluate(sim2, home, _ => { }, () => { }, () => { }, () => { }, null, () => { }, _ => { });
