@@ -350,9 +350,9 @@ namespace KardashevAscent.AdvisorTests
         {
             var sim = NewMars();
             BuildWorkshop(sim);
-            int slot = Place(sim, BuildingType.Electrolyser, s => sim.PlaceRefinery(BuildingType.Electrolyser, sim.BaseTileId, s));
             Empty(sim, Material.Copper, Material.Aluminium);
-            sim.Tick(3.0);
+            int slot = Place(sim, BuildingType.Electrolyser, s => sim.PlaceRefinery(BuildingType.Electrolyser, sim.BaseTileId, s));
+            sim.Tick(1.0);
             Assert.IsTrue(sim.IsUnderConstruction(sim.BaseTileId, slot));
             Assert.Greater(sim.ConstructionRemainingAt(sim.BaseTileId, slot)[Material.Copper], 0.0);
             foreach (var a in new[] { SitesShortAdvice.CopperStep(sim, sim.BaseTileId, 10.0, _ => { }, null, null), Card(sim) })
