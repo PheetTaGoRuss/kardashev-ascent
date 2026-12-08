@@ -16,11 +16,11 @@ namespace KardashevAscent.Simulation.Tests.Game
             SolarConstants.SolarLuminosity, SolarConstants.AstronomicalUnit, 0.0167, 23.44 * Math.PI / 180.0,
             282.94 * Math.PI / 180.0, 24.0, 365.256 * 24.0, 0.32, 0.3, 25.0);
 
-        static PlanetSimulation Wired(int milestones = PlanetSimulation.DistrictMilestone)
+        static PlanetSimulation Wired(int milestones = -1)
         {
             var sim = new PlanetSimulation(Sphere, Surface, Earthlike) { WiredGrid = true };
             sim.Debug.FreeBuilding = true;
-            sim.SetMilestonesForTests(milestones);
+            sim.SetMilestonesForTests(milestones < 0 ? PlanetSimulation.DistrictMilestone : milestones);
             return sim;
         }
 

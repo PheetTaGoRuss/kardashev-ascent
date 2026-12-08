@@ -22,8 +22,8 @@ namespace KardashevAscent.Simulation.Game
     /// </summary>
     public sealed partial class PlanetSimulation
     {
-        public const int DistrictMilestone = 3;
-        public const int MetropolisMilestone = 6;
+        public static int DistrictMilestone => Unlocks.Of(BuildingType.District);
+        public static int MetropolisMilestone => Unlocks.Of(BuildingType.Metropolis);
         public const int DistrictRadius = 4;
         public const int MetropolisRadius = 8;
         public const double DistrictCapShare = 1.0 / 100.0;

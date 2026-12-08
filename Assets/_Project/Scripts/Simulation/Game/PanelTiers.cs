@@ -30,9 +30,9 @@ namespace KardashevAscent.Simulation.Game
         public static readonly Tier[] All =
         {
             new Tier(0, "Panel field", 1.0),
-            new Tier(3, "Solar farm", 100.0),
-            new Tier(5, "Solar park", 10_000.0),
-            new Tier(7, "Solar array", 100_000.0),
+            new Tier(Unlocks.OfPanelTier(1), "Solar farm", 100.0),   // milestones from the unlock table
+            new Tier(Unlocks.OfPanelTier(2), "Solar park", 10_000.0),
+            new Tier(Unlocks.OfPanelTier(3), "Solar array", 100_000.0),
         };
 
         /// <summary>Index of the biggest tier unlocked with this many milestones.</summary>

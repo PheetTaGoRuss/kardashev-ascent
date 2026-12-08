@@ -13,7 +13,7 @@ namespace KardashevAscent.Simulation.Game
         readonly Dictionary<int, double> rawFission = new Dictionary<int, double>();
 
         /// <summary>The milestone after which the reactor licence can be worked on (game rule).</summary>
-        public const int ReactorMilestone = 2;
+        public static int ReactorMilestone => Unlocks.Of(ExperimentKind.ReactorLicence);
 
         public static double CoreLifeHours => Reactor.CoreLifeYears * Rtg.HoursPerYear;
 

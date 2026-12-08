@@ -1209,4 +1209,48 @@ namespace KardashevAscent.Simulation.Game
         /// <summary>The cap of one District (or Metropolis) on this planet, W.</summary>
         double DistrictCapW(bool metropolis);
     }
+
+    /// <summary>Mass Drivers (director 2026-12-09, M8): launch material on spare power; what they launch starts the stellar stage.</summary>
+    public interface IMassDrivers
+    {
+        /// <summary>A Mass Driver on this slot (milestone 8; 7 slots, wired). False when it can't stand there or isn't open yet.</summary>
+        bool PlaceMassDriver(int tileId, int slot);
+
+        /// <summary>Pick or drop a material for a Mass Driver to launch.</summary>
+        bool SetMassDriverCargo(int tileId, int slot, KardashevAscent.Simulation.Resources.Material m, bool launch);
+
+        /// <summary>One Mass Driver's numbers at the last step.</summary>
+        (double UsedW, double KgPerDay, System.Collections.Generic.IReadOnlyList<KardashevAscent.Simulation.Resources.Material> Cargo) MassDriverInfo(int tileId, int slot);
+
+        /// <summary>Every Mass Driver.</summary>
+        System.Collections.Generic.IEnumerable<(int Tile, int Slot)> MassDrivers();
+
+        /// <summary>Energy to throw one kg to escape, J.</summary>
+        double MassDriverEnergyPerKgJ { get; }
+
+        /// <summary>Power all Mass Drivers used at the last step, W (part of K).</summary>
+        double MassDriverUsedW { get; }
+
+        /// <summary>Material launched so far: aluminium (collector film) and everything else (factory mass), kg.</summary>
+        (double AluminiumKg, double OtherKg) LaunchedMass();
+    }
+
+    /// <summary>Orbital solar power (director 2026-12-09, M9): collectors of launched aluminium in orbit beam to rectennas on the ground.</summary>
+    public interface IOrbitalPower
+    {
+        /// <summary>A rectenna on this slot (milestone 9; 7 slots, wired). False when it can't stand there or isn't open yet.</summary>
+        bool PlaceRectenna(int tileId, int slot);
+
+        /// <summary>Turn free launched aluminium into collectors for this rectenna (1 kg a m²); returns the m² added.</summary>
+        double AssignCollectors(int tileId, int slot, double areaM2);
+
+        /// <summary>One rectenna now: its collectors, what it gives the grid and its cap.</summary>
+        (double CollectorM2, double OutputW, double CapW) RectennaInfo(int tileId, int slot);
+
+        /// <summary>Launched aluminium no collectors use yet, kg.</summary>
+        double FreeLaunchedAluminiumKg { get; }
+
+        /// <summary>Beam power one m² of collector gives the ground, W.</summary>
+        double CollectorWPerM2 { get; }
+    }
 }

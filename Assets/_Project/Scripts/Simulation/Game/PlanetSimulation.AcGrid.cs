@@ -19,7 +19,7 @@ namespace KardashevAscent.Simulation.Game
     public sealed partial class PlanetSimulation
     {
         /// <summary>The milestone that opens AC (game rule, TBD): the next after the high-voltage line's.</summary>
-        public const int AcMilestone = 2;
+        public static int AcMilestone => Unlocks.Of(BuildingType.AcLine);
 
         readonly Dictionary<(int Tile, int Slot), BuildingType> converterBuildings = new Dictionary<(int, int), BuildingType>();
         readonly Dictionary<(int, int), LineKind> edgeKind = new Dictionary<(int, int), LineKind>();

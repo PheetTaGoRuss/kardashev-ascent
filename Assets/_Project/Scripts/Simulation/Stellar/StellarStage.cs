@@ -12,9 +12,9 @@ namespace KardashevAscent.Simulation.Stellar
     public sealed class StellarStage
     {
         /// <summary>Collector areal density, kg/m² [rule] (physics notes Q4, Armstrong and Sandberg 2013).</summary>
-        public const double ArealDensityKgPerM2 = 1.0;
+        public const double ArealDensityKgPerM2 = SpaceIndustry.CollectorArealDensityKgPerM2;
         /// <summary>Collector electric efficiency at 300 K [rule]: thin-film PV class.</summary>
-        public const double Efficiency = 0.20;
+        public const double Efficiency = SpaceIndustry.CollectorEfficiency;
         /// <summary>Efficiency falls by this share of itself per kelvin above 300 K [rule]: PV temperature coefficient class.</summary>
         public const double EfficiencyLossPerK = 0.005, EfficiencyReferenceK = 300.0;
         /// <summary>Above this the swarm runs hot: a warning only [rule].</summary>
@@ -28,7 +28,7 @@ namespace KardashevAscent.Simulation.Stellar
         /// <summary>Each factory processes this much a year, kg [rule]; a factory weighs this much, kg [rule].</summary>
         public const double FactoryKgPerYear = 1e6, FactoryMassKg = 1e6;
         /// <summary>Mass driver efficiency [rule]; transfer to the swarm orbit adds this share to the launch energy [rule].</summary>
-        public const double LaunchEfficiency = 0.5, TransferExtra = 0.20;
+        public const double LaunchEfficiency = SpaceIndustry.LaunchEfficiency, TransferExtra = SpaceIndustry.TransferExtra;
         /// <summary>Seed panels on the source body: area, m², and efficiency [rule].</summary>
         public const double SeedAreaM2 = 1e5, SeedEfficiency = 0.20;
         /// <summary>The Dyson milestone: this share of the star's light (1e26 W of the Sun's 3.828e26 W is K 2.000).</summary>
@@ -49,7 +49,17 @@ namespace KardashevAscent.Simulation.Stellar
             SwarmOrbitM = SolarConstants.AstronomicalUnit;
         }
 
-        public static double FluxAt(double luminosityW, double orbitM) => luminosityW / (4.0 * Math.PI * orbitM * orbitM);
+        /// <summary>
+        /// Start from what the planet's Mass Drivers launched (M8, docs/design/late-milestones.md) [rule]: aluminium is collector film already in space,
+        /// everything else is factory mass (one factory per <see cref="FactoryMassKg"/>).
+        /// </summary>
+        public void SeedFromLaunch(double aluminiumKg, double otherKg)
+        {
+            CollectorMassKg += Math.Max(0.0, aluminiumKg);
+            Factories += Math.Max(0.0, otherKg) / FactoryMassKg;
+        }
+
+        public static double FluxAt(double luminosityW, double orbitM) => SpaceIndustry.FluxAt(luminosityW, orbitM);
 
         /// <summary>Energy to make and place one kg of collector or factory, J: launch ½v²/η_launch with 20 % for the transfer, plus the game's aluminium chain.</summary>
         public double EnergyPerKgJ =>

@@ -114,6 +114,16 @@ namespace KardashevAscent.Simulation.Resources
         /// <summary>Metropolis upgrade: four times a District's bill, paid when the upgrade is ordered (game rule, TBD).</summary>
         public static readonly MaterialBill Metropolis = District.Times(4.0);
 
+        /// <summary>Mass Driver (M8, 2026-12-09): steel for the track and its foundations, copper for the drive coils, aluminium for the capsules' tooling,
+        /// rock for the berm. Game rule, TBD: abstract masses, times OnSiteShare like every bill.</summary>
+        /// <summary>Rectenna (M9, 2026-12-09): aluminium dipoles and ground plane, steel frames, copper for the rectifier bus, rock for the footings.
+        /// Game rule, TBD: abstract masses, times OnSiteShare. The collectors in orbit are launched aluminium, not part of this bill.</summary>
+        public static readonly MaterialBill Rectenna = new MaterialBill()
+            .Add(Material.Aluminium, 1000000.0 * OnSiteShare).Add(Material.Iron, 1000000.0 * OnSiteShare).Add(Material.Copper, 100000.0 * OnSiteShare).Add(Material.Rock, 2000000.0 * OnSiteShare);
+
+        public static readonly MaterialBill MassDriver = new MaterialBill()
+            .Add(Material.Iron, 2000000.0 * OnSiteShare).Add(Material.Copper, 400000.0 * OnSiteShare).Add(Material.Aluminium, 400000.0 * OnSiteShare).Add(Material.Rock, 5000000.0 * OnSiteShare);
+
         /// <summary>Fission reactor: the 6 000 kg of the NASA FSP requirement times OnSiteShare; the split of iron and copper is a game rule (TBD). The core and fuel come built in; no separate control board (components go into robots only).</summary>
         public static readonly MaterialBill FissionReactor = new MaterialBill()
             .Add(Material.Iron, 5000.0 * OnSiteShare).Add(Material.Copper, 1000.0 * OnSiteShare);

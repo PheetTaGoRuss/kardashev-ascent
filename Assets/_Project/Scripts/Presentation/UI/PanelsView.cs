@@ -46,6 +46,8 @@ namespace KardashevAscent.Presentation.UI
                modeAlumina, modeElectrolyser, modeRecycler, modeReactor;
         ReactorPanel reactorPanel;     // made on first use, like the recycler panel
         DistrictPanel districtPanel;   // made on first use
+        MassDriverPanel massDriverPanel;   // made on first use
+        RectennaPanel rectennaPanel;   // made on first use
         RecyclerPanel recyclerPanel;   // made on first use: UI elements cannot be created in a MonoBehaviour field initializer
         // Build bar categories and the (i) descriptions.
         readonly System.Collections.Generic.Dictionary<BuildMode, (VisualElement Item, Button Info)> buildItems =
@@ -603,6 +605,36 @@ namespace KardashevAscent.Presentation.UI
                 placedNumbers.text = siteLine.TrimEnd('\n');
                 Show(placedBonus, false);
                 if (!isSite) districtPanel.Refresh(placer.Sim, tile, slot);
+                return;
+            }
+            // A rectenna: its collectors in orbit, its output and cap, and the free launched aluminium.
+            bool rectennaSelected = hasPanel && placer.SelectedBuilding == BuildingType.Rectenna;
+            rectennaPanel ??= new RectennaPanel();
+            if (rectennaPanel.Root.parent == null && placedNumbers != null)
+                placedNumbers.parent.Insert(placedNumbers.parent.IndexOf(placedNumbers) + 1, rectennaPanel.Root);
+            Show(rectennaPanel.Root, rectennaSelected && !isSite);
+            if (rectennaSelected)
+            {
+                placedTitle.text = isSite ? $"Rectenna site · slot {slot}" : $"Rectenna · slot {slot}";
+                placedAngles.text = "Power beamed from orbit, day and night";
+                placedNumbers.text = siteLine.TrimEnd('\n');
+                Show(placedBonus, false);
+                if (!isSite) rectennaPanel.Refresh(placer.Sim, tile, slot);
+                return;
+            }
+            // A Mass Driver: power, launch rate, what has gone up, and what it launches.
+            bool driverSelected = hasPanel && placer.SelectedBuilding == BuildingType.MassDriver;
+            massDriverPanel ??= new MassDriverPanel();
+            if (massDriverPanel.Root.parent == null && placedNumbers != null)
+                placedNumbers.parent.Insert(placedNumbers.parent.IndexOf(placedNumbers) + 1, massDriverPanel.Root);
+            Show(massDriverPanel.Root, driverSelected && !isSite);
+            if (driverSelected)
+            {
+                placedTitle.text = isSite ? $"Mass Driver site · slot {slot}" : $"Mass Driver · slot {slot}";
+                placedAngles.text = "Launches material on spare power";
+                placedNumbers.text = siteLine.TrimEnd('\n');
+                Show(placedBonus, false);
+                if (!isSite) massDriverPanel.Refresh(placer.Sim, tile, slot);
                 return;
             }
             if (hasPanel && placer.SelectedBuilding == BuildingType.ResearchStation)

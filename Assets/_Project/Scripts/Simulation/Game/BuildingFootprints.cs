@@ -29,6 +29,10 @@ namespace KardashevAscent.Simulation.Game
         public const int Converter = 1;
         /// <summary>A District or Metropolis (the same slots: the upgrade builds in place) [rule, TBD].</summary>
         public const int District = 4;
+        /// <summary>A Mass Driver: its launch track takes a full inner ring of slots [rule, TBD].</summary>
+        public const int MassDriver = 7;
+        /// <summary>A rectenna: a field of dipoles, a full inner ring of slots [rule, TBD].</summary>
+        public const int Rectenna = 7;
 
         public static int SlotsFor(BuildingType type, int panelTier)
         {

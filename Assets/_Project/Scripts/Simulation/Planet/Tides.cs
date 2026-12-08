@@ -130,7 +130,7 @@ namespace KardashevAscent.Simulation.Planet
         public const double BarragePlantShare = 0.3;
 
         /// <summary>The milestone at which a barrage opens: each milestone is ten times the power of the last, and a barrage gives tens of MW, so it matters from milestone 1 (10 MW) and is lost in the noise by milestone 3 (1 GW). Balance pass 2026-11-20.</summary>
-        public const int BarrageMilestone = 1;
+        public static int BarrageMilestone => KardashevAscent.Simulation.Game.Unlocks.Of(KardashevAscent.Simulation.Game.BuildingType.TidalBarrage);
 
         /// <summary>The smallest local tidal range a barrage is worth building on, m (La Rance works at about 8). TBD.</summary>
         public const double BarrageMinRangeM = 4.0;
