@@ -160,5 +160,28 @@ namespace KardashevAscent.Tests.Electrical
             Assert.IsFalse(res.Converged);
             StringAssert.Contains("slack", res.Diagnostics[0]);
         }
+        [Test]
+        public void SolveSingle_MatchesTheIterativeSolve_ForOneGeneratorOnAMesh()
+        {
+            // a 6-node mesh with a loop and a spur, slack at node 0; each node alone at small and large power
+            var branches = new List<FlowBranch>
+            {
+                new FlowBranch(0, 1, 0.8, 600), new FlowBranch(1, 2, 1.3, 600), new FlowBranch(2, 0, 2.1, 600),
+                new FlowBranch(2, 3, 0.5, 600), new FlowBranch(3, 4, 1.7, 600), new FlowBranch(1, 4, 3.0, 600), new FlowBranch(4, 5, 0.9, 600),
+            };
+            foreach (int node in new[] { 1, 2, 3, 4, 5 })
+                foreach (double p in new[] { 1e5, 2e7, 3e8 })
+                {
+                    var inj = new double[6];
+                    inj[node] = p;
+                    var slow = DcFlow.Solve(6, branches, inj, 0, 33e3);
+                    var fast = DcFlow.SolveSingle(6, branches, node, p, 0, 33e3);
+                    Assert.IsTrue(slow.Converged && fast.Converged, $"node {node}, {p} W");
+                    Assert.AreEqual(slow.SlackPowerW, fast.SlackPowerW, 1e-7 * p, $"node {node}, {p} W");
+                    Assert.AreEqual(slow.TotalLossW, fast.TotalLossW, 1e-7 * p);
+                    for (int k = 0; k < branches.Count; k++) Assert.AreEqual(slow.BranchCurrentA[k], fast.BranchCurrentA[k], 1e-6 * Math.Max(1.0, Math.Abs(slow.BranchCurrentA[k])));
+                    Assert.AreEqual(p, -fast.SlackPowerW + fast.TotalLossW, 1e-7 * p, "power in = delivered + lost");
+                }
+        }
     }
 }

@@ -67,6 +67,8 @@ namespace KardashevAscent.Simulation.Game
         {
             if (batteries.Contains((tileId, slot)))
                 AddBatteryCapacity(tileId, slot);
+            else if (placementBatchDepth > 0)
+                batchNeedsGeneration = true;   // the batch recomputes it once at its end
             else if (!stepping)
                 GenerationW = ComputeGeneration() + RtgW;   // during a step, the next step counts it (keeps the step's books balanced)
             if (relays.Contains((tileId, slot)))

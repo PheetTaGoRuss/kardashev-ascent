@@ -22,24 +22,36 @@ namespace KardashevAscent.Simulation.Game
 
         public PanelPreview PreviewFloatingPanel(int tileId, double tilt, double azimuth) => PreviewPanelCore(tileId, tilt, azimuth, true);
 
-        PanelPreview PreviewPanelCore(int tileId, double tilt, double azimuth, bool floating)
+        /// <summary>
+        /// Why a panel can't go on this tile, or null: the preview's own checks without its yield sums (perf 2026-12-09: placing a panel ran a whole
+        /// year of sun and a month-by-month cloud pass only to learn it may stand there; a drag over a tile placed dozens).
+        /// </summary>
+        string PanelBlocker(int tileId, bool floating)
         {
             if (tileId < 0 || tileId >= TileCount)
-                return new PanelPreview(false, "No such tile.", 0, 0, 0, 0);
+                return "No such tile.";
             TerrainType ground = GetTile(tileId).Terrain;
             if (floating)
             {
                 if (!Terrains.AllowsFloating(ground))
-                    return new PanelPreview(false, "Floating solar needs shallow sea or wetland.", 0, 0, 0, 0);
+                    return "Floating solar needs shallow sea or wetland.";
                 string unknown = restoringState ? null : KnowledgeBlocker(BuildingType.FloatingSolar);
                 if (unknown != null)
-                    return new PanelPreview(false, unknown, 0, 0, 0, 0);
+                    return unknown;
             }
             // Saved colonies keep what they built, even on ground that is wetland now.
             else if (restoringState ? GetTile(tileId).IsWater : !GetTile(tileId).IsBuildableLand)
-                return new PanelPreview(false, "Land panels cannot go on water or wetland (floating solar can).", 0, 0, 0, 0);
+                return "Land panels cannot go on water or wetland (floating solar can).";
             if (!restoringState && !IsOpenGround(tileId))
-                return new PanelPreview(false, ClosedGroundReason(tileId), 0, 0, 0, 0);
+                return ClosedGroundReason(tileId);
+            return null;
+        }
+
+        PanelPreview PreviewPanelCore(int tileId, double tilt, double azimuth, bool floating)
+        {
+            string blocked = PanelBlocker(tileId, floating);
+            if (blocked != null)
+                return new PanelPreview(false, blocked, 0, 0, 0, 0);
             double area = NewPanelAreaM2(tileId);
             PanelParams panel = MakePanel(tileId, tilt, azimuth, 1.0, area);
             AnnualYieldResult year = AnnualYield.Calculate(PlanetAt(tileId), panel);

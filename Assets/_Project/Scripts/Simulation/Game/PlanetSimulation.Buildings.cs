@@ -23,8 +23,33 @@ namespace KardashevAscent.Simulation.Game
             StartSite(tileId, slot, PanelCost(area), BuildTimes.Hours(BuildingType.SolarPanel, area));
             AddPanel(tileId, slot, tilt, azimuth, area);
             Occupy(tileId, FootprintFor(BuildingType.SolarPanel, tileId, slot));
-            Settle((tileId, slot));
+            if (placementBatchDepth > 0) batchNeedsSettle = true;
+            else Settle((tileId, slot));
             return true;
+        }
+
+        int placementBatchDepth;
+        bool batchNeedsSettle, batchNeedsGeneration;
+
+        /// <summary>
+        /// Many panels at once (a drag, a bot, a test driver): inside the scope, sites settle and the generation is recomputed once at the end
+        /// instead of after every panel (each is a robot assignment and a full flow solve, so n panels cost n² otherwise). Buildings the batch
+        /// finishes raise BuildingCompleted.
+        /// </summary>
+        public IDisposable BatchPlacement() { placementBatchDepth++; return new PlacementBatch(this); }
+
+        sealed class PlacementBatch : IDisposable
+        {
+            PlanetSimulation sim;
+            public PlacementBatch(PlanetSimulation s) { sim = s; }
+            public void Dispose() { sim?.EndPlacementBatch(); sim = null; }
+        }
+
+        void EndPlacementBatch()
+        {
+            if (--placementBatchDepth > 0) return;
+            if (batchNeedsSettle) { batchNeedsSettle = false; Settle(null); }
+            if (batchNeedsGeneration) { batchNeedsGeneration = false; GenerationW = ComputeGeneration() + RtgW; }
         }
 
         /// <summary>A building is going away: a site gives back its materials, a finished one is salvaged.</summary>
@@ -59,7 +84,7 @@ namespace KardashevAscent.Simulation.Game
 
         public bool PlaceFloatingPanel(int tileId, int slot, double tilt, double azimuth)
         {
-            if (!CanPlace(BuildingType.FloatingSolar, tileId, slot) || !PreviewFloatingPanel(tileId, tilt, azimuth).CanPlace)
+            if (!CanPlace(BuildingType.FloatingSolar, tileId, slot) || PanelBlocker(tileId, true) != null)
                 return false;
             double area = NewPanelAreaM2(tileId);
             StartSite(tileId, slot, PanelCost(area).Times(FloatingCostFactor), BuildTimes.Hours(BuildingType.FloatingSolar, area));
@@ -80,7 +105,8 @@ namespace KardashevAscent.Simulation.Game
             panels.Remove((tileId, slot));
             Vacate(tileId, slot);
             panelsPerTile[tileId] = PanelCount(tileId) - 1;
-            GenerationW = ComputeGeneration() + RtgW;
+            if (placementBatchDepth > 0) batchNeedsGeneration = true;
+            else GenerationW = ComputeGeneration() + RtgW;
             return true;
         }
 

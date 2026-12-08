@@ -30,24 +30,26 @@ namespace KardashevAscent.Simulation.Game
         MaterialBill PanelCost(double areaM2) => BuildCosts.Panel(areaM2);
 
         bool CanPlacePanel(int tileId, int slot, double tilt, double azimuth) =>
-            CanPlace(BuildingType.SolarPanel, tileId, slot) && PreviewPanel(tileId, tilt, azimuth).CanPlace;
+            CanPlace(BuildingType.SolarPanel, tileId, slot) && PanelBlocker(tileId, false) == null;
 
         /// <summary>A saved panel's own slot is free and allowed (its footprint is put back from the save).</summary>
         bool CanRestorePanel(int tileId, int slot, double tilt, double azimuth, bool floating = false) =>
             tileId >= 0 && tileId < TileCount && slot >= 0 && slot < SlotCount(tileId) && GetBuilding(tileId, slot) == BuildingType.None
-            && PreviewPanelCore(tileId, tilt, azimuth, floating).CanPlace;
+            && PanelBlocker(tileId, floating) == null;
 
         void AddPanel(int tileId, int slot, double tilt, double azimuth, double area)
         {
             panels[(tileId, slot)] = (tilt, azimuth, area);
             panelsPerTile[tileId] = PanelCount(tileId) + 1;
-            GenerationW = ComputeGeneration() + RtgW;
+            if (Build.QueueCount > 0 && Build.IsQueued(tileId, slot)) return;   // a site makes nothing; Finish counts it (perf 2026-12-09: one flow solve a panel, not two)
+            if (placementBatchDepth > 0) batchNeedsGeneration = true;          // a batch recomputes it once at its end
+            else GenerationW = ComputeGeneration() + RtgW;
         }
 
         public bool SetPanelAngles(int tileId, int slot, double tilt, double azimuth)
         {
             slot = A(tileId, slot);
-            if (!panels.ContainsKey((tileId, slot)) || !PreviewPanelCore(tileId, tilt, azimuth, floatingPanels.Contains((tileId, slot))).CanPlace)
+            if (!panels.ContainsKey((tileId, slot)) || PanelBlocker(tileId, floatingPanels.Contains((tileId, slot))) != null)
                 return false;
             panels[(tileId, slot)] = (tilt, azimuth, panels[(tileId, slot)].Area);
             GenerationW = ComputeGeneration() + RtgW;
@@ -58,7 +60,7 @@ namespace KardashevAscent.Simulation.Game
         {
             slot = A(tileId, slot);
             bool floating = floatingPanels.Contains((tileId, slot));
-            if (!panels.ContainsKey((tileId, slot)) || !PreviewPanelCore(tileId, tilt, azimuth, floating).CanPlace)
+            if (!panels.ContainsKey((tileId, slot)) || PanelBlocker(tileId, floating) != null)
                 return false;
             if (Build.IsQueued(tileId, slot) || floating)
             {   // not built yet, or floating (turned by raft crews at once)
