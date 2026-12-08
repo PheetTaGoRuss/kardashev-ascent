@@ -72,13 +72,14 @@ namespace KardashevAscent.Simulation.Game
 
         readonly Dictionary<int, int> slotsUsedMemo = new Dictionary<int, int>();
 
-        OutpostVerdict ComputeOneWayVerdict(Robot r, int tile, bool assumeFullBattery = false)
+        OutpostVerdict ComputeOneWayVerdict(Robot r, int tile, bool assumeFullBattery = false, int startTile = -1)
         {
+            int from = startTile >= 0 ? startTile : r.Tile;   // planning starts the trip at a charger (OutpostTextAtFullCharge); a real assignment starts where the robot stands
             Movement mv = Workforce.Movement;
             if (!WiredGrid || IsPowered(tile) || mv == null) return new OutpostVerdict(false, false, 0, "");
             if (!OutpostSites(tile, out int panels, out double buildHours)) return new OutpostVerdict(false, false, 0, "");
             double speed = r.Attribute(RobotAttribute.Speed);
-            double go = mv.RoutesFor(r).HoursBetween(r.Tile, tile) / speed;
+            double go = mv.RoutesFor(r).HoursBetween(from, tile) / speed;
             double back = mv.HoursToChargerFor(r)[tile] / speed;   // the way home from the outpost, if it must
             if (double.IsInfinity(go)) return new OutpostVerdict(true, false, 0, "refused: there is no route to tile " + tile);
             double airDest = LiveAirTemperatureAt(tile);
@@ -89,7 +90,7 @@ namespace KardashevAscent.Simulation.Game
             double cap = r.Battery.CapacityWh * Math.Min(r.Battery.ColdFactor, coldFactor);
             double have = Math.Max(0.0, (assumeFullBattery ? r.Battery.CapacityWh * r.Battery.ColdFactor : r.Battery.UsableWh) - r.Battery.CapacityWh * Math.Max(0.0, r.Battery.ColdFactor - coldFactor));
             // the builder travels light: the kit is hauled to the outpost's depot beforehand (ordinary round-trip hauls, KI-46), so only its own mass is counted here
-            double outbound = mv.EnergyWh(go) / r.Attribute(RobotAttribute.EnergyEfficiency) + mv.TripClimbWh(r, r.Tile, tile) + heaterW * go;
+            double outbound = mv.EnergyWh(go) / r.Attribute(RobotAttribute.EnergyEfficiency) + mv.TripClimbWh(r, from, tile) + heaterW * go;
             // Panel-first bootstrap (decided 2026-11-25, director's delegate): the outpost is built in stages, panels first, then the station, then the rest. A finished panel feeds a robot parked on
             // its tile directly (its DC output, at most its present output): first the robot's heater, then the battery with the surplus (a field technique; the surplus warming the battery
             // enough to charge is a game rule, TBD). Once the station stands the robot is sheltered: no heater, all the output charges it. The stages are simulated hour by hour from arrival.
@@ -110,7 +111,7 @@ namespace KardashevAscent.Simulation.Game
             if (e < 0.0)
                 return new OutpostVerdict(true, false, 0, $"refused: its battery would run out {(-e):0} Wh short of reaching tile {tile}");
             // the body starts from the temperature the robot has after the outbound leg: the shelter temperature cooling over the trip hours (one lumped body)
-            double body = RobotThermal.TripHeater(r.BodyTempC, airDest, go, 1.0, r.Has(RobotModule.ThermalInsulation), mv.DrivePowerW).EndC;
+            double body = RobotThermal.TripHeater(startTile >= 0 ? RobotThermal.ShelterBatteryC : r.BodyTempC, airDest, go, 1.0, r.Has(RobotModule.ThermalInsulation), mv.DrivePowerW).EndC;
             int stageIndex = 0; double stageDone = 0.0;
             int hoursMax = OutpostMaxSols * (int)Math.Ceiling(day);
             for (int h = 0; h < hoursMax; h++)
@@ -151,11 +152,28 @@ namespace KardashevAscent.Simulation.Game
                 : $"refused: the outpost's {panelsDone} panel(s) would not charge it to its return reserve within {OutpostMaxSols} sols");
         }
 
-        /// <summary>The verdict for the first robot as if its battery were full: whether this tile can be an outpost at all (planning).</summary>
+        /// <summary>
+        /// Whether this tile can be an outpost at all (planning): the first robot's verdict with a full battery, starting from the charging stop nearest the tile by route
+        /// (2026-12-08: it used to start from wherever that robot happened to stand, so the answer changed with the robot's errands; a builder charges at the end of the chain first).
+        /// </summary>
         public string OutpostTextAtFullCharge(int tile)
         {
             if (Workforce.Robots.Count == 0) return "";
-            return ComputeOneWayVerdict(Workforce.Robots[0], tile, true).Text;
+            Robot r = Workforce.Robots[0];
+            int start = r.Tile;
+            Movement mv = Workforce.Movement;
+            if (mv != null)
+            {
+                RouteFinder routes = mv.RoutesFor(r);
+                double best = double.PositiveInfinity;
+                foreach (int stop in StagingStops())
+                {
+                    if (stop == tile) continue;
+                    double h = routes.HoursBetween(stop, tile);
+                    if (h < best) { best = h; start = stop; }
+                }
+            }
+            return ComputeOneWayVerdict(r, tile, true, start).Text;
         }
 
         /// <summary>The text for the Why? chain of a build site that is an outpost candidate (empty for other tiles).</summary>

@@ -92,6 +92,39 @@ namespace KardashevAscent.Simulation.Tests.Game
         }
 
         [Test]
+        public void TheOutpostPlanningCheck_StartsFromTheChargerNearestTheTile_NotFromWhereTheFirstRobotStands()
+        {
+            // 2026-12-08 (record-built Viridia 5265): the check used the first robot's current tile, so a tile one hop past the end of a charger chain was refused
+            // whenever that robot was back at the base, and the copper chain never reached its ore.
+            var (sim, _) = Wired();
+            sim.Tick(0.5);
+            Robot r = sim.Workforce.Robots.First();
+            int home = sim.BaseTileId;
+            bool Open(int t) => !sim.GetTile(t).IsWater && sim.IsOpenGround(t);
+            int charger = -1, tile = -1;
+            foreach (int c in Enumerable.Range(0, sim.TileCount).Where(t => t != home && Open(t)).OrderByDescending(t => sim.Routes.HoursBetween(home, t)))
+            {
+                if (double.IsInfinity(sim.Routes.HoursBetween(home, c)) || sim.Routes.HoursBetween(home, c) > 80.0) continue;
+                int t2 = Sphere.Neighbors[c].Where(Open).Where(n => sim.Routes.HoursBetween(home, n) > sim.Routes.HoursBetween(home, c)).DefaultIfEmpty(-1).First();
+                if (t2 >= 0) { charger = c; tile = t2; break; }
+            }
+            Assert.GreaterOrEqual(tile, 0, "a far tile one hop past a far charger");
+            sim.PlacePanel(charger, 0, 0.35, Math.PI); sim.PlaceBuildingWire(charger, 0);
+            Assert.IsTrue(sim.PlaceChargingStation(charger, 1)); sim.PlaceBuildingWire(charger, 1);
+            sim.Debug.FreeBuilding = false;
+            sim.PlacePanel(tile, 0, 0.35, Math.PI); sim.PlaceBuildingWire(tile, 0);
+            Assert.IsTrue(sim.PlaceChargingStation(tile, 1)); sim.PlaceBuildingWire(tile, 1);
+
+            Assert.AreEqual(home, r.Tile);
+            StringAssert.StartsWith("refused: its battery would run out", sim.OneWayVerdict(r, tile).Text, "from the base the trip does not fit one charge");
+            string planned = sim.OutpostTextAtFullCharge(tile);
+            TestContext.WriteLine($"charger {charger} tile {tile}: {planned}");
+            Assert.IsFalse(planned.StartsWith("refused: its battery would run out"), "planning starts the builder at the charger next to the tile, charged");
+            r.Tile = charger;
+            Assert.AreEqual(planned, sim.OutpostTextAtFullCharge(tile), "the answer does not change with where the first robot stands");
+        }
+
+        [Test]
         public void MiningAnOreTheTileCannotStore_IsRefusedUpFront_WithTheReason_AndWorksOnceTheStoreStands()
         {
             var sim = new PlanetSimulation(Sphere, Surface, Earthlike) { LogisticsEnabled = true, WeatherEnabled = false };
