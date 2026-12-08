@@ -99,11 +99,15 @@ namespace KardashevAscent.Simulation.Tests.Game
                 // every District grows into a Metropolis once those open
                 if (sim.KnowledgeBlocker(BuildingType.District) == null)
                 {
+                    // asked once (each placement dirties the flow, and asking again solves the whole grid): powered tiles no District reaches
+                    var open = land.Where(t => sim.IsPowered(t) && !sim.DistrictServing(t, out _, out _)).ToList();
+                    var near = new HashSet<int>();   // within a District's radius of one placed today, by tile hops
                     int placedDistricts = 0;
-                    foreach (int t in land)
+                    using (sim.BatchPlacement())
+                    foreach (int t in open)
                     {
                         if (placedDistricts >= 4) break;
-                        if (!sim.IsPowered(t) || sim.DistrictServing(t, out _, out _)) continue;
+                        if (near.Contains(t)) continue;
                         bool ok = Enumerable.Range(0, sim.SlotCount(t)).Any(s => sim.PlaceDistrict(t, s));
                         if (!ok)
                         {
@@ -111,8 +115,13 @@ namespace KardashevAscent.Simulation.Tests.Game
                             for (int s = 0; s < sim.SlotCount(t) && freed < 8; s++) if (sim.GetBuilding(t, s) == BuildingType.SolarPanel && sim.RemovePanel(t, s)) freed++;
                             ok = Enumerable.Range(0, sim.SlotCount(t)).Any(s => sim.PlaceDistrict(t, s));
                         }
-                        if (ok) { placedDistricts++; sim.WireAllBuildings(); }
+                        if (!ok) continue;
+                        placedDistricts++;
+                        var frontier = new List<int> { t }; near.Add(t);
+                        for (int h = 0; h < PlanetSimulation.DistrictRadius; h++)
+                            frontier = frontier.SelectMany(x => sphere.Neighbors[x]).Where(near.Add).ToList();
                     }
+                    if (placedDistricts > 0) sim.WireAllBuildings();
                 }
                 if (sim.KnowledgeBlocker(BuildingType.Metropolis) == null)
                     foreach (var d in sim.Districts().Where(d => !d.Metropolis).ToList()) sim.UpgradeToMetropolis(d.Tile, d.Slot);
