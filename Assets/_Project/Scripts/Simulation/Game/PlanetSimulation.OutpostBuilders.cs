@@ -48,9 +48,10 @@ namespace KardashevAscent.Simulation.Game
             return p;
         }
 
-        bool KitOnTile(int tile)
+        /// <summary>Everything the robot's own site still needs is on the tile (outposts are built in stages, panel first, so the rest of the outpost's kit may still be on its way).</summary>
+        bool SiteKitOnTile(int tile, int slot)
         {
-            MaterialBill left = KitLeft(tile);
+            MaterialBill left = Build.RemainingAt(tile, slot);
             foreach (Resources.Material m in Resources.Materials.All)
                 if (left[m] > KgAt(tile, m) + 1e-6) return false;
             return true;
@@ -61,7 +62,7 @@ namespace KardashevAscent.Simulation.Game
         {
             int tile = r.Task.HasValue && r.Task.Value.Kind == TaskKind.Build ? r.Task.Value.Tile : -1;
             if (tile < 0 || !WiredGrid || IsPowered(tile) || !OutpostSites(tile, out _, out _)
-                || r.Battery.StateOfCharge < OutpostBuilderMinSoc || !KitOnTile(tile) || !(Workforce.OneWayOutpostOk?.Invoke(r, tile) ?? OneWayVerdict(r, tile).Allowed))
+                || r.Battery.StateOfCharge < OutpostBuilderMinSoc || !SiteKitOnTile(tile, r.Task.Value.Slot) || !(Workforce.OneWayOutpostOk?.Invoke(r, tile) ?? OneWayVerdict(r, tile).Allowed))
             {
                 outpostBuilderWatch.Remove(r.Id);
                 return -1;
