@@ -134,6 +134,7 @@ namespace KardashevAscent.Simulation.Game
             foreach (var kv in refineryModules)
                 state.Buildings.Add(new BuildingRecord { Tile = kv.Key.Tile, Slot = kv.Key.Slot, Type = kv.Value });
             CaptureStorage(state);
+            SaveDistricts(state);
             foreach (BuildingRecord r in state.Buildings)
                 r.StandIns = StandInsAt(r.Tile, r.Slot);
             CaptureResearch(state);
@@ -203,6 +204,8 @@ namespace KardashevAscent.Simulation.Game
             foreach (var key in new List<(int Tile, int Slot)>(panels.Keys))
                 RemoveBuilding(key.Tile, key.Slot);
             foreach (var key in new List<(int Tile, int Slot)>(batteries))
+                RemoveBuilding(key.Tile, key.Slot);
+            foreach (var key in new List<(int Tile, int Slot)>(districts.Keys))
                 RemoveBuilding(key.Tile, key.Slot);
             foreach (var key in new List<(int Tile, int Slot)>(workshops))
                 RemoveBuilding(key.Tile, key.Slot);
@@ -560,6 +563,8 @@ namespace KardashevAscent.Simulation.Game
                 if (site) Build.RestoreSite(r.Tile, r.Slot, WithStandIns(BuildBill(BuildingType.TidalTurbine), r.Tile, r.Slot), PaidShareOf(r, 0.0), WorkOf(r), BuildTimes.Hours(BuildingType.TidalTurbine));
                 tidalTurbines.Add((r.Tile, r.Slot));
             }
+            else if (r.Type == BuildingType.District || r.Type == BuildingType.Metropolis)
+                RestoreDistrict(r, site);
             else if (r.Type == BuildingType.Relay)
             {
                 if (r.Tile < 0 || r.Tile >= TileCount || r.Slot < 0 || r.Slot >= SlotCount(r.Tile) || GetBuilding(r.Tile, r.Slot) != BuildingType.None)

@@ -1181,4 +1181,32 @@ namespace KardashevAscent.Simulation.Game
         event Action<int, Resources.Material> DepositExhausted;
     }
 
+
+    /// <summary>Districts and Metropolises (rule A, director 2026-12-09): load centres that use the power made within their radius along the grid.</summary>
+    public interface IDistricts
+    {
+        /// <summary>A District on this slot (milestone 3; a wired, powered tile). False when it can't stand there or isn't open yet.</summary>
+        bool PlaceDistrict(int tileId, int slot);
+
+        /// <summary>Upgrade a finished District to a Metropolis (milestone 6), built in place; the District keeps working meanwhile.</summary>
+        bool UpgradeToMetropolis(int tileId, int slot);
+
+        /// <summary>Why this District can't become a Metropolis now, or null.</summary>
+        string MetropolisBlocker(int tileId, int slot);
+
+        /// <summary>Every District and Metropolis.</summary>
+        System.Collections.Generic.IEnumerable<(int Tile, int Slot, bool Metropolis)> Districts();
+
+        /// <summary>One District's numbers now.</summary>
+        (double DemandW, double ServedW, double AvailableW, double StoreWh, double CapW, int Radius, bool Brownout) DistrictInfo(int tileId, int slot);
+
+        /// <summary>The District this tile's generators feed, if one reaches it.</summary>
+        bool DistrictServing(int tileId, out int districtTile, out int districtSlot);
+
+        /// <summary>Power served to all Districts at the last step, W (part of K).</summary>
+        double DistrictServedW { get; }
+
+        /// <summary>The cap of one District (or Metropolis) on this planet, W.</summary>
+        double DistrictCapW(bool metropolis);
+    }
 }

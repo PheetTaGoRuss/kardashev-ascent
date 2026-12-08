@@ -1,0 +1,198 @@
+using System;
+using System.Linq;
+using KardashevAscent.Simulation.Game;
+using KardashevAscent.Simulation.Planet;
+using KardashevAscent.Simulation.Solar;
+using NUnit.Framework;
+
+namespace KardashevAscent.Simulation.Tests.Game
+{
+    /// <summary>Districts and Metropolises (rule A, director 2026-12-09): load centres that use the power made within their radius along the grid.</summary>
+    public class DistrictTests
+    {
+        static readonly HexSphere Sphere = HexSphere.Create(12);
+        static readonly PlanetSurface Surface = PlanetSurface.Generate(Sphere, new SurfaceSettings(7));
+        static readonly PlanetSolarParams Earthlike = new PlanetSolarParams(
+            SolarConstants.SolarLuminosity, SolarConstants.AstronomicalUnit, 0.0167, 23.44 * Math.PI / 180.0,
+            282.94 * Math.PI / 180.0, 24.0, 365.256 * 24.0, 0.32, 0.3, 25.0);
+
+        static PlanetSimulation Wired(int milestones = PlanetSimulation.DistrictMilestone)
+        {
+            var sim = new PlanetSimulation(Sphere, Surface, Earthlike) { WiredGrid = true };
+            sim.Debug.FreeBuilding = true;
+            sim.SetMilestonesForTests(milestones);
+            return sim;
+        }
+
+        static bool Open(PlanetSimulation sim, int t) => !sim.GetTile(t).IsWater && sim.IsOpenGround(t);
+
+        /// <summary>Two land neighbours of the lander that are not neighbours of each other (opposite sides).</summary>
+        static (int A, int B) OppositeNeighbours(PlanetSimulation sim)
+        {
+            var ns = Sphere.Neighbors[sim.BaseTileId].Where(n => Open(sim, n)).ToList();
+            foreach (int a in ns) foreach (int b in ns) if (a < b && !Sphere.Neighbors[a].Contains(b)) return (a, b);
+            Assert.Inconclusive("no two opposite land neighbours of the lander");
+            return (-1, -1);
+        }
+
+        static int Panels(PlanetSimulation sim, int tile, int max = 45)
+        {
+            int placed = 0;
+            for (int s = 0; s < sim.SlotCount(tile) && placed < max; s++) if (sim.PlacePanel(tile, s, 0.35, Math.PI)) placed++;
+            return placed;
+        }
+
+        static int District(PlanetSimulation sim, int tile)
+        {
+            for (int s = 0; s < sim.SlotCount(tile); s++) if (sim.PlaceDistrict(tile, s)) return s;
+            Assert.Fail($"no room for a District on tile {tile}");
+            return -1;
+        }
+
+        static void RunToNoon(PlanetSimulation sim, Func<bool> done) { for (int i = 0; i < 48 && !done(); i++) sim.Tick(1.0); }
+
+        [Test]
+        public void Districts_OpenAtMilestone3_AndMetropolisesAt6()
+        {
+            var sim = Wired(PlanetSimulation.DistrictMilestone - 1);
+            StringAssert.Contains("milestone 3", sim.KnowledgeBlocker(BuildingType.District));
+            sim.SetMilestonesForTests(PlanetSimulation.DistrictMilestone);
+            Assert.IsNull(sim.KnowledgeBlocker(BuildingType.District));
+            int a = Sphere.Neighbors[sim.BaseTileId].First(n => Open(sim, n));
+            Assert.IsTrue(sim.PlaceWire(a, sim.BaseTileId, false));
+            int slot = District(sim, a);
+            sim.WireAllBuildings();
+            sim.Tick(0.1);
+            Assert.AreEqual(BuildingType.District, sim.GetBuilding(a, slot));
+            StringAssert.Contains("milestone 6", sim.MetropolisBlocker(a, slot));
+            Assert.IsFalse(sim.UpgradeToMetropolis(a, slot));
+            sim.SetMilestonesForTests(PlanetSimulation.MetropolisMilestone);
+            Assert.IsTrue(sim.UpgradeToMetropolis(a, slot));
+            sim.Tick(0.1);
+            Assert.AreEqual(BuildingType.Metropolis, sim.GetBuilding(a, slot));
+            Assert.AreEqual(PlanetSimulation.MetropolisRadius, sim.DistrictInfo(a, slot).Radius);
+            Assert.AreEqual(sim.TypeITargetW / 20.0, sim.DistrictInfo(a, slot).CapW, 1e-6 * sim.TypeITargetW);
+        }
+
+        [Test]
+        public void DistrictsOnBothSides_ServeMoreThanTheLandersLinesCouldCarry()
+        {
+            var sim = Wired();
+            var (a, b) = OppositeNeighbours(sim);
+            Assert.IsTrue(sim.PlaceWire(a, sim.BaseTileId, false));
+            Assert.IsTrue(sim.PlaceWire(b, sim.BaseTileId, false));
+            int da = District(sim, a), db = District(sim, b);
+            Assert.GreaterOrEqual(Panels(sim, a), 30);
+            Assert.GreaterOrEqual(Panels(sim, b), 30);
+            sim.WireAllBuildings();
+            double ceiling = PlanetSimulation.LineCapacityPlainW * 2.0;   // the two plain lines into the lander tile
+            sim.SetDistrictDemandForTests(a, da, ceiling);
+            sim.SetDistrictDemandForTests(b, db, ceiling);
+            double best = 0.0;
+            for (int i = 0; i < 48; i++)
+            {
+                sim.Tick(1.0);
+                best = Math.Max(best, sim.DistrictServedW + sim.GenerationW);
+            }
+            Assert.Greater(best, ceiling * 1.2, "the Districts use their own tiles' power, so the colony serves more than two plain lines could bring to the lander");
+            Assert.Greater(sim.KardashevPowerW + 0.0, 0.0);
+        }
+
+        [Test]
+        public void AGeneratorInsideTwoRadii_CountsOnce_ForTheNearerDistrict()
+        {
+            var sim = Wired();
+            var (a, b) = OppositeNeighbours(sim);
+            Assert.IsTrue(sim.PlaceWire(a, sim.BaseTileId, false));
+            Assert.IsTrue(sim.PlaceWire(b, sim.BaseTileId, false));
+            int g = Sphere.Neighbors[a].First(n => n != sim.BaseTileId && !Sphere.Neighbors[sim.BaseTileId].Contains(n) && Open(sim, n));
+            Assert.IsTrue(sim.PlaceWire(g, a, false));
+            int da = District(sim, a), db = District(sim, b);
+            Assert.Greater(Panels(sim, g, 10), 0);
+            sim.WireAllBuildings();
+            sim.SetDistrictDemandForTests(a, da, 1e9);
+            sim.SetDistrictDemandForTests(b, db, 1e9);
+            RunToNoon(sim, () => sim.DistrictInfo(a, da).AvailableW > 0.0);
+            Assert.IsTrue(sim.DistrictServing(g, out int servingTile, out _));
+            Assert.AreEqual(a, servingTile, "g is one hop from a and three from b (through the lander)");
+            Assert.Greater(sim.DistrictInfo(a, da).AvailableW, 0.0);
+            Assert.AreEqual(0.0, sim.DistrictInfo(b, db).AvailableW, 1e-9, "the same panels are not offered twice");
+        }
+
+        [Test]
+        public void ADistrictOffTheGrid_GetsNothing_AndCantBePlacedThere()
+        {
+            var sim = Wired();
+            int a = Sphere.Neighbors[sim.BaseTileId].First(n => Open(sim, n));
+            int far = Enumerable.Range(0, sim.TileCount).First(t => Open(sim, t) && t != sim.BaseTileId && !Sphere.Neighbors[sim.BaseTileId].Contains(t) && !Sphere.Neighbors[a].Contains(t));
+            Assert.IsFalse(Enumerable.Range(0, sim.SlotCount(far)).Any(s => sim.PlaceDistrict(far, s)), "a District needs the grid");
+            Assert.IsTrue(sim.PlacePowerLine(a, 0, sim.BaseTileId));
+            int da = District(sim, a);
+            Panels(sim, a, 10);
+            sim.WireAllBuildings();
+            RunToNoon(sim, () => sim.DistrictInfo(a, da).ServedW > 0.0);
+            Assert.Greater(sim.DistrictInfo(a, da).ServedW, 0.0);
+            Assert.IsTrue(sim.RemoveBuilding(a, 0), "take the line down");
+            sim.Tick(1.0);
+            Assert.AreEqual(0.0, sim.DistrictInfo(a, da).AvailableW, 1e-9);
+            sim.Tick(PlanetSimulation.DistrictStoreHours + 1.0);
+            Assert.AreEqual(0.0, sim.DistrictInfo(a, da).ServedW, 1e-9, "off the grid it gets nothing once its store is gone");
+        }
+
+        [Test]
+        public void TheLocalStore_CarriesADistrictThroughTheNight()
+        {
+            var sim = Wired();
+            int a = Sphere.Neighbors[sim.BaseTileId].First(n => Open(sim, n));
+            Assert.IsTrue(sim.PlaceWire(a, sim.BaseTileId, false));
+            int da = District(sim, a);
+            Panels(sim, a, 40);
+            sim.WireAllBuildings();
+            sim.SetDistrictDemandForTests(a, da, 1e6);
+            bool sawNightServed = false;
+            for (int i = 0; i < 72; i++)
+            {
+                sim.Tick(1.0);
+                var info = sim.DistrictInfo(a, da);
+                if (info.AvailableW <= 0.0 && info.StoreWh > 0.0 && info.ServedW > 0.0) sawNightServed = true;
+            }
+            Assert.IsTrue(sawNightServed, "after a sunny day, the store serves the District in the dark");
+        }
+
+        [Test]
+        public void SaveAndLoad_KeepsDistrictsAndMetropolises()
+        {
+            var sim = Wired(PlanetSimulation.MetropolisMilestone);
+            var (a, b) = OppositeNeighbours(sim);
+            Assert.IsTrue(sim.PlaceWire(a, sim.BaseTileId, false));
+            Assert.IsTrue(sim.PlaceWire(b, sim.BaseTileId, false));
+            int da = District(sim, a), db = District(sim, b);
+            sim.WireAllBuildings();
+            sim.Tick(0.1);
+            Assert.IsTrue(sim.UpgradeToMetropolis(b, db));
+            sim.SetDistrictDemandForTests(a, da, 7e6);
+            sim.Tick(0.1);
+            var other = new PlanetSimulation(Sphere, Surface, Earthlike) { WiredGrid = true };
+            Assert.IsTrue(other.RestoreState(sim.CaptureState()));
+            Assert.AreEqual(BuildingType.District, other.GetBuilding(a, da));
+            Assert.AreEqual(BuildingType.Metropolis, other.GetBuilding(b, db));
+            Assert.AreEqual(sim.DistrictInfo(a, da).DemandW, other.DistrictInfo(a, da).DemandW, 1e-3);
+            Assert.AreEqual(2, other.Districts().Count());
+            other.Tick(1.0);
+            Assert.IsFalse(double.IsNaN(other.KardashevPowerW));
+        }
+
+        [Test]
+        public void WithNoDistricts_TheFlowIsUnchanged()
+        {
+            var sim = Wired();
+            int a = Sphere.Neighbors[sim.BaseTileId].First(n => Open(sim, n));
+            Assert.IsTrue(sim.PlaceWire(a, sim.BaseTileId, false));
+            Panels(sim, a, 10);
+            sim.WireAllBuildings();
+            RunToNoon(sim, () => sim.GenerationW > 1e5);
+            Assert.AreEqual(0.0, sim.DistrictServedW);
+            Assert.IsFalse(sim.DistrictServing(a, out _, out _));
+        }
+    }
+}

@@ -328,6 +328,8 @@ namespace KardashevAscent.Simulation.Game
                 { "Gas tank", "Holds pressurised gas such as oxygen. The capacity is the ideal gas law with a compressibility factor: mass = p V M / (Z R T)." },
                 { "Fission reactor", "40 kW day and night from a built-in core good for ten full-power years; warm surroundings limit what its radiator can shed. Needs the reactor licence." },
                 { "Recycler", "Refinery module next to a Workshop: iron, copper and aluminium scrap back into metal, about 0.4 to 0.7 kWh a kilogram." },
+                { "District", "A city and its industry (milestone 3): it uses the power made within 4 grid hops directly, 2 % lost a hop, so that power need not reach the lander. It grows like the colony, after a day without a brownout, up to a hundredth of the Type I target, and keeps a local store for the night." },
+                { "Metropolis", "A District grown in place (milestone 6): it uses the power made within 8 grid hops, up to a twentieth of the Type I target." },
                 { "Alumina plant", "Refinery module next to a Workshop: rock or anorthosite to alumina (3–4 days a batch)." },
                 { "Electrolysis cell", "Refinery module next to a Workshop: alumina to aluminium, salt to sodium (days to a week a batch)." },
                 { "Charging station", "Robots can only recharge at a charger (or a battery yard): build one first. On the landing tile the lander's RTG feeds it." },

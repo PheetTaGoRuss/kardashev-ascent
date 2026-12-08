@@ -119,6 +119,7 @@ namespace KardashevAscent.Simulation.Game
             : research.Stations.Contains((tileId, slot)) ? BuildingType.ResearchStation
             : refineryModules.TryGetValue((tileId, slot), out BuildingType module) ? module
             : storageBuildings.TryGetValue((tileId, slot), out BuildingType store) ? store
+            : districts.TryGetValue((tileId, slot), out DistrictLoad dl) ? (dl.Metropolis ? BuildingType.Metropolis : BuildingType.District)
             : BuildingType.None;
 
         public bool PlaceBattery(int tileId, int slot)
@@ -213,6 +214,8 @@ namespace KardashevAscent.Simulation.Game
                 Vacate(tileId, slot);
                 return true;
             }
+            if (RemoveDistrict(tileId, slot))
+                return true;
             if (windTurbines.Contains((tileId, slot)))
             {
                 Dismantle(tileId, slot, BuildingType.WindTurbine);

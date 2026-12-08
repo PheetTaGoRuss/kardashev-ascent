@@ -18,7 +18,7 @@ namespace KardashevAscent.Presentation.UI
             : m == BuildMode.Battery ? Category.Storage
             : m == BuildMode.PowerLine || m == BuildMode.HighVoltageLine || PanelPlacer.IsConverterMode(m) ? Category.Grid
             : PanelPlacer.IsStorageMode(m) ? Category.Storage
-            : m == BuildMode.Workshop || m == BuildMode.AluminaPlant || m == BuildMode.Electrolyser || m == BuildMode.Recycler ? Category.Industry
+            : m == BuildMode.Workshop || m == BuildMode.AluminaPlant || m == BuildMode.Electrolyser || m == BuildMode.Recycler || m == BuildMode.District ? Category.Industry
             : Category.Stations;
 
         /// <summary>The symbol and name on a category chip.</summary>
@@ -52,6 +52,7 @@ namespace KardashevAscent.Presentation.UI
                 case BuildMode.WaveConverter: return "Wave converter";
                 case BuildMode.WindTurbine: return "Wind turbine";
                 case BuildMode.FissionReactor: return "Fission reactor";
+                case BuildMode.District: return "District";
                 case BuildMode.TidalBarrage: return "Tidal barrage";
                 case BuildMode.PowerLine: return "Power line";
                 case BuildMode.HighVoltageLine: return "High-voltage line";
@@ -90,6 +91,9 @@ namespace KardashevAscent.Presentation.UI
                     break;
                 case BuildMode.FissionReactor:
                     what = Short(BuildingType.FissionReactor);
+                    break;
+                case BuildMode.District:
+                    what = Short(BuildingType.District);
                     break;
                 case BuildMode.TidalBarrage:
                     what = Short(BuildingType.TidalBarrage);
@@ -167,6 +171,8 @@ namespace KardashevAscent.Presentation.UI
                 case BuildingType.TidalBarrage: return "A dam across a bay with 4 m or more of tide: the tide fills the basin and runs out through turbines once a tide. Big power, a late big build; it weakens the tide behind it and stops boats crossing.";
                 case BuildingType.WindTurbine: return "A 100 kW class turbine (the Northern Power NPS 100C-21: 20.7 m rotor on a 37 m tower, cut-in 3, rated 15, cut-out 25 m/s) on open land, one to a tile. Power follows the day's wind and the air density: none in a calm or above cut-out, almost none on a thin-air world. Needs the wind mast experiment.";
                 case BuildingType.FissionReactor: return "A 40 kWe fission surface power unit with a built-in core that lasts about ten full-power years. It must shed three times its power as heat through a radiator, so warm air derates it. Needs the reactor licence experiment (after milestone 2). One slot, open land.";
+                case BuildingType.District: return "A city and its industry: it uses the power made within 4 grid hops directly (2 % lost a hop), so that power need not reach the lander. It grows like the colony, after a day without a brownout, up to a cap, and keeps a local store for the night. Opens at milestone 3; upgrade to a Metropolis (8 hops, five times the cap) at milestone 6.";
+                case BuildingType.Metropolis: return "A District grown to a region: it uses the power made within 8 grid hops, up to a twentieth of the planet's Type I target.";
                 case BuildingType.WaveConverter: return "A floating line of hinged floats on shallow sea. Power follows the waves: none in a calm, a cap in a good sea, shut down in a storm. Built by a boat robot.";
                 case BuildingType.TidalTurbine: return "A free-flow rotor on shallow sea. Power follows the tide: none at slack water. Coasts with land around them give the strongest stream. Built by a boat robot.";
                 case BuildingType.ResearchStation: return "Measurements and experiments (Research, T).";

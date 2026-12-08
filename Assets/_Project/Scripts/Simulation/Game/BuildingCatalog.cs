@@ -60,6 +60,8 @@ namespace KardashevAscent.Simulation.Game
             { BuildingType.StorageYard, new BuildingDefinition(BuildingType.StorageYard, "storage yard", BuildingFootprints.StorageYard, BuildCosts.StorageYard) },
             { BuildingType.SealedStore, new BuildingDefinition(BuildingType.SealedStore, "sealed store", BuildingFootprints.SealedStore, BuildCosts.SealedStore) },
             { BuildingType.GasTank, new BuildingDefinition(BuildingType.GasTank, "gas tank", BuildingFootprints.GasTank, BuildCosts.GasTank) },
+            { BuildingType.District, new BuildingDefinition(BuildingType.District, "District", BuildingFootprints.District, BuildCosts.District) },
+            { BuildingType.Metropolis, new BuildingDefinition(BuildingType.Metropolis, "Metropolis", BuildingFootprints.District, BuildCosts.Metropolis) },
             { BuildingType.Electrolyser, new BuildingDefinition(BuildingType.Electrolyser, "Electrolysis cell", BuildingFootprints.RefineryModule, BuildCosts.Electrolyser) },
         };
 

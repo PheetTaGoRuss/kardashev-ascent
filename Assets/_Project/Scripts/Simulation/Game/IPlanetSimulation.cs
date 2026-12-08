@@ -13,7 +13,7 @@ namespace KardashevAscent.Simulation.Game
     /// Units: SI except time (hours) and energy (Wh). Angles in radians.
     /// Directions use the planet frame described in <see cref="PlanetFrame"/>.
     /// </summary>
-    public interface IPlanetSimulation : IPlanetReadout, IEnergyReadout, IConstructionReadout, IBuildingCommands, IRobotCommands, IResourceCommands, IManufacturingCommands, ISolarAdvice, IColonyKnowledge, IResearchCommands, IPassageCommands, IAnglePresets, IDebugTools, ITidalPower, IWavePower, ITidalBarrage, IWiredGrid, IElectricalNetworks, ICircuitCommands, IElectricalMeters, IRobotWeather, IFlowsheetCommands, IRulebookCommands, ISimulationSave, ISimulationEvents
+    public interface IPlanetSimulation : IPlanetReadout, IEnergyReadout, IConstructionReadout, IBuildingCommands, IRobotCommands, IResourceCommands, IManufacturingCommands, ISolarAdvice, IColonyKnowledge, IResearchCommands, IPassageCommands, IAnglePresets, IDebugTools, ITidalPower, IWavePower, ITidalBarrage, IWiredGrid, IElectricalNetworks, ICircuitCommands, IElectricalMeters, IRobotWeather, IFlowsheetCommands, IRulebookCommands, ISimulationSave, ISimulationEvents, IDistricts
     {
         /// <summary>Advance the simulation by <paramref name="hours"/> of game time.</summary>
         void Tick(double hours);
@@ -70,6 +70,10 @@ namespace KardashevAscent.Simulation.Game
         /// <summary>Recycler (RS-09, 2026-12-03): a refinery module that remelts iron, copper and aluminium scrap. Append-only enum.</summary>
         Recycler,
         FissionReactor,
+        /// <summary>District (director 2026-12-09, rule A): a load centre that uses the power made within 4 grid hops. Milestone 3. Append-only enum.</summary>
+        District,
+        /// <summary>Metropolis: a District upgraded at milestone 6, radius 8 hops, a higher cap. Append-only enum.</summary>
+        Metropolis,
     }
 
     /// <summary>Static facts about one tile.</summary>
