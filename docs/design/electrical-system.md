@@ -155,3 +155,15 @@ The AC and airless-world questions, the meter price and the build order are deci
 ## AC in play (built 2026-11-23, EN-43)
 
 The planet grid knows three media: DC, AC 33 kV and AC 500 kV. A line joins two tiles in one medium. A converter on a tile crosses between media, and only in the direction the power flows: from beyond the lander, a Rectifier turns AC into DC (placed where the AC line meets the DC grid), an Inverter sends DC onto the AC line (placed at the generating end), a Transformer joins the two AC classes. Each crossing multiplies the generators' power by the converter's efficiency; the loss is heat. In the nodal flow a three-phase line of class V is one conductor at V (loss 3 I2R = P2 R / V2), with the current rating counted per phase, so the AC and DC lines of the same voltage lose the same and AC differs only by the converters and the larger rating. The trade the decision asked for follows: a transformer changes voltage cheaply, conversion between DC and AC costs efficiency and material, DC stays better under the sea (AC is refused over 100 km of sea). Open: costs, the milestone and all efficiencies are TBD.
+
+## Parallel circuits (rule B, director 2026-12-09)
+
+The god-mode audit (PR #389) found a ceiling. Every watt counts only once it reaches the lander tile. Each link keeps its strongest line alone, so about six links of at most 2.6 GW (AC 500 kV) cap the colony near 15 GW. That is below Viridia M5 (100 GW) and Mars M6 (122 GW).
+
+- **Rule [rule, TBD].** Up to `MaxCircuitsPerEdge = 4` lines of one kind may run side by side between two neighbouring tiles. Each one is built and paid for like a separate line.
+- **Capacity and losses.** The link's rating is the sum of the circuits' ratings. The flow solver gives the link n times the rating and R/n resistance (resistors in parallel), so I²R loss falls as 1/n at the same flow. Each circuit's conductor carries 1/n of the current, which is what the thermal and ageing model sees.
+- **Mixed kinds.** Where a link has more than one kind, the set with the largest total carries the flow, as before.
+- **Real-world basis.** A double-circuit tower (two three-phase circuits on one tower) is the common form for high-voltage corridors [assumption: standard utility practice, no figure is taken from it; cite a source before the number 4 is fixed]. Corridors with several towers side by side carry more.
+- **How to build one.** In the wire tool, Shift-click a link that already has a line of the selected kind. In code, `PlaceParallelCircuit(from, to, kind)`, where kind is 0 plain, 1 high-voltage, 2 AC 33 kV or 3 AC 500 kV. Dragging a path over existing wire still refuses to double it.
+- **Saves.** Parallel lines are ordinary line entries, so the save format is unchanged.
+- **What this doesn't solve.** Parallel circuits alone only raise the lander's intake to about 6 × 4 × 2.6 ≈ 62 GW. Loads away from the lander (Districts, rule A) are what make M5–M10 reachable.

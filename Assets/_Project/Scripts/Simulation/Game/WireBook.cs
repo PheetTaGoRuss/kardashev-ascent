@@ -34,19 +34,27 @@ namespace KardashevAscent.Simulation.Game
         public readonly HashSet<(int Tile, int Slot)> WiredBuildings = new HashSet<(int, int)>();
 
         /// <summary>The two tiles are linked by a wire of this tier (finished or a site).</summary>
-        public bool Linked(int a, int b, bool highVoltage)
+        public bool Linked(int a, int b, bool highVoltage) => Circuits(a, b, highVoltage) > 0;
+
+        /// <summary>How many lines of this tier run between the two tiles (finished or sites): parallel circuits (director 2026-12-09, up to <see cref="PlanetSimulation.MaxCircuitsPerEdge"/>).</summary>
+        public int Circuits(int a, int b, bool highVoltage)
         {
+            int n = 0;
             foreach (var key in highVoltage ? HighVoltageLines : PowerLines)
-                if (LinkTargets.TryGetValue(key, out int to) && ((key.Tile == a && to == b) || (key.Tile == b && to == a))) return true;
-            return false;
+                if (LinkTargets.TryGetValue(key, out int to) && ((key.Tile == a && to == b) || (key.Tile == b && to == a))) n++;
+            return n;
         }
 
         /// <summary>The two tiles are linked by an AC line of this class (finished or a site).</summary>
-        public bool LinkedAc(int a, int b, int acClass)
+        public bool LinkedAc(int a, int b, int acClass) => CircuitsAc(a, b, acClass) > 0;
+
+        /// <summary>How many AC lines of this class run between the two tiles (finished or sites).</summary>
+        public int CircuitsAc(int a, int b, int acClass)
         {
+            int n = 0;
             foreach (var key in AcLines)
-                if (AcClass.TryGetValue(key, out int c) && c == acClass && LinkTargets.TryGetValue(key, out int to) && ((key.Tile == a && to == b) || (key.Tile == b && to == a))) return true;
-            return false;
+                if (AcClass.TryGetValue(key, out int c) && c == acClass && LinkTargets.TryGetValue(key, out int to) && ((key.Tile == a && to == b) || (key.Tile == b && to == a))) n++;
+            return n;
         }
 
         /// <summary>A line of this tier touches the tile (it stands on it or links to it) and passes <paramref name="counts"/>.</summary>

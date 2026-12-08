@@ -1027,6 +1027,12 @@ namespace KardashevAscent.Simulation.Game
         /// <summary>Run a wire from one tile to a neighbouring one (the planet wire tool). False: see <see cref="WireProblem"/>.</summary>
         bool PlaceWire(int fromTile, int toTile, bool highVoltage);
 
+        /// <summary>One more line beside the ones of this kind (0 plain, 1 high-voltage, 2 AC 33 kV, 3 AC 500 kV) between two tiles; capacities add up, at most 4. False: see <see cref="WireProblem"/>.</summary>
+        bool PlaceParallelCircuit(int fromTile, int toTile, int lineKind);
+
+        /// <summary>Lines of this kind between two tiles (0 plain, 1 high-voltage, 2 AC 33 kV, 3 AC 500 kV), finished or being built.</summary>
+        int CircuitCount(int a, int b, int lineKind);
+
         string WireProblem { get; }
 
         /// <summary>Wire the building on this slot to the grid (a power line dragged onto it). False: see <see cref="WireProblem"/>.</summary>

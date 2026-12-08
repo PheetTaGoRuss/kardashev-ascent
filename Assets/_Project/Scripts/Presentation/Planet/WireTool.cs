@@ -163,9 +163,14 @@ namespace KardashevAscent.Presentation.Planet
             }
             else if (tile != first)
             {
-                if (lineKind >= 2 ? sim.PlaceAcWire(first, tile, lineKind == 2 ? 33000 : 500000) : sim.PlaceWire(first, tile, highVoltage))
+                int kind = lineKind >= 2 ? lineKind : (highVoltage ? 1 : 0);
+                bool parallel = (Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift)) && sim.CircuitCount(first, tile, kind) > 0;
+                if (parallel ? sim.PlaceParallelCircuit(first, tile, kind)
+                             : lineKind >= 2 ? sim.PlaceAcWire(first, tile, lineKind == 2 ? 33000 : 500000) : sim.PlaceWire(first, tile, highVoltage))
                 {
-                    Say($"Wire run from tile {first} to tile {tile}: a robot builds it. Click the next tile to go on.");
+                    Say(parallel
+                        ? $"Circuit {sim.CircuitCount(first, tile, kind)} of {PlanetSimulation.MaxCircuitsPerEdge} added between tile {first} and tile {tile}: their capacities add up. A robot builds it."
+                        : $"Wire run from tile {first} to tile {tile}: a robot builds it. Click the next tile to go on (Shift-click a wired link to add a parallel circuit).");
                     first = tile;
                 }
                 else
