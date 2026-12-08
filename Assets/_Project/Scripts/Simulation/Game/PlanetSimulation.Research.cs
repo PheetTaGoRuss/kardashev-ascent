@@ -360,6 +360,9 @@ namespace KardashevAscent.Simulation.Game
                 if (liquid == false)
                     return "Water boils away here: pontoons can't float.";
             }
+            // any other building with a row in the unlock table (the Recycler is gated by RefineryBlocker)
+            if (type != BuildingType.Recycler && UnlockLevel < Unlocks.Of(type) && Unlocks.TryGet(UnlockGroup.Building, type.ToString(), out Unlock row))
+                return $"{row.Name} opens at milestone {row.Milestone}.";
             return null;
         }
 

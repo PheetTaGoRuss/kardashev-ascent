@@ -114,27 +114,14 @@ namespace KardashevAscent.Simulation.Robots
         /// <summary>Milestone that unlocks making each robot kind. Transport robots (the haulers) unlock at milestone 2 with the Maintenance kind (game rule, TBD).</summary>
         public static int UnlockMilestone(RobotKind kind)
         {
-            switch (kind)
-            {
-                case RobotKind.General: return 0;
-                case RobotKind.Construction:
-                case RobotKind.Mining:
-                case RobotKind.Research: return 1;
-                case RobotKind.Maintenance:
-                case RobotKind.Transport: return 2;
-                default: return int.MaxValue;
-            }
+            return KardashevAscent.Simulation.Game.Unlocks.Of(kind);   // the unlock table (Game/Unlocks.cs)
         }
 
-        public static int UnlockMilestone(RobotModule module) =>
-            module == RobotModule.BigBattery || module == RobotModule.ThermalInsulation ? 2
-            : module == RobotModule.FastDrive || module == RobotModule.Shielding ? 3
-            : module == RobotModule.Processor ? ProcessorMilestone
-            : module == RobotModule.AdvancedProcessor ? AdvancedProcessorMilestone
-            : module == RobotModule.Boat ? 0 : int.MaxValue;   // boats from the start: floating solar is available from the start
+        public static int UnlockMilestone(RobotModule module) => KardashevAscent.Simulation.Game.Unlocks.Of(module);   // the unlock table (boats from the start)
 
         /// <summary>Milestones that unlock the processors, until research exists (game rule, TBD).</summary>
-        public const int ProcessorMilestone = 4, AdvancedProcessorMilestone = 6;
+        public static int ProcessorMilestone => UnlockMilestone(RobotModule.Processor);
+        public static int AdvancedProcessorMilestone => UnlockMilestone(RobotModule.AdvancedProcessor);
 
         /// <summary>An insulated battery is kept at least this warm, °C. TBD.</summary>
         public const double InsulatedBatteryC = 0.0;
@@ -144,12 +131,11 @@ namespace KardashevAscent.Simulation.Robots
         /// Refining a substitute: aluminium (for copper) and sodium (for lithium) from the start (director 2026-11-15:
         /// every planet must be startable, and a planet with no copper or lithium ore still has rock).
         /// </summary>
-        public static int UnlockMilestone(Material refined) =>
-            refined == Material.Aluminium || refined == Material.Sodium || refined == Material.Slag ? 0 : int.MaxValue;
+        public static int UnlockMilestone(Material refined) => KardashevAscent.Simulation.Game.Unlocks.Of(refined);
 
         /// <summary>Group capacity: the placeholder start, +2 at milestones 2, 4 and 6 (TBD).</summary>
         public static int GroupCapacity(int milestones) =>
-            Workforce.DefaultGroupCapacity + 2 * ((milestones >= 2 ? 1 : 0) + (milestones >= 4 ? 1 : 0) + (milestones >= 6 ? 1 : 0));
+            Workforce.DefaultGroupCapacity + 2 * KardashevAscent.Simulation.Game.Unlocks.GroupSizeSteps(milestones);
 
         // ---- Module effects (TBD) ----
 

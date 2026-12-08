@@ -79,6 +79,7 @@ namespace KardashevAscent.Simulation.Game
             AddHeat(BaseTileId, usedW - industry);
             foreach (var kv in ExtraHeatForTests) AddHeat(kv.Key, kv.Value);
             foreach (var kv in districtHeatW) AddHeat(kv.Key, kv.Value);   // what Districts use, lose on the way and lose in their stores warms their own region
+            foreach (var kv in massDrivers) AddHeat(kv.Key.Tile, kv.Value.UsedW * (1.0 - Stellar.StellarStage.LaunchEfficiency));   // the rest leaves the planet as the capsules' motion
             (tileHeatW, nextHeatW) = (nextHeatW, tileHeatW);
             UpdateWarming();
         }

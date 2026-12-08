@@ -49,6 +49,16 @@ namespace KardashevAscent.Simulation.Stellar
             SwarmOrbitM = SolarConstants.AstronomicalUnit;
         }
 
+        /// <summary>
+        /// Start from what the planet's Mass Drivers launched (M8, docs/design/late-milestones.md) [rule]: aluminium is collector film already in space,
+        /// everything else is factory mass (one factory per <see cref="FactoryMassKg"/>).
+        /// </summary>
+        public void SeedFromLaunch(double aluminiumKg, double otherKg)
+        {
+            CollectorMassKg += Math.Max(0.0, aluminiumKg);
+            Factories += Math.Max(0.0, otherKg) / FactoryMassKg;
+        }
+
         public static double FluxAt(double luminosityW, double orbitM) => luminosityW / (4.0 * Math.PI * orbitM * orbitM);
 
         /// <summary>Energy to make and place one kg of collector or factory, J: launch ½v²/η_launch with 20 % for the transfer, plus the game's aluminium chain.</summary>

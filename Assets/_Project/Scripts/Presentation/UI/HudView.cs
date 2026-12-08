@@ -198,13 +198,15 @@ namespace KardashevAscent.Presentation.UI
             milestoneMessage = n >= 10
                 ? $"Type I for {runner.Record?.displayName ?? "this planet"}: {Format.Power(sim.TypeITargetW)} through a whole day (planet K 1)."
                 : $"Milestone {n} of 10: planet K {n * Kardashev.MilestoneStep:0.0}, {Format.Power(p)} through a whole day. Next: ten times more.";
-            // Any tier unlocked by the milestones since the last message (several can come in one day).
+            // What the milestones since the last message opened (several can come in one day), from the unlock table.
             for (int m = milestonesBefore + 1; m <= n; m++)
             {
+                var opened = new System.Collections.Generic.List<string>();
+                foreach (var u in Unlocks.At(m)) if (!opened.Contains(u.Name)) opened.Add(u.Name);
+                if (opened.Count > 0) milestoneMessage += $"\nUnlocked: {string.Join(", ", opened)}.";
                 int unlocked = PanelTiers.UnlockedAt(m);
                 if (unlocked > 0)
-                    milestoneMessage += $"\nUnlocked: {PanelTiers.All[unlocked].Name.ToLowerInvariant()}s, " +
-                                        $"{PanelTiers.All[unlocked].Scale:#,0}× the ground per slot. Rebuild old panels to grow them.";
+                    milestoneMessage += $" Panels now cover {PanelTiers.All[unlocked].Scale:#,0}× the ground per slot: rebuild old panels to grow them.";
             }
             milestoneTime = Time.unscaledTime;
             sim.NoteEvent("Colony", "Milestone reached", milestoneMessage.Replace("\n", " "));

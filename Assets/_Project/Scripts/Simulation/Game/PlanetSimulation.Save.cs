@@ -135,6 +135,7 @@ namespace KardashevAscent.Simulation.Game
                 state.Buildings.Add(new BuildingRecord { Tile = kv.Key.Tile, Slot = kv.Key.Slot, Type = kv.Value });
             CaptureStorage(state);
             SaveDistricts(state);
+            SaveMassDrivers(state);
             foreach (BuildingRecord r in state.Buildings)
                 r.StandIns = StandInsAt(r.Tile, r.Slot);
             CaptureResearch(state);
@@ -205,6 +206,8 @@ namespace KardashevAscent.Simulation.Game
                 RemoveBuilding(key.Tile, key.Slot);
             foreach (var key in new List<(int Tile, int Slot)>(batteries))
                 RemoveBuilding(key.Tile, key.Slot);
+            foreach (var key in new List<(int Tile, int Slot)>(massDrivers.Keys))
+                RemoveMassDriver(key.Tile, key.Slot);
             foreach (var key in new List<(int Tile, int Slot)>(districts.Keys))
                 RemoveBuilding(key.Tile, key.Slot);
             foreach (var key in new List<(int Tile, int Slot)>(workshops))
@@ -265,6 +268,7 @@ namespace KardashevAscent.Simulation.Game
             History.Restore(state.History, state.HistoryGeneratedWh, state.HistoryDemandWh, state.HistoryServedWh,
                             state.HistoryBuildWh, state.HistoryBrownoutHours, state.HistoryHours);
             Colony.Restore(state.ColonyDemandW, state.ColonyHoursSinceBrownout, state.ColonyAverageGenerationW, state.ColonyDayEnergyWh, state.ColonyDayClockHours);
+            RestoreLaunched(state);
             Grid.DemandW = Colony.DemandW;
             DemandW = Colony.DemandW;
             IsDayAtBase = SunAt(BaseTileId).Up > 0.0;
@@ -565,6 +569,8 @@ namespace KardashevAscent.Simulation.Game
             }
             else if (r.Type == BuildingType.District || r.Type == BuildingType.Metropolis)
                 RestoreDistrict(r, site);
+            else if (r.Type == BuildingType.MassDriver)
+                RestoreMassDriver(r, site);
             else if (r.Type == BuildingType.Relay)
             {
                 if (r.Tile < 0 || r.Tile >= TileCount || r.Slot < 0 || r.Slot >= SlotCount(r.Tile) || GetBuilding(r.Tile, r.Slot) != BuildingType.None)

@@ -13,7 +13,7 @@ namespace KardashevAscent.Simulation.Game
     /// Units: SI except time (hours) and energy (Wh). Angles in radians.
     /// Directions use the planet frame described in <see cref="PlanetFrame"/>.
     /// </summary>
-    public interface IPlanetSimulation : IPlanetReadout, IEnergyReadout, IConstructionReadout, IBuildingCommands, IRobotCommands, IResourceCommands, IManufacturingCommands, ISolarAdvice, IColonyKnowledge, IResearchCommands, IPassageCommands, IAnglePresets, IDebugTools, ITidalPower, IWavePower, ITidalBarrage, IWiredGrid, IElectricalNetworks, ICircuitCommands, IElectricalMeters, IRobotWeather, IFlowsheetCommands, IRulebookCommands, ISimulationSave, ISimulationEvents, IDistricts
+    public interface IPlanetSimulation : IPlanetReadout, IEnergyReadout, IConstructionReadout, IBuildingCommands, IRobotCommands, IResourceCommands, IManufacturingCommands, ISolarAdvice, IColonyKnowledge, IResearchCommands, IPassageCommands, IAnglePresets, IDebugTools, ITidalPower, IWavePower, ITidalBarrage, IWiredGrid, IElectricalNetworks, ICircuitCommands, IElectricalMeters, IRobotWeather, IFlowsheetCommands, IRulebookCommands, ISimulationSave, ISimulationEvents, IDistricts, IMassDrivers
     {
         /// <summary>Advance the simulation by <paramref name="hours"/> of game time.</summary>
         void Tick(double hours);
@@ -74,6 +74,8 @@ namespace KardashevAscent.Simulation.Game
         District,
         /// <summary>Metropolis: a District upgraded at milestone 6, radius 8 hops, a higher cap. Append-only enum.</summary>
         Metropolis,
+        /// <summary>Mass Driver (director 2026-12-09, M8): launches refined material to escape on spare power; it starts the stellar stage. Append-only enum.</summary>
+        MassDriver,
     }
 
     /// <summary>Static facts about one tile.</summary>

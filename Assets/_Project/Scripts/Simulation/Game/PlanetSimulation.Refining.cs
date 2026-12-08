@@ -28,7 +28,7 @@ namespace KardashevAscent.Simulation.Game
         public static bool IsRefinery(BuildingType t) => t == BuildingType.AluminaPlant || t == BuildingType.Electrolyser || t == BuildingType.Recycler;
 
         /// <summary>The milestone at which the Recycler can be built ([rule] TBD).</summary>
-        public const int RecyclerMilestone = 2;
+        public static int RecyclerMilestone => Unlocks.Of(BuildingType.Recycler);
 
         public static RefineryKind KindOf(BuildingType t) => t == BuildingType.AluminaPlant ? RefineryKind.AluminaPlant : t == BuildingType.Recycler ? RefineryKind.Recycler : RefineryKind.Electrolyser;
 

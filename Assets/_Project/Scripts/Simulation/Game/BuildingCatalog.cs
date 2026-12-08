@@ -62,6 +62,7 @@ namespace KardashevAscent.Simulation.Game
             { BuildingType.GasTank, new BuildingDefinition(BuildingType.GasTank, "gas tank", BuildingFootprints.GasTank, BuildCosts.GasTank) },
             { BuildingType.District, new BuildingDefinition(BuildingType.District, "District", BuildingFootprints.District, BuildCosts.District) },
             { BuildingType.Metropolis, new BuildingDefinition(BuildingType.Metropolis, "Metropolis", BuildingFootprints.District, BuildCosts.Metropolis) },
+            { BuildingType.MassDriver, new BuildingDefinition(BuildingType.MassDriver, "Mass Driver", BuildingFootprints.MassDriver, BuildCosts.MassDriver) },
             { BuildingType.Electrolyser, new BuildingDefinition(BuildingType.Electrolyser, "Electrolysis cell", BuildingFootprints.RefineryModule, BuildCosts.Electrolyser) },
         };
 

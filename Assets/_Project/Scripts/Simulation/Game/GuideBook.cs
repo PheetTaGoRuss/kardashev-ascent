@@ -330,6 +330,7 @@ namespace KardashevAscent.Simulation.Game
                 { "Recycler", "Refinery module next to a Workshop: iron, copper and aluminium scrap back into metal, about 0.4 to 0.7 kWh a kilogram." },
                 { "District", "A city and its industry (milestone 3): it uses the power made within 4 grid hops directly, 2 % lost a hop, so that power need not reach the lander. It grows like the colony, after a day without a brownout, up to a hundredth of the Type I target, and keeps a local store for the night." },
                 { "Metropolis", "A District grown in place (milestone 6): it uses the power made within 8 grid hops, up to a twentieth of the Type I target." },
+                { "Mass Driver", "A launch track (milestone 8): on spare power it throws the materials you pick to escape. What it launches starts the stellar stage: aluminium as collector film, the rest as factories." },
                 { "Alumina plant", "Refinery module next to a Workshop: rock or anorthosite to alumina (3–4 days a batch)." },
                 { "Electrolysis cell", "Refinery module next to a Workshop: alumina to aluminium, salt to sodium (days to a week a batch)." },
                 { "Charging station", "Robots can only recharge at a charger (or a battery yard): build one first. On the landing tile the lander's RTG feeds it." },

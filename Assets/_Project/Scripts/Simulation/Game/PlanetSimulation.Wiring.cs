@@ -53,7 +53,7 @@ namespace KardashevAscent.Simulation.Game
         public const double LineCapacityHighW = HighLineVolts * HighLineRatingA;
 
         /// <summary>The milestone at which the high-voltage line opens. TBD.</summary>
-        public const int HighVoltageMilestone = 1;
+        public static int HighVoltageMilestone => Unlocks.Of(BuildingType.HighVoltageLine);
 
         public int PoweredTileCount
         {
@@ -68,7 +68,7 @@ namespace KardashevAscent.Simulation.Game
         static bool NeedsPower(BuildingType type) =>
             type == BuildingType.Battery || type == BuildingType.Workshop || type == BuildingType.ChargingStation || type == BuildingType.Relay
             || type == BuildingType.ResearchStation || type == BuildingType.AluminaPlant || type == BuildingType.Recycler || type == BuildingType.Electrolyser
-            || type == BuildingType.District || type == BuildingType.Metropolis;
+            || type == BuildingType.District || type == BuildingType.Metropolis || type == BuildingType.MassDriver;
 
         /// <summary>Makes power (panels, turbines, wave lines, barrages): it must be wired to give any.</summary>
         public static bool IsWireOutput(BuildingType type) =>
@@ -125,6 +125,7 @@ namespace KardashevAscent.Simulation.Game
             foreach (var k in relays) yield return (k.Tile, k.Slot, BuildingType.Relay);
             foreach (var k in research.Stations) yield return (k.Tile, k.Slot, BuildingType.ResearchStation);
             foreach (var kv in districts) yield return (kv.Key.Tile, kv.Key.Slot, kv.Value.Metropolis ? BuildingType.Metropolis : BuildingType.District);
+            foreach (var k in massDrivers.Keys) yield return (k.Tile, k.Slot, BuildingType.MassDriver);
             foreach (var kv in refineryModules) yield return (kv.Key.Tile, kv.Key.Slot, kv.Value);
         }
 

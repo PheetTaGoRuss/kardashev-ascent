@@ -1,0 +1,155 @@
+using System;
+using System.Linq;
+using KardashevAscent.Simulation.Game;
+using KardashevAscent.Simulation.Planet;
+using KardashevAscent.Simulation.Resources;
+using KardashevAscent.Simulation.Solar;
+using KardashevAscent.Simulation.Stellar;
+using NUnit.Framework;
+
+namespace KardashevAscent.Simulation.Tests.Game
+{
+    /// <summary>The Mass Driver (M8, docs/design/late-milestones.md): spare power throws material to escape, and the stellar stage starts with it.</summary>
+    public class MassDriverTests
+    {
+        static readonly HexSphere Sphere = HexSphere.Create(12);
+        static readonly PlanetSurface Surface = PlanetSurface.Generate(Sphere, new SurfaceSettings(7));
+        static readonly PlanetSolarParams Earthlike = new PlanetSolarParams(
+            SolarConstants.SolarLuminosity, SolarConstants.AstronomicalUnit, 0.0167, 23.44 * Math.PI / 180.0,
+            282.94 * Math.PI / 180.0, 24.0, 365.256 * 24.0, 0.32, 0.3, 25.0);
+
+        static PlanetSimulation Wired(int milestones = 8)
+        {
+            var sim = new PlanetSimulation(Sphere, Surface, Earthlike) { WiredGrid = true };
+            sim.Debug.FreeBuilding = true;
+            sim.SetMilestonesForTests(milestones);
+            return sim;
+        }
+
+        static bool Open(PlanetSimulation sim, int t) => !sim.GetTile(t).IsWater && sim.IsOpenGround(t);
+
+        /// <summary>A wired land neighbour of the lander with a finished Mass Driver on it.</summary>
+        static (int Tile, int Slot) Driver(PlanetSimulation sim)
+        {
+            int a = Sphere.Neighbors[sim.BaseTileId].First(n => Open(sim, n));
+            Assert.IsTrue(sim.PlaceWire(a, sim.BaseTileId, false));
+            for (int s = 0; s < sim.SlotCount(a); s++)
+                if (sim.PlaceMassDriver(a, s)) { sim.WireAllBuildings(); return (a, s); }
+            Assert.Fail("no room for a Mass Driver");
+            return (-1, -1);
+        }
+
+        static void Panels(PlanetSimulation sim, int tile)
+        {
+            using (sim.BatchPlacement())
+                for (int s = 0; s < sim.SlotCount(tile); s++) sim.PlacePanel(tile, s, 0.35, Math.PI);
+            sim.WireAllBuildings();
+        }
+
+        [Test]
+        public void EnergyPerKg_IsHalfVEscapeSquared_OverTheLaunchEfficiency_PlusTheTransfer()
+        {
+            var sim = Wired();
+            double v = sim.EscapeVelocityMs;
+            Assert.That(v, Is.InRange(10_000.0, 12_500.0), "an Earth-like planet's escape velocity is about 11.2 km/s");
+            Assert.AreEqual(0.5 * v * v / StellarStage.LaunchEfficiency * (1.0 + StellarStage.TransferExtra), sim.MassDriverEnergyPerKgJ, 1e-6 * sim.MassDriverEnergyPerKgJ);
+        }
+
+        [Test]
+        public void ItOpensAtMilestone8()
+        {
+            var sim = Wired(7);
+            StringAssert.Contains("milestone 8", sim.KnowledgeBlocker(BuildingType.MassDriver));
+            int a = Sphere.Neighbors[sim.BaseTileId].First(n => Open(sim, n));
+            Assert.IsTrue(sim.PlaceWire(a, sim.BaseTileId, false));
+            Assert.IsFalse(Enumerable.Range(0, sim.SlotCount(a)).Any(s => sim.PlaceMassDriver(a, s)));
+            sim.SetMilestonesForTests(8);
+            Assert.IsNull(sim.KnowledgeBlocker(BuildingType.MassDriver));
+            Assert.IsTrue(Enumerable.Range(0, sim.SlotCount(a)).Any(s => sim.PlaceMassDriver(a, s)));
+        }
+
+        [Test]
+        public void OnSparePower_ItLaunchesWhatIsInStock_AndTheEnergyAddsUp()
+        {
+            var sim = Wired();
+            var d = Driver(sim);
+            Panels(sim, Sphere.Neighbors[sim.BaseTileId].First(n => n != d.Tile && Open(sim, n) && sim.PlaceWire(n, sim.BaseTileId, false)));
+            Panels(sim, d.Tile);
+            sim.PutMaterials(d.Tile, Material.Aluminium, 1e9);
+            double before = sim.KgAt(d.Tile, Material.Aluminium);
+            double usedWh = 0.0, maxUsed = 0.0;
+            for (int i = 0; i < 192; i++)
+            {
+                sim.Tick(0.25);   // one step each, so the last step's power is the whole tick's
+                usedWh += sim.MassDriverUsedW * 0.25;
+                maxUsed = Math.Max(maxUsed, sim.MassDriverUsedW);
+                Assert.LessOrEqual(sim.MassDriverUsedW, PlanetSimulation.MassDriverRatingW * (1 + 1e-9));
+            }
+            Assert.Greater(maxUsed, 0.0, "the colony's demand starts small, so a sunny day has spare power");
+            double launched = sim.LaunchedKg(Material.Aluminium);
+            Assert.Greater(launched, 0.0);
+            Assert.AreEqual(before - launched, sim.KgAt(d.Tile, Material.Aluminium), 1e-6 * before, "the stock goes down by what was launched");
+            Assert.AreEqual(usedWh * 3600.0, launched * sim.MassDriverEnergyPerKgJ, 1e-6 * usedWh * 3600.0, "energy used = mass × energy per kg");
+            Assert.AreEqual(launched, sim.LaunchedMass().AluminiumKg, 1e-9);
+        }
+
+        [Test]
+        public void ItUsesOnlyWhatWouldBeCurtailed()
+        {
+            var sim = Wired();
+            var d = Driver(sim);
+            Panels(sim, d.Tile);
+            sim.PutMaterials(d.Tile, Material.Aluminium, 1e9);
+            for (int i = 0; i < 48; i++)
+            {
+                sim.Tick(1.0);
+                if (sim.MassDriverUsedW > 0.0) Assert.IsFalse(sim.IsBrownout, "a driver never runs while the colony is short");
+            }
+        }
+
+        [Test]
+        public void NoCargoOrNoStock_LaunchesNothing()
+        {
+            var sim = Wired();
+            var d = Driver(sim);
+            Panels(sim, d.Tile);
+            double start = sim.KgAt(d.Tile, Material.Aluminium);   // the lander's own small stock
+            for (int i = 0; i < 24; i++) sim.Tick(1.0);
+            Assert.AreEqual(start, sim.LaunchedKg(Material.Aluminium), 1e-6, "it launched the little there was");
+            Assert.AreEqual(0.0, sim.KgAt(d.Tile, Material.Aluminium), 1e-6, "and no more"); 
+            sim.PutMaterials(d.Tile, Material.Iron, 1e9);
+            Assert.IsTrue(sim.SetMassDriverCargo(d.Tile, d.Slot, Material.Aluminium, false));
+            for (int i = 0; i < 24; i++) sim.Tick(1.0);
+            Assert.AreEqual(0.0, sim.LaunchedMass().OtherKg, "iron is not picked");
+            Assert.IsTrue(sim.SetMassDriverCargo(d.Tile, d.Slot, Material.Iron, true));
+            for (int i = 0; i < 24; i++) sim.Tick(1.0);
+            Assert.Greater(sim.LaunchedKg(Material.Iron), 0.0);
+        }
+
+        [Test]
+        public void SaveAndLoad_KeepsTheDriverItsCargoAndTheLaunchedMass()
+        {
+            var sim = Wired();
+            var d = Driver(sim);
+            Panels(sim, d.Tile);
+            sim.PutMaterials(d.Tile, Material.Aluminium, 1e9);
+            sim.SetMassDriverCargo(d.Tile, d.Slot, Material.Iron, true);
+            for (int i = 0; i < 24; i++) sim.Tick(1.0);
+            var other = new PlanetSimulation(Sphere, Surface, Earthlike) { WiredGrid = true };
+            Assert.IsTrue(other.RestoreState(sim.CaptureState()));
+            Assert.AreEqual(BuildingType.MassDriver, other.GetBuilding(d.Tile, d.Slot));
+            CollectionAssert.AreEquivalent(new[] { Material.Aluminium, Material.Iron }, other.MassDriverInfo(d.Tile, d.Slot).Cargo.ToArray());
+            Assert.AreEqual(sim.LaunchedKg(Material.Aluminium), other.LaunchedKg(Material.Aluminium), 1e-6);
+        }
+
+        [Test]
+        public void TheStellarStage_StartsWithWhatWasLaunched()
+        {
+            var stage = new StellarStage(StarSystem.Sun());
+            double f0 = stage.Factories;
+            stage.SeedFromLaunch(5e8, 3e9);
+            Assert.AreEqual(5e8, stage.CollectorMassKg, 1e-6, "aluminium is collector film");
+            Assert.AreEqual(f0 + 3e9 / StellarStage.FactoryMassKg, stage.Factories, 1e-9, "the rest is factory mass");
+        }
+    }
+}

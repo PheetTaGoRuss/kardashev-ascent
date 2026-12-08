@@ -96,6 +96,7 @@ namespace KardashevAscent.Presentation.Game
         bool stellarPauseOpen;
         VisualElement stellarBanner;
         bool stellarBannerDismissed;
+        (double AluminiumKg, double OtherKg) pendingLaunch;   // what the planet's Mass Drivers launched, carried into the next stellar stage
         StarSystem pendingStellar;   // the system the next stellar stage starts with (a planet's own star), or null to keep the current one
         readonly List<UIDocument> hiddenDocs = new List<UIDocument>();
 
@@ -235,7 +236,7 @@ namespace KardashevAscent.Presentation.Game
                 stellarPanel = new StellarPanel(root, stellarRunner);
                 BuildStellarPause();
             }
-            if (pendingStellar != null) { stellarRunner.NewStage(pendingStellar); pendingStellar = null; }
+            if (pendingStellar != null) { stellarRunner.NewStage(pendingStellar); stellarRunner.Stage.SeedFromLaunch(pendingLaunch.AluminiumKg, pendingLaunch.OtherKg); pendingStellar = null; pendingLaunch = default; }
             hiddenDocs.Clear();
             UIDocument own = GetComponent<UIDocument>();
             foreach (UIDocument d in FindObjectsByType<UIDocument>(FindObjectsSortMode.None))
@@ -292,6 +293,7 @@ namespace KardashevAscent.Presentation.Game
         {
             if (runner == null || runner.Simulation == null) return;
             pendingStellar = StarSystem.FromPlanet(runner.SolarParams, runner.Simulation.TypeITargetW);
+            pendingLaunch = runner.Simulation.LaunchedMass();
             stellarBannerDismissed = true;
             SetPhase(GamePhase.Stellar);
         }

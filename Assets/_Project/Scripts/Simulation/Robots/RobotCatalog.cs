@@ -142,10 +142,10 @@ namespace KardashevAscent.Simulation.Robots
             new Capability(RobotKind.Mining, TaskKind.Haul, 0.5),
 
             // Secondary capabilities, unlocked by research (milestones, D8). TBD.
-            new Capability(RobotKind.Mining, TaskKind.Salvage, 0.5, 4, true),
-            new Capability(RobotKind.Research, TaskKind.Mine, 0.5, 4, true),
-            new Capability(RobotKind.Construction, TaskKind.Survey, 0.5, 5, true),
-            new Capability(RobotKind.Maintenance, TaskKind.Build, 0.5, 5, true),
+            new Capability(RobotKind.Mining, TaskKind.Salvage, 0.5, Game.Unlocks.Of(RobotKind.Mining, TaskKind.Salvage), true),
+            new Capability(RobotKind.Research, TaskKind.Mine, 0.5, Game.Unlocks.Of(RobotKind.Research, TaskKind.Mine), true),
+            new Capability(RobotKind.Construction, TaskKind.Survey, 0.5, Game.Unlocks.Of(RobotKind.Construction, TaskKind.Survey), true),
+            new Capability(RobotKind.Maintenance, TaskKind.Build, 0.5, Game.Unlocks.Of(RobotKind.Maintenance, TaskKind.Build), true),
         };
 
         public static RobotProfile Profile(RobotKind kind) => Profiles.TryGetValue(kind, out RobotProfile p) ? p : Profiles[RobotKind.General];
