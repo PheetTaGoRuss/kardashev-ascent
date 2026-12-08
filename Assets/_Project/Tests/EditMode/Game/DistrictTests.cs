@@ -199,6 +199,10 @@ namespace KardashevAscent.Simulation.Tests.Game
             Assert.AreEqual(BuildingType.Metropolis, other.GetBuilding(b, db));
             Assert.AreEqual(sim.DistrictInfo(a, da).DemandW, other.DistrictInfo(a, da).DemandW, 1e-3);
             Assert.AreEqual(2, other.Districts().Count());
+            Assert.AreEqual(PlanetSimulation.MetropolisRadius, other.DistrictInfo(b, db).Radius, "a loaded Metropolis keeps radius 8");
+            Assert.AreEqual(other.TypeITargetW / 20.0, other.DistrictInfo(b, db).CapW, 1e-6 * other.TypeITargetW, "and cap = Type I target / 20");
+            Assert.AreEqual(PlanetSimulation.DistrictRadius, other.DistrictInfo(a, da).Radius);
+            Assert.AreEqual(other.TypeITargetW / 100.0, other.DistrictInfo(a, da).CapW, 1e-6 * other.TypeITargetW);
             other.Tick(1.0);
             Assert.IsFalse(double.IsNaN(other.KardashevPowerW));
         }

@@ -225,6 +225,20 @@ namespace KardashevAscent.Simulation.Game
             long pp3 = SimProfile.Start();
             // Mines push their output (decided 2026-11-26): ore lying at a mine tile is hauled home when it makes at least one full load, or when the base has any waiting demand for it, even with no
             // stock target at the base. One haul at a time per (mine, ore), so the planner does not flood the route.
+            // The book is read once into indexes (perf, 2026-12-09: three scans of every order per mine and ore were 160 ms a tick on a 35k-panel Mars);
+            // the orders this pass adds update them, so every answer is the one the scans gave.
+            var pushReserved = new Dictionary<(int Tile, Material Material), double>();
+            var pushToBase = new Dictionary<Material, double>();
+            var pushOpen = new HashSet<(int Tile, Material Material)>();
+            if (MinePushEnabled)
+                foreach (HaulOrder o in haulBook.Orders)
+                {
+                    if (o.Stage == 0 && o.WreckId == 0 && o.CountsAsOnTheWay)
+                        pushReserved[(o.FromTile, o.Material)] = (pushReserved.TryGetValue((o.FromTile, o.Material), out double r) ? r : 0.0) + o.Kg;
+                    if (o.ToTile != BaseTileId) continue;
+                    if (o.CountsAsOnTheWay) pushToBase[o.Material] = (pushToBase.TryGetValue(o.Material, out double f) ? f : 0.0) + o.Kg;
+                    if (o.WreckId == 0 && o.Stage == 0) pushOpen.Add((o.FromTile, o.Material));
+                }
             foreach (int mine in MinePushEnabled ? sources : new List<int>())
             {
                 if (mine == BaseTileId) continue;
@@ -233,19 +247,29 @@ namespace KardashevAscent.Simulation.Game
                 {
                     if (m == Material.Rock) continue;
                     double kept = siteWanted.TryGetValue((mine, m), out double kw) ? kw : 0.0;
-                    double avail = StockAt(mine)[m] - kept - haulBook.ReservedAt(mine, m);
+                    double avail = StockAt(mine)[m] - kept - (pushReserved.TryGetValue((mine, m), out double rs) ? rs : 0.0);
                     if (avail <= 1e-6) continue;
                     if (double.IsNaN(load)) load = PayloadBetween(mine, BaseTileId);
                     if (load <= 0.0) break;
-                    double baseLack = (siteWanted.TryGetValue((BaseTileId, m), out double bw) ? bw : 0.0) - StockAt(BaseTileId)[m] - haulBook.InFlightTo(BaseTileId, m);
+                    double toBase = pushToBase.TryGetValue(m, out double tb) ? tb : 0.0;
+                    double baseLack = (siteWanted.TryGetValue((BaseTileId, m), out double bw) ? bw : 0.0) - StockAt(BaseTileId)[m] - toBase;
                     if (avail < load - 1e-6 && baseLack <= 1e-6) continue;
-                    if (haulBook.Orders.Any(o => o.FromTile == mine && o.ToTile == BaseTileId && o.Material == m && o.WreckId == 0 && o.Stage == 0)) continue;
-                    double room = RoomAt(BaseTileId, m) - haulBook.InFlightTo(BaseTileId, m);
+                    if (pushOpen.Contains((mine, m))) continue;
+                    double room = RoomAt(BaseTileId, m) - toBase;
                     double kg = Math.Min(Math.Min(avail, load), room);
                     if (kg < MinHaulLoadKg - 1e-6 && kg < avail - 1e-6) continue;
                     if (kg <= HaulPlanner.DustKg) continue;
                     HaulOrder made = haulBook.Add(mine, BaseTileId, m, kg);
-                    if (made != null) { made.Stops = PlanHaul(mine, BaseTileId, kg).Stops; made.Cause = HaulCause.MinePush; }
+                    if (made != null)
+                    {
+                        made.Stops = PlanHaul(mine, BaseTileId, kg).Stops; made.Cause = HaulCause.MinePush;
+                        if (made.CountsAsOnTheWay)
+                        {
+                            pushReserved[(mine, m)] = rs + made.Kg;
+                            pushToBase[m] = toBase + made.Kg;
+                        }
+                        pushOpen.Add((mine, m));
+                    }
                 }
             }
             SimProfile.Stop("PlanHauls:minepush", pp3);

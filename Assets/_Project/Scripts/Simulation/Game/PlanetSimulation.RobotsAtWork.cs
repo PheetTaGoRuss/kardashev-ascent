@@ -17,8 +17,11 @@ namespace KardashevAscent.Simulation.Game
         /// <summary>Open work: construction sites in queue order, then salvage orders in the order asked.</summary>
         List<WorkTask> OpenTasks()
         {
+            long pk = SimProfile.Start();
             ApplyRefineryKit();
             ReconsiderStandIns();
+            SimProfile.Stop("OpenTasks:kit+standins", pk);
+            pk = SimProfile.Start();
             var tasks = new List<WorkTask>(Build.QueueCount + salvageOrders.Count);
             int i = 0;
             // Floating panels are built by robots with a boat module (director, 2026-11-14; before, raft crews built them).
@@ -30,6 +33,8 @@ namespace KardashevAscent.Simulation.Game
                     continue;
                 tasks.Add(new WorkTask(TaskKind.Build, site.Tile, site.Slot, i++));
             }
+            SimProfile.Stop("OpenTasks:sites", pk);
+            pk = SimProfile.Start();
             for (int k = 0; k < salvageOrders.Count; k++)
                 tasks.Add(new WorkTask(TaskKind.Salvage, salvageOrders[k].Tile, salvageOrders[k].Slot, k));
             for (int k = 0; k < adjustOrders.Count; k++)
@@ -52,9 +57,16 @@ namespace KardashevAscent.Simulation.Game
                 if (UpdateMiningTarget(orders.Mining[k].Tile, orders.Mining[k].Material)) continue;   // the stock is at its target
                 tasks.Add(new WorkTask(TaskKind.Mine, orders.Mining[k].Tile, (int)orders.Mining[k].Material, k));
             }
+            SimProfile.Stop("OpenTasks:orders+mining", pk);
+            pk = SimProfile.Start();
             AddPassageTasks(tasks);
+            SimProfile.Stop("OpenTasks:passage", pk);
+            pk = SimProfile.Start();
             AddHaulTasks(tasks);
+            SimProfile.Stop("OpenTasks:hauls", pk);
+            pk = SimProfile.Start();
             AddElectricalTasks(tasks);
+            SimProfile.Stop("OpenTasks:electrical", pk);
             List<(int Tile, int Slot)> shops = FinishedWorkshops();
             for (int k = 0; k < Math.Min(jobs.Count, shops.Count); k++)
                 if ((jobs[k].Kind != JobKind.Assemble && jobs[k].Kind != JobKind.Fit) || RobotTech.HasAllParts(jobs[k]))   // an assembly or a fitting starts only when its part is in
