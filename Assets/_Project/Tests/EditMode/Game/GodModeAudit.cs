@@ -56,25 +56,65 @@ namespace KardashevAscent.Simulation.Tests.Game
             int home = sim.BaseTileId;
             List<int> land = BalanceBot.LandByDistance(sim, sphere, home);
             int cursor = 0;
+            var builtTier = new Dictionary<int, int>();   // the panel tier each built tile was last filled at
+            var at = new string[11];                       // Districts, panels and coverage when each milestone was reached
             var reached = Enumerable.Repeat(-1, 11).ToArray();
             var issues = new List<string>();
             var wall = System.Diagnostics.Stopwatch.StartNew();
+            var laps = new Dictionary<string, double>(); var lapWatch = System.Diagnostics.Stopwatch.StartNew(); string lapName = null;
+            void Lap(string next) { if (lapName != null) laps[lapName] = (laps.TryGetValue(lapName, out double v) ? v : 0.0) + lapWatch.Elapsed.TotalSeconds; lapWatch.Restart(); lapName = next; }
+            SimProfile.On = Environment.GetEnvironmentVariable("KA_PROFILE") == "1"; SimProfile.Reset();
             int maxDays = int.Parse(Environment.GetEnvironmentVariable("KA_AUDITDAYS") ?? "3000"), day = 0;
             string stuck = null;
             for (; day < maxDays && sim.MilestonesReached < 10; day++)
             {
-                // build like a god: power the next tiles out from the base and fill them with the best panels the milestones allow (100 tiles a day at most)
-                int touched = 0;
-                while (cursor < land.Count && touched < 25 && sim.Colony.AverageGenerationW < 4.0 * Math.Max(sim.DemandW, 1e5) + 1e5)
+                Lap("build");
+                // build like a god: power the next tiles out from the base and fill them with the best panels the milestones allow. A tile built at an older
+                // tier is rebuilt at the new one (built panels keep their size); 25 tiles a day at most, while supply is under four times what is asked
+                double askedW = sim.DemandW + sim.Districts().Sum(d => sim.DistrictInfo(d.Tile, d.Slot).DemandW);
+                double offeredW = sim.Colony.AverageGenerationW + sim.Districts().Sum(d => sim.DistrictInfo(d.Tile, d.Slot).AvailableW);
+                int touched = 0, looked = 0, tier = sim.PanelTier;
+                while (touched < 25 && looked < land.Count && offeredW < 4.0 * Math.Max(askedW, 1e5) + 1e5)
                 {
-                    int t = land[cursor];
+                    if (cursor >= land.Count) cursor = 0;
+                    int t = land[cursor++]; looked++;
+                    if (builtTier.TryGetValue(t, out int bt) && bt >= tier) continue;
+                    Lap("build:power");
                     for (int i = 0; i < 16 && !sim.IsPowered(t); i++) BalanceBot.Powered(sim, sphere, t);
-                    if (sim.IsPowered(t))
-                        for (int s = 0; s < sim.SlotCount(t); s++)
-                            if (sim.CanPlace(BuildingType.SolarPanel, t, s)) sim.PlacePanel(t, s, 0.35, Math.PI);
-                    cursor++; touched++;
+                    if (!sim.IsPowered(t)) { Lap("build"); continue; }
+                    Lap("build:canplace");
+                    for (int s = 0; s < sim.SlotCount(t); s++) sim.CanPlace(BuildingType.SolarPanel, t, s);
+                    Lap("build:place");
+                    if (bt < tier && builtTier.ContainsKey(t))
+                        for (int s = 0; s < sim.SlotCount(t); s++) if (sim.GetBuilding(t, s) == BuildingType.SolarPanel) sim.RemovePanel(t, s);
+                    for (int s = 0; s < sim.SlotCount(t); s++)
+                        if (sim.CanPlace(BuildingType.SolarPanel, t, s)) sim.PlacePanel(t, s, 0.35, Math.PI);
+                    builtTier[t] = tier; touched++;
+                    Lap("build");
                 }
-                if (cursor >= land.Count) cursor = 0;   // a new tier: go round again (bigger panels where room is left)
+                Lap("districts");
+                // Districts once they open: one on any powered land tile no District reaches yet (4 a day), freeing its slots by taking panels down;
+                // every District grows into a Metropolis once those open
+                if (sim.KnowledgeBlocker(BuildingType.District) == null)
+                {
+                    int placedDistricts = 0;
+                    foreach (int t in land)
+                    {
+                        if (placedDistricts >= 4) break;
+                        if (!sim.IsPowered(t) || sim.DistrictServing(t, out _, out _)) continue;
+                        bool ok = Enumerable.Range(0, sim.SlotCount(t)).Any(s => sim.PlaceDistrict(t, s));
+                        if (!ok)
+                        {
+                            int freed = 0;
+                            for (int s = 0; s < sim.SlotCount(t) && freed < 8; s++) if (sim.GetBuilding(t, s) == BuildingType.SolarPanel && sim.RemovePanel(t, s)) freed++;
+                            ok = Enumerable.Range(0, sim.SlotCount(t)).Any(s => sim.PlaceDistrict(t, s));
+                        }
+                        if (ok) { placedDistricts++; sim.WireAllBuildings(); }
+                    }
+                }
+                if (sim.KnowledgeBlocker(BuildingType.Metropolis) == null)
+                    foreach (var d in sim.Districts().Where(d => !d.Metropolis).ToList()) sim.UpgradeToMetropolis(d.Tile, d.Slot);
+                Lap("batteries");
                 // batteries: the full-battery switch tops the store up at the start of each step (an hour at god speed), so the store must hold an
                 // hour of what the colony is heading for, or every night browns out and demand never grows (the lander's 2 MWh caps it near 1.9 MW)
                 int placedBatteries = 0;
@@ -87,7 +127,9 @@ namespace KardashevAscent.Simulation.Tests.Game
                         if (sim.PlaceBattery(t, s)) placedBatteries++;
                     }
                 }
+                Lap("wire");
                 sim.WireAllBuildings();   // in the wired grid a building works once it is wired to its tile (what Skip does at landing)
+                Lap("hv");
                 // thin lines: once high voltage is open, upgrade every plain link between powered tiles (a god's grid: 400 a day at most), freeing a slot
                 // by taking a panel down where the tile is full
                 if (sim.KnowledgeBlocker(BuildingType.HighVoltageLine) == null && sim.LinesTooThinWarning() != null)
@@ -108,25 +150,44 @@ namespace KardashevAscent.Simulation.Tests.Game
                     }
                     if (upgraded == 0 && failed > 0) issues.Add($"d{day}: {failed} plain links could not take a high-voltage line");
                 }
+                Lap("tick");
                 sim.Tick(24.0);
+                Lap("check");
                 Check(sim, day, issues);
                 for (int m = 1; m <= sim.MilestonesReached && m <= 10; m++)
-                    if (reached[m] < 0) { reached[m] = day; issues.AddRange(SaveRoundTrip(sim, world, m)); }
+                    if (reached[m] < 0) { reached[m] = day; at[m] = Snapshot(sim); issues.AddRange(SaveRoundTrip(sim, world, m)); }
                 if (wall.Elapsed.TotalMinutes > double.Parse(Environment.GetEnvironmentVariable("KA_AUDITMIN") ?? "12")) { stuck = $"wall-clock cap at day {day}"; break; }
             }
             int next = sim.MilestonesReached + 1;
             if (sim.MilestonesReached < 10)
                 stuck ??= $"day cap {maxDays}";
-            report.Add($"{world}: landing {home}, Type I target {sim.TypeITargetW:0.###e0} W, ended day {day}, day-average power {sim.DayAveragePowerW:0.###e0} W, milestones {sim.MilestonesReached}, panels {CountPanels(sim)}, wall {wall.Elapsed.TotalSeconds:0} s");
+            report.Add($"{world}: landing {home}, Type I target {sim.TypeITargetW:0.###e0} W, ended day {day}, day-average power {sim.DayAveragePowerW:0.###e0} W, milestones {sim.MilestonesReached}, {Snapshot(sim)}, wall {wall.Elapsed.TotalSeconds:0} s");
             // every watt the colony counts flows into the lander tile, and a link between two tiles carries at most one high-voltage line's rating
             // (parallel lines don't add: the edge keeps the larger), so this is the most that can reach the colony from other tiles
             double intake = sphere.Neighbors[home].Length * PlanetSimulation.LineCapacityHighW;
             report.Add($"  lander-tile intake ceiling: {sphere.Neighbors[home].Length} links x {PlanetSimulation.LineCapacityHighW:0.###e0} W = {intake:0.###e0} W; first milestone above it: M{Enumerable.Range(1, 10).FirstOrDefault(m => Kardashev.PowerForMilestone(m, sim.TypeITargetW) > intake)}");
             for (int m = 1; m <= 10; m++)
-                report.Add($"  M{m} ({Kardashev.PowerForMilestone(m, sim.TypeITargetW):0.###e0} W): {(reached[m] >= 0 ? "day " + reached[m] : m == next ? "STUCK (" + stuck + "; " + Why(sim) + ")" : "-")} | unlocks: {UnlocksAt(m)}");
+                report.Add($"  M{m} ({Kardashev.PowerForMilestone(m, sim.TypeITargetW):0.###e0} W): {(reached[m] >= 0 ? "day " + reached[m] + " (" + at[m] + ")" : m == next ? "STUCK (" + stuck + "; " + Why(sim) + ")" : "-")} | unlocks: {UnlocksAt(m)}");
             report.Add("  issues: " + (issues.Count == 0 ? "none" : string.Join(" | ", issues.Distinct().Take(30))));
             report.Add("  " + Stellar(sim, world));
+            Lap(null);
+            if (SimProfile.On) report.Add("  driver: " + string.Join(", ", laps.OrderByDescending(kv => kv.Value).Select(kv => $"{kv.Key} {kv.Value:0.0}s")));
+            if (SimProfile.On) report.Add("  profile: " + string.Join(", ", SimProfile.Seconds().OrderByDescending(kv => kv.Value).Take(14).Select(kv => $"{kv.Key} {kv.Value:0.0}s")));
             return string.Join(Environment.NewLine, report);
+        }
+
+        /// <summary>Districts (Metropolises), panels, and the share of built tiles (tiles with panels) inside some District's radius.</summary>
+        static string Snapshot(PlanetSimulation sim)
+        {
+            int built = 0, covered = 0;
+            for (int t = 0; t < sim.TileCount; t++)
+            {
+                if (!Enumerable.Range(0, sim.SlotCount(t)).Any(s => sim.GetBuilding(t, s) == BuildingType.SolarPanel)) continue;
+                built++;
+                if (sim.DistrictServing(t, out _, out _)) covered++;
+            }
+            var ds = sim.Districts().ToList();
+            return $"{ds.Count} districts ({ds.Count(d => d.Metropolis)} metro), {CountPanels(sim)} panels, {(built == 0 ? 0.0 : 100.0 * covered / built):0}% of {built} built tiles in a radius, district use {sim.DistrictServedW:0.###e0} W";
         }
 
         static int CountPanels(PlanetSimulation sim)
