@@ -67,7 +67,8 @@ namespace KardashevAscent.Simulation.Game
         /// <summary>Stations and storage need a connection; generators make power only with one; lines connect.</summary>
         static bool NeedsPower(BuildingType type) =>
             type == BuildingType.Battery || type == BuildingType.Workshop || type == BuildingType.ChargingStation || type == BuildingType.Relay
-            || type == BuildingType.ResearchStation || type == BuildingType.AluminaPlant || type == BuildingType.Recycler || type == BuildingType.Electrolyser;
+            || type == BuildingType.ResearchStation || type == BuildingType.AluminaPlant || type == BuildingType.Recycler || type == BuildingType.Electrolyser
+            || type == BuildingType.District || type == BuildingType.Metropolis;
 
         /// <summary>Makes power (panels, turbines, wave lines, barrages): it must be wired to give any.</summary>
         public static bool IsWireOutput(BuildingType type) =>
@@ -123,6 +124,7 @@ namespace KardashevAscent.Simulation.Game
             foreach (var k in stations) yield return (k.Tile, k.Slot, BuildingType.ChargingStation);
             foreach (var k in relays) yield return (k.Tile, k.Slot, BuildingType.Relay);
             foreach (var k in research.Stations) yield return (k.Tile, k.Slot, BuildingType.ResearchStation);
+            foreach (var kv in districts) yield return (kv.Key.Tile, kv.Key.Slot, kv.Value.Metropolis ? BuildingType.Metropolis : BuildingType.District);
             foreach (var kv in refineryModules) yield return (kv.Key.Tile, kv.Key.Slot, kv.Value);
         }
 
@@ -314,6 +316,8 @@ namespace KardashevAscent.Simulation.Game
                 return flowDelivered;
             }
 
+            // Districts take what they use from the generators in their radius first (rule A); the rest goes to the lander.
+            TakeForDistricts(own);
             // The lander network solved as an electrical network (stage 3, see PlanetSimulation.PhysicalFlow.cs).
             var solved = SolvePhysicalFlow(own);
             double delivered = solved.Delivered;

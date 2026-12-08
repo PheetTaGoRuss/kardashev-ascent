@@ -45,6 +45,7 @@ namespace KardashevAscent.Presentation.UI
         Button bestButton, placeButton, removeAllButton, reangleButton, modePanel, modeBattery, modeWorkshop, modeStation, modeRelay, modeFloating, modeTidal, modeWave, modeWind, modeBarrage, modeLine, modeHv, modeResearch,
                modeAlumina, modeElectrolyser, modeRecycler, modeReactor;
         ReactorPanel reactorPanel;     // made on first use, like the recycler panel
+        DistrictPanel districtPanel;   // made on first use
         RecyclerPanel recyclerPanel;   // made on first use: UI elements cannot be created in a MonoBehaviour field initializer
         // Build bar categories and the (i) descriptions.
         readonly System.Collections.Generic.Dictionary<BuildMode, (VisualElement Item, Button Info)> buildItems =
@@ -588,6 +589,22 @@ namespace KardashevAscent.Presentation.UI
                 if (!isSite) reactorPanel.Refresh(placer.Sim, tile, slot);
                 return;
             }
+            // A District or Metropolis: what it uses, what its radius offers, its store, and the Metropolis upgrade.
+            bool districtSelected = hasPanel && (placer.SelectedBuilding == BuildingType.District || placer.SelectedBuilding == BuildingType.Metropolis);
+            districtPanel ??= new DistrictPanel();
+            if (districtPanel.Root.parent == null && placedNumbers != null)
+                placedNumbers.parent.Insert(placedNumbers.parent.IndexOf(placedNumbers) + 1, districtPanel.Root);
+            Show(districtPanel.Root, districtSelected && !isSite);
+            if (districtSelected)
+            {
+                string districtName = placer.SelectedBuilding == BuildingType.Metropolis ? "Metropolis" : "District";
+                placedTitle.text = isSite ? $"{districtName} site · slot {slot}" : $"{districtName} · slot {slot}";
+                placedAngles.text = "Uses the power made within its radius";
+                placedNumbers.text = siteLine.TrimEnd('\n');
+                Show(placedBonus, false);
+                if (!isSite) districtPanel.Refresh(placer.Sim, tile, slot);
+                return;
+            }
             if (hasPanel && placer.SelectedBuilding == BuildingType.ResearchStation)
             {
                 placedTitle.text = isSite ? $"Research Station site · slot {slot}" : $"Research Station · slot {slot}";
@@ -615,7 +632,7 @@ namespace KardashevAscent.Presentation.UI
             if (hasPanel && (placer.SelectedBuilding == BuildingType.AluminaPlant || placer.SelectedBuilding == BuildingType.Electrolyser || placer.SelectedBuilding == BuildingType.Recycler))
             {
                 string name = placer.SelectedBuilding == BuildingType.AluminaPlant ? "Alumina plant" : placer.SelectedBuilding == BuildingType.Recycler ? "Recycler" : "Electrolysis cell";
-                placedTitle.text = isSite ? $"{name} site · slot {slot}" : $"{name} · slot {slot}";
+                placedTitle.text = isSite ? $"{districtName} site · slot {slot}" : $"{districtName} · slot {slot}";
                 placedAngles.text = "Refining · Manufacturing (U)";
                 placedNumbers.text = siteLine.TrimEnd('\n');
                 Show(placedBonus, false);

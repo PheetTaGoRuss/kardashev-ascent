@@ -162,6 +162,7 @@ namespace KardashevAscent.Presentation.UI
                 $"the battery holds {stored * 100.0:0} % of {Format.Energy(sim.BatteryCapacityWh)} and cannot cover the gap",
                 "load order when short: 1 the colony baseline (life support), 2 robots charging below 20 % and the network, 3 other robot charging, 4 construction, 5 the colony's growth: the shortage is shed from the bottom, so growth stops first",
                 "the colony stops growing until a full day passes without a brownout",
+                $"to grow, the battery must carry the night: about {Format.Energy(sim.DemandW * 0.5 * (sim.DayLengthHours > 0.0 ? sim.DayLengthHours : 24.0))} (the demand through half a day) against {Format.Energy(sim.BatteryCapacityWh)} now; build battery yards (Storage)",
             } : null, "Open Overview (C)", () => SystemTabs.Open("overview"));
             gridPanel?.Refresh(sim);
             RefreshLines(sim);

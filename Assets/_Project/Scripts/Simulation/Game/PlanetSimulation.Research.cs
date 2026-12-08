@@ -331,6 +331,10 @@ namespace KardashevAscent.Simulation.Game
                 return null;
             if ((type == BuildingType.AcLine || IsConverter(type)) && UnlockLevel < AcMilestone)
                 return $"AC opens at milestone {AcMilestone}.";
+            if (type == BuildingType.District && UnlockLevel < DistrictMilestone)
+                return $"Districts open at milestone {DistrictMilestone}.";
+            if (type == BuildingType.Metropolis && UnlockLevel < MetropolisMilestone)
+                return $"Metropolises open at milestone {MetropolisMilestone} (an upgrade of a District).";
             if (type == BuildingType.HighVoltageLine && UnlockLevel < HighVoltageMilestone)
                 return $"High-voltage lines open at milestone {HighVoltageMilestone}.";
             if (type == BuildingType.TidalBarrage)

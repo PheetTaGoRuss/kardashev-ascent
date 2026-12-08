@@ -182,6 +182,7 @@ namespace KardashevAscent.Simulation.Game
             GridStep grid = Grid.Step(generated, dt, TimeHours / Rtg.HoursPerYear,
                                       loadCriticalW + loadNetworkW + loadComputingW + loadWorkshopW + loadCircuitW, loadDockW, loadTopUpW);
             SimProfile.Stop("GridStep (generation + grid)", ptg);
+            StepDistricts(dt);   // Districts are served from what they took in the flow, and from their stores (rule A)
             GenerationW = grid.GenerationW + islandGenW;
             RtgW = grid.RtgW;
             DemandW = grid.DemandW;
@@ -226,8 +227,8 @@ namespace KardashevAscent.Simulation.Game
             double eta = Grid.Battery.OneWayEfficiency;
             BatteryLossW = grid.ChargeW * (1.0 - eta) + grid.DischargeW * (1.0 / eta - 1.0);
             BatteryStoredRateW = grid.ChargeW * eta - grid.DischargeW / eta;
-            KardashevPowerW = grid.ServedW + BatteryLossW + RobotChargingW + networkServedW + industrialServedW;
-            LedgerUse(KardashevPowerW, industrialServedW);
+            KardashevPowerW = grid.ServedW + BatteryLossW + RobotChargingW + networkServedW + industrialServedW + DistrictServedW;
+            LedgerUse(KardashevPowerW - DistrictServedW, industrialServedW);
             RecordStep(dt, grid);
             // Milestones are judged on a whole day's average, so a sunny noon doesn't count.
             dayEnergyWh += KardashevPowerW * dt;

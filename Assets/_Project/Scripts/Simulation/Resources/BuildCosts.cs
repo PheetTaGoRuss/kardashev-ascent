@@ -106,6 +106,14 @@ namespace KardashevAscent.Simulation.Resources
         public static readonly MaterialBill WindTurbine = new MaterialBill()
             .Add(Material.Iron, 16000.0 * OnSiteShare).Add(Material.Copper, 900.0 * OnSiteShare).Add(Material.Aluminium, 1600.0 * OnSiteShare);
 
+        /// <summary>District (rule A, 2026-12-09): the colony's share of a regional load centre: steel and rock for its halls and substations, copper and
+        /// aluminium for its distribution network. Game rule, TBD: abstract masses (a real city is many orders larger), times OnSiteShare like every bill.</summary>
+        public static readonly MaterialBill District = new MaterialBill()
+            .Add(Material.Iron, 200000.0 * OnSiteShare).Add(Material.Rock, 1000000.0 * OnSiteShare).Add(Material.Copper, 20000.0 * OnSiteShare).Add(Material.Aluminium, 20000.0 * OnSiteShare);
+
+        /// <summary>Metropolis upgrade: four times a District's bill, paid when the upgrade is ordered (game rule, TBD).</summary>
+        public static readonly MaterialBill Metropolis = District.Times(4.0);
+
         /// <summary>Fission reactor: the 6 000 kg of the NASA FSP requirement times OnSiteShare; the split of iron and copper is a game rule (TBD). The core and fuel come built in; no separate control board (components go into robots only).</summary>
         public static readonly MaterialBill FissionReactor = new MaterialBill()
             .Add(Material.Iron, 5000.0 * OnSiteShare).Add(Material.Copper, 1000.0 * OnSiteShare);

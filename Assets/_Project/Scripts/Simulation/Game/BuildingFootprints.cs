@@ -27,6 +27,8 @@ namespace KardashevAscent.Simulation.Game
         public const int GasTank = 1;
         public const int AcLine = 1;
         public const int Converter = 1;
+        /// <summary>A District or Metropolis (the same slots: the upgrade builds in place) [rule, TBD].</summary>
+        public const int District = 4;
 
         public static int SlotsFor(BuildingType type, int panelTier)
         {

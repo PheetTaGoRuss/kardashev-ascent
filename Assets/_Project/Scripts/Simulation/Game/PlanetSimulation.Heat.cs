@@ -78,6 +78,7 @@ namespace KardashevAscent.Simulation.Game
             foreach (int t in industryTiles) AddHeat(t, industry / industryTiles.Count);
             AddHeat(BaseTileId, usedW - industry);
             foreach (var kv in ExtraHeatForTests) AddHeat(kv.Key, kv.Value);
+            foreach (var kv in districtHeatW) AddHeat(kv.Key, kv.Value);   // what Districts use, lose on the way and lose in their stores warms their own region
             (tileHeatW, nextHeatW) = (nextHeatW, tileHeatW);
             UpdateWarming();
         }
