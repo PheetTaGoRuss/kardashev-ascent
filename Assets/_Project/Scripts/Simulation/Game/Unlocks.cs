@@ -69,14 +69,14 @@ namespace KardashevAscent.Simulation.Game
 
             // milestone 4
             new Unlock(UnlockGroup.Module, nameof(RobotModule.Processor), 4, "Processor upgrade", "Onboard AI level 2."),
-            new Unlock(UnlockGroup.Capability, "Mining.Salvage", 4, "Mining robots salvage", "A second job for miners."),
-            new Unlock(UnlockGroup.Capability, "Research.Mine", 4, "Research robots mine", "A second job for surveyors."),
+            new Unlock(UnlockGroup.Capability, "Mining.Salvage", CapabilityMilestone(RobotKind.Mining, TaskKind.Salvage), "Mining robots salvage", "A second job for miners."),
+            new Unlock(UnlockGroup.Capability, "Research.Mine", CapabilityMilestone(RobotKind.Research, TaskKind.Mine), "Research robots mine", "A second job for surveyors."),
             new Unlock(UnlockGroup.GroupSize, "4", 4, "Bigger robot groups", "Two more robots per group."),
 
             // milestone 5
             new Unlock(UnlockGroup.PanelTier, "2", 5, "Solar parks", "Each slot's panels cover 100 km²."),
-            new Unlock(UnlockGroup.Capability, "Construction.Survey", 5, "Construction robots survey", "A second job for builders."),
-            new Unlock(UnlockGroup.Capability, "Maintenance.Build", 5, "Maintenance robots build", "A second job for repairers."),
+            new Unlock(UnlockGroup.Capability, "Construction.Survey", CapabilityMilestone(RobotKind.Construction, TaskKind.Survey), "Construction robots survey", "A second job for builders."),
+            new Unlock(UnlockGroup.Capability, "Maintenance.Build", CapabilityMilestone(RobotKind.Maintenance, TaskKind.Build), "Maintenance robots build", "A second job for repairers."),
 
             // milestone 6
             new Unlock(UnlockGroup.Building, nameof(BuildingType.Metropolis), 6, "Metropolises", "A District grows into one: 8-hop radius, five times the cap."),
@@ -129,6 +129,12 @@ namespace KardashevAscent.Simulation.Game
         /// <summary>Milestone that opens an experiment (0 when it has no row).</summary>
         public static int Of(ExperimentKind kind) => Open(UnlockGroup.Experiment, kind.ToString());
         /// <summary>Milestone that opens a robot's secondary job (0 when it has no row).</summary>
+        /// <summary>A secondary job's milestone as the robot catalogue states it (Robots sits below Game, so the catalogue keeps the number and the table reads it).</summary>
+        static int CapabilityMilestone(RobotKind robot, TaskKind task)
+        {
+            foreach (var c in RobotCatalog.Capabilities) if (c.Robot == robot && c.Task == task && c.UnlockMilestone > 0) return c.UnlockMilestone;
+            throw new System.InvalidOperationException($"no secondary job {robot}.{task} in the robot catalogue");
+        }
         public static int Of(RobotKind robot, TaskKind task) => Open(UnlockGroup.Capability, robot + "." + task);
         /// <summary>Milestone that opens a panel tier (tier 0 is the start).</summary>
         public static int OfPanelTier(int tier) => tier == 0 ? 0 : OptIn(UnlockGroup.PanelTier, tier.ToString());

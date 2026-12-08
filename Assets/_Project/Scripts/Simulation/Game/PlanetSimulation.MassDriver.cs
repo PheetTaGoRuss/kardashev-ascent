@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using KardashevAscent.Simulation.Resources;
-using KardashevAscent.Simulation.Stellar;
+using KardashevAscent.Simulation.Civilization;
 
 namespace KardashevAscent.Simulation.Game
 {
@@ -11,7 +11,7 @@ namespace KardashevAscent.Simulation.Game
     /// Rules [rule, TBD]:
     /// <list type="bullet">
     /// <item>It runs only on spare power, what the grid would otherwise curtail, so a brownout stops it first. What it uses counts in K.</item>
-    /// <item>Energy per kg = ½ v_esc² / η × (1 + transfer), the same form and constants as the stellar stage (<see cref="StellarStage.EnergyPerKgJ"/>).
+    /// <item>Energy per kg = ½ v_esc² / η × (1 + transfer), the same form and constants as the stellar stage (StellarStage.EnergyPerKgJ).
     /// v_esc = √(2 g R) [src: Newtonian escape velocity]. Drag in the air is not modelled.</item>
     /// <item>It launches the materials the player picked, from the stock on its tile, in equal shares.</item>
     /// </list>
@@ -38,7 +38,7 @@ namespace KardashevAscent.Simulation.Game
 
         /// <summary>Energy to throw one kg to escape and on toward the swarm orbit, J.</summary>
         public double MassDriverEnergyPerKgJ =>
-            0.5 * EscapeVelocityMs * EscapeVelocityMs / StellarStage.LaunchEfficiency * (1.0 + StellarStage.TransferExtra);
+            0.5 * EscapeVelocityMs * EscapeVelocityMs / SpaceIndustry.LaunchEfficiency * (1.0 + SpaceIndustry.TransferExtra);
 
         /// <summary>Material launched so far, kg.</summary>
         public double LaunchedKg(Material m) => launchedKg[(int)m];

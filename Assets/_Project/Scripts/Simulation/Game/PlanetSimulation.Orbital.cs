@@ -1,6 +1,6 @@
 using System;
 using System.Collections.Generic;
-using KardashevAscent.Simulation.Stellar;
+using KardashevAscent.Simulation.Civilization;
 
 namespace KardashevAscent.Simulation.Game
 {
@@ -28,10 +28,10 @@ namespace KardashevAscent.Simulation.Game
         readonly Dictionary<int, double> rawOrbital = new Dictionary<int, double>();
 
         /// <summary>The star's mean flux at the planet's orbit, W/m² (no atmosphere: the collectors are above it).</summary>
-        public double OrbitalFluxWm2 => StellarStage.FluxAt(planet.Luminosity, planet.SemiMajorAxis);
+        public double OrbitalFluxWm2 => SpaceIndustry.FluxAt(planet.Luminosity, planet.SemiMajorAxis);
 
         /// <summary>Beam power one m² of collector gives the ground, W.</summary>
-        public double CollectorWPerM2 => OrbitalFluxWm2 * StellarStage.Efficiency * BeamLinkEfficiency;
+        public double CollectorWPerM2 => OrbitalFluxWm2 * SpaceIndustry.CollectorEfficiency * BeamLinkEfficiency;
 
         /// <summary>The most one rectenna takes, W: its ground (its slots' share of the tile) times the density limit.</summary>
         public double RectennaCapW(int tileId) => RectennaMaxWm2 * FootprintSize(BuildingType.Rectenna) * tileAreaM2 / Math.Max(1, SlotCount(tileId));
@@ -40,7 +40,7 @@ namespace KardashevAscent.Simulation.Game
         {
             double m2 = 0.0;
             foreach (double a in rectennas.Values) m2 += a;
-            return m2 * StellarStage.ArealDensityKgPerM2;
+            return m2 * SpaceIndustry.CollectorArealDensityKgPerM2;
         }
 
         /// <summary>Launched aluminium no rectenna's collectors use yet, kg (what would go on to the stellar stage).</summary>
@@ -62,7 +62,7 @@ namespace KardashevAscent.Simulation.Game
         public double AssignCollectors(int tileId, int slot, double areaM2)
         {
             if (!rectennas.TryGetValue((tileId, slot), out double have) || areaM2 <= 0.0) return 0.0;
-            double add = Math.Min(areaM2, FreeLaunchedAluminiumKg / StellarStage.ArealDensityKgPerM2);
+            double add = Math.Min(areaM2, FreeLaunchedAluminiumKg / SpaceIndustry.CollectorArealDensityKgPerM2);
             if (add <= 0.0) return 0.0;
             rectennas[(tileId, slot)] = have + add;
             flowDirty = true;
