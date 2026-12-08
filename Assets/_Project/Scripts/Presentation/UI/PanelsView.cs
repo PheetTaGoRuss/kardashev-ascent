@@ -632,7 +632,7 @@ namespace KardashevAscent.Presentation.UI
             if (hasPanel && (placer.SelectedBuilding == BuildingType.AluminaPlant || placer.SelectedBuilding == BuildingType.Electrolyser || placer.SelectedBuilding == BuildingType.Recycler))
             {
                 string name = placer.SelectedBuilding == BuildingType.AluminaPlant ? "Alumina plant" : placer.SelectedBuilding == BuildingType.Recycler ? "Recycler" : "Electrolysis cell";
-                placedTitle.text = isSite ? $"{districtName} site · slot {slot}" : $"{districtName} · slot {slot}";
+                placedTitle.text = isSite ? $"{name} site · slot {slot}" : $"{name} · slot {slot}";
                 placedAngles.text = "Refining · Manufacturing (U)";
                 placedNumbers.text = siteLine.TrimEnd('\n');
                 Show(placedBonus, false);
