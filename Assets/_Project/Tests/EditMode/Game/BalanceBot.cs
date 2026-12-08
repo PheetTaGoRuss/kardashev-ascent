@@ -407,6 +407,7 @@ namespace KardashevAscent.Simulation.Tests.Game
         //  5. The limits and these rules live here only.
         //  6. The weather follows the terrain seed. A real game uses the planet record's seed, and so does the yardstick. KA_TSEED is a weather-variation
         //     probe, not a real game: on Mars 1562, seed 7 brings an early regional storm (robots shelter, mining stops, M1 day 160), while the record's seed brings none (M1 day 8).
+        //     1562 is storm-sensitive; M1 day 8-160 across weather seeds (storm probe 2026-12-08: 4595 M1 50-61, 2809 M1 7 on seeds rec/7/11/13/23; no stalls, no rule change).
         // Measured 2026-12-08 on bot/newgame-yardstick f2cb158 (main 07b9aba + this bot), milestone days:
         //   Viridia 1442 M1 68 M2 413 | 1805 M1 138 M2 437 | 5265 M1 157 M2 460 -> median M1 138, M2 437
         //   Mars    4595 M1 52 M2 133 | 1562 M1 8  M2 192 | 2809 M1 7   M2 71  -> median M1 8,   M2 133
