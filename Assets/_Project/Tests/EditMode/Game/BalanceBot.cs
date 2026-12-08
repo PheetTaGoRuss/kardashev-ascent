@@ -491,6 +491,7 @@ namespace KardashevAscent.Simulation.Tests.Game
             }
             if (Environment.GetEnvironmentVariable("KA_TSEED") != null) sim.TerrainSeed = int.Parse(Environment.GetEnvironmentVariable("KA_TSEED"));   // variation probe only: a real game takes the record's seed
             if (Environment.GetEnvironmentVariable("KA_FF") == "1") sim.Debug.FastForward = true;   // debug fast-forward: forecasts and diagnosis only, never a merge check
+            if (Environment.GetEnvironmentVariable("KA_GOD") == "1") { sim.Debug.InfiniteMaterials = true; sim.Debug.FastForward = true; }   // quick function check (unlimited supply, god speed): says nothing about balance
             int exhausted = 0; var exhaustedWhat = new List<string>();
             sim.DepositExhausted += (tile, m) => { exhausted++; exhaustedWhat.Add($"{m}@d{(int)(sim.TimeHours / 24)}"); };
             var outpostNotes = new List<string>();
