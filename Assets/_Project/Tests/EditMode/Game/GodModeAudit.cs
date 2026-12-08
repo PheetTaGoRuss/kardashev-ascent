@@ -88,20 +88,25 @@ namespace KardashevAscent.Simulation.Tests.Game
                     }
                 }
                 sim.WireAllBuildings();   // in the wired grid a building works once it is wired to its tile (what Skip does at landing)
-                // thin lines: a high-voltage line next to the busiest thin link
-                for (int k = 0; k < 10 && sim.KnowledgeBlocker(BuildingType.HighVoltageLine) == null && sim.LinesTooThinWarning() != null && sim.ThinLinesTile >= 0; k++)
+                // thin lines: once high voltage is open, upgrade every plain link between powered tiles (a god's grid: 400 a day at most), freeing a slot
+                // by taking a panel down where the tile is full
+                if (sim.KnowledgeBlocker(BuildingType.HighVoltageLine) == null && sim.LinesTooThinWarning() != null)
                 {
-                    int w = sim.ThinLinesTile;
-                    var link = sim.WireLinks().FirstOrDefault(l => (l.From == w || l.To == w) && !l.HighVoltage);
-                    if (link.From == link.To) break;
-                    int from = link.From == w ? link.From : link.To, to = link.From == w ? link.To : link.From;
-                    if (!Enumerable.Range(0, sim.SlotCount(from)).Any(s => sim.PlaceHighVoltageLine(from, s, to)))
+                    int upgraded = 0, failed = 0;
+                    var highLinks = new HashSet<(int, int)>(sim.WireLinks().Where(l => l.HighVoltage).Select(l => (Math.Min(l.From, l.To), Math.Max(l.From, l.To))));
+                    foreach (var link in sim.WireLinks().Where(l => !l.HighVoltage).ToList())
                     {
-                        // free a slot the way a player would: take a panel down on that tile
-                        int ps = Enumerable.Range(0, sim.SlotCount(from)).FirstOrDefault(i => sim.GetBuilding(from, i) == BuildingType.SolarPanel, -1);
-                        if (ps >= 0) sim.RemovePanel(from, ps);
+                        if (upgraded >= 400) break;
+                        if (highLinks.Contains((Math.Min(link.From, link.To), Math.Max(link.From, link.To))) || !sim.IsPowered(link.From) || !sim.IsPowered(link.To)) continue;
+                        bool ok = Enumerable.Range(0, sim.SlotCount(link.From)).Any(s => sim.PlaceHighVoltageLine(link.From, s, link.To));
+                        if (!ok)
+                        {
+                            int ps = Enumerable.Range(0, sim.SlotCount(link.From)).FirstOrDefault(i => sim.GetBuilding(link.From, i) == BuildingType.SolarPanel, -1);
+                            if (ps >= 0) { sim.RemovePanel(link.From, ps); ok = sim.PlaceHighVoltageLine(link.From, ps, link.To); }
+                        }
+                        if (ok) { upgraded++; highLinks.Add((Math.Min(link.From, link.To), Math.Max(link.From, link.To))); } else failed++;
                     }
-                    if (!Enumerable.Range(0, sim.SlotCount(from)).Any(s => sim.PlaceHighVoltageLine(from, s, to))) { issues.Add($"d{day}: no slot for a high-voltage line on thin tile {w}"); break; }
+                    if (upgraded == 0 && failed > 0) issues.Add($"d{day}: {failed} plain links could not take a high-voltage line");
                 }
                 sim.Tick(24.0);
                 Check(sim, day, issues);
@@ -113,6 +118,10 @@ namespace KardashevAscent.Simulation.Tests.Game
             if (sim.MilestonesReached < 10)
                 stuck ??= $"day cap {maxDays}";
             report.Add($"{world}: landing {home}, Type I target {sim.TypeITargetW:0.###e0} W, ended day {day}, day-average power {sim.DayAveragePowerW:0.###e0} W, milestones {sim.MilestonesReached}, panels {CountPanels(sim)}, wall {wall.Elapsed.TotalSeconds:0} s");
+            // every watt the colony counts flows into the lander tile, and a link between two tiles carries at most one high-voltage line's rating
+            // (parallel lines don't add: the edge keeps the larger), so this is the most that can reach the colony from other tiles
+            double intake = sphere.Neighbors[home].Length * PlanetSimulation.LineCapacityHighW;
+            report.Add($"  lander-tile intake ceiling: {sphere.Neighbors[home].Length} links x {PlanetSimulation.LineCapacityHighW:0.###e0} W = {intake:0.###e0} W; first milestone above it: M{Enumerable.Range(1, 10).FirstOrDefault(m => Kardashev.PowerForMilestone(m, sim.TypeITargetW) > intake)}");
             for (int m = 1; m <= 10; m++)
                 report.Add($"  M{m} ({Kardashev.PowerForMilestone(m, sim.TypeITargetW):0.###e0} W): {(reached[m] >= 0 ? "day " + reached[m] : m == next ? "STUCK (" + stuck + "; " + Why(sim) + ")" : "-")} | unlocks: {UnlocksAt(m)}");
             report.Add("  issues: " + (issues.Count == 0 ? "none" : string.Join(" | ", issues.Distinct().Take(30))));
