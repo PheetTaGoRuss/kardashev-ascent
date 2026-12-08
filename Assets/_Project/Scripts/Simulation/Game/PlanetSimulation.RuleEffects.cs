@@ -114,7 +114,7 @@ namespace KardashevAscent.Simulation.Game
                     break;
                 case ResponseKind.RequestHaul:
                     if (LogisticsEnabled && resp.Tile != resp.ToTile && resp.Kg > 0.0 && KgAt(resp.Tile, resp.Material) > 0.0)
-                        haulBook.Add(resp.Tile, resp.ToTile, resp.Material, Math.Min(resp.Kg, KgAt(resp.Tile, resp.Material)));
+                        haulBook.Add(resp.Tile, resp.ToTile, resp.Material, Math.Min(resp.Kg, KgAt(resp.Tile, resp.Material))).Cause = Logistics.HaulCause.Rule;
                     break;
                 case ResponseKind.PausePlant:
                     if (plant.HasValue) pausedPlants.Add(plant.Value);

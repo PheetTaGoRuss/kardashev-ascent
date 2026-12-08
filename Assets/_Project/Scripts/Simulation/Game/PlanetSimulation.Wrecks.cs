@@ -139,7 +139,7 @@ namespace KardashevAscent.Simulation.Game
                     if (m == Material.Slag || rest <= 1e-6) continue;   // slag is not worth a trip
                     if (haulBook.Orders.Count(o => o.WreckId == w.Id) >= MaxHaulsPerDemand) break;
                     HaulOrder made = haulBook.Add(w.Tile, BaseTileId, m, Math.Min(rest, BasePayloadKg));
-                    made.WreckId = w.Id;
+                    made.WreckId = w.Id; made.Cause = HaulCause.Wreck;
                     made.Stops = PlanHaul(w.Tile, BaseTileId, made.Kg).Stops;
                 }
             }

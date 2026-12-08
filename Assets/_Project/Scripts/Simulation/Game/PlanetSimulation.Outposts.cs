@@ -228,12 +228,48 @@ namespace KardashevAscent.Simulation.Game
         public void SetKitTargets(int tile)
         {
             if (!LogisticsEnabled) return;
+            MaterialBill left = KitLeft(tile);
+            foreach (Resources.Material m in Resources.Materials.All)
+                if (left[m] > 1e-6) haulBook.SetTarget(tile, m, left[m]);
+            kitTargetTiles.Add(tile);
+        }
+
+        /// <summary>
+        /// Tiles whose stock targets an outpost kit set (saved, version 81). The targets follow what the outpost's sites still owe and go when the sites are done or
+        /// cancelled (2026-12-08, Viridia new game: the targets outlived the outposts, so their depots were refilled with a kit's worth of iron and then sent
+        /// a few grams each time it rusted, ~10,000 robot-hours a year). A target the player sets on the tile takes it over.
+        /// </summary>
+        readonly HashSet<int> kitTargetTiles = new HashSet<int>();
+
+        MaterialBill KitLeft(int tile)
+        {
             MaterialBill left = new MaterialBill();
             for (int s = 0; s < SlotCount(tile); s++)
                 if (GetBuilding(tile, s) != BuildingType.None && Build.QueueCount > 0 && Build.IsQueued(tile, s)) left = left.Plus(Build.RemainingAt(tile, s));
-            foreach (Resources.Material m in Resources.Materials.All)
-                if (left[m] > 1e-6) SetStockTarget(tile, m, left[m]);
+            return left;
         }
+
+        /// <summary>Lower each kit target to what the outpost still owes (zero removes it); a tile that owes nothing is no longer a kit tile.</summary>
+        void FollowKitTargets()
+        {
+            if (kitTargetTiles.Count == 0) return;
+            var done = new List<int>();
+            foreach (int tile in kitTargetTiles)
+            {
+                MaterialBill left = KitLeft(tile);
+                bool owes = false;
+                foreach (Resources.Material m in Resources.Materials.All)
+                {
+                    if (left[m] > 1e-6) owes = true;
+                    if (haulBook.TargetAt(tile, m) > left[m] + 1e-9) haulBook.SetTarget(tile, m, left[m] > 1e-6 ? left[m] : 0.0);
+                }
+                if (!owes) done.Add(tile);
+            }
+            foreach (int tile in done) kitTargetTiles.Remove(tile);
+        }
+
+        /// <summary>Tests: whether a tile's stock targets are still the outpost kit's.</summary>
+        internal bool IsKitTargetTileForTests(int tile) => kitTargetTiles.Contains(tile);
 
         /// <summary>The stages of an outpost for the Why? chain: kit delivered, then the builder; empty when the tile is not an outpost site.</summary>
         public string OutpostStages(int tile)

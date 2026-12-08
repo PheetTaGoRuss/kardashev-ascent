@@ -150,7 +150,7 @@ namespace KardashevAscent.Simulation.Game
         {
             stepping = true;
             long pts = SimProfile.Start();
-            try { StepCore(dt); }
+            try { StepCore(dt); CountSmallHauls(dt); }
             finally { stepping = false; SimProfile.Stop("TOTAL StepCore", pts); }
         }
 

@@ -43,6 +43,7 @@ namespace KardashevAscent.Simulation.Game
         {
             if (tileId < 0 || tileId >= TileCount || kg < 0.0 || double.IsNaN(kg)) return false;
             haulBook.SetTarget(tileId, material, kg);
+            kitTargetTiles.Remove(tileId);   // the player's target: the kit no longer moves the tile's targets
             return true;
         }
 
@@ -135,6 +136,7 @@ namespace KardashevAscent.Simulation.Game
             long pp1 = SimProfile.Start();
             var siteWanted = new Dictionary<(int Tile, Material Material), double>(wanted);
             var targetWanted = new Dictionary<(int Tile, Material Material), double>();
+            FollowKitTargets();
             foreach (StockTarget t in haulBook.Targets())
                 targetWanted[(t.Tile, t.Material)] = (targetWanted.TryGetValue((t.Tile, t.Material), out double tw) ? tw : 0.0) + t.Kg;
 
@@ -204,10 +206,18 @@ namespace KardashevAscent.Simulation.Game
                 long pp2 = SimProfile.Start();
                 var plannedHauls = HaulPlanner.Plan(demands, sources, Available, Hours, BasePayloadKg * capacity, MaxHaulsPerDemand, PayloadBetween);
                 SimProfile.Stop("PlanHauls:Plan(routes)", pp2);
+                var lackLeft = new Dictionary<(int Tile, Material Material), double>();
+                foreach (HaulDemand d in demands) lackLeft[(d.Tile, d.Material)] = d.Kg;
                 foreach (PlannedHaul h in plannedHauls)
                 {
+                    // [rule] 2026-12-08 (director): a stock-target load is at least MinHaulLoadKg unless it fills the target. Record-built Viridia 1805: the
+                    // base's lithium target pulled each few grams a mine made as its own load, ~7,300 robot-hours a year on loads under 1 kg. Ore waits at the
+                    // mine until it makes a load (mine push has the same floor). Sites (phase 0) are never held back by it.
+                    double left = lackLeft.TryGetValue((h.To, h.Material), out double ll) ? ll : 0.0;
+                    if (phase == 1 && h.Kg < MinHaulLoadKg - 1e-6 && h.Kg < left - 1e-6) continue;
+                    lackLeft[(h.To, h.Material)] = left - h.Kg;
                     HaulOrder made = haulBook.Add(h.From, h.To, h.Material, h.Kg);
-                    if (made != null) made.Stops = PlanHaul(h.From, h.To, h.Kg).Stops;
+                    if (made != null) { made.Stops = PlanHaul(h.From, h.To, h.Kg).Stops; made.Cause = phase == 0 ? HaulCause.Site : HaulCause.StockTarget; }
                 }
             }
 
@@ -235,7 +245,7 @@ namespace KardashevAscent.Simulation.Game
                     if (kg < MinHaulLoadKg - 1e-6 && kg < avail - 1e-6) continue;
                     if (kg <= HaulPlanner.DustKg) continue;
                     HaulOrder made = haulBook.Add(mine, BaseTileId, m, kg);
-                    if (made != null) made.Stops = PlanHaul(mine, BaseTileId, kg).Stops;
+                    if (made != null) { made.Stops = PlanHaul(mine, BaseTileId, kg).Stops; made.Cause = HaulCause.MinePush; }
                 }
             }
             SimProfile.Stop("PlanHauls:minepush", pp3);
@@ -621,6 +631,8 @@ namespace KardashevAscent.Simulation.Game
                 state.HaulOrders.Add(new HaulOrderRecord { Id = o.Id, FromTile = o.FromTile, ToTile = o.ToTile, Material = o.Material, Kg = o.Kg, Stage = o.Stage, RobotId = o.RobotId, GoAnyway = o.GoAnyway, WreckId = o.WreckId, LeadId = o.LeadId });
             foreach (StockTarget t in haulBook.Targets())
                 state.StockTargets.Add(new StockTargetRecord { Tile = t.Tile, Material = t.Material, Kg = t.Kg });
+            state.KitTargetTiles.AddRange(kitTargetTiles);
+            state.KitTargetTiles.Sort();
         }
 
         void RestoreHauls(SimulationState state)
@@ -639,6 +651,9 @@ namespace KardashevAscent.Simulation.Game
                             targets.Add(new StockTarget(r.Tile, r.Material, r.Kg));
             }
             haulBook.Restore(orders, targets, state.NextHaulId);
+            kitTargetTiles.Clear();
+            if (state.Version >= 81 && state.KitTargetTiles != null)
+                foreach (int t in state.KitTargetTiles) if (t >= 0 && t < TileCount) kitTargetTiles.Add(t);
         }
     }
 }

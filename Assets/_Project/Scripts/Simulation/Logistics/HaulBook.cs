@@ -34,9 +34,17 @@ namespace KardashevAscent.Simulation.Logistics
         /// <summary>Unstartable for a whole day ([rule] TBD 24 h): the order is kept but no longer counts as supply on its way.</summary>
         public bool Stale;
 
+        /// <summary>Why the order was made (statistics only, not saved; a loaded game's orders read <see cref="HaulCause.Unknown"/>).</summary>
+        public HaulCause Cause;
+        /// <summary>Kg when the order was made (statistics only, not saved): an order now smaller was cut by a delivery or loaded short.</summary>
+        public double PlannedKg = double.NaN;
+
         /// <summary>True when the order counts as supply on its way: a robot has it, or it has been startable within the last day (decided 2026-11-27).</summary>
         public bool CountsAsOnTheWay => Stage == 1 || RobotId >= 0 || !Stale;
     }
+
+    /// <summary>What made a haul order (statistics: what the small hauls are for, 2026-12-08).</summary>
+    public enum HaulCause { Unknown, Site, StockTarget, MinePush, Rule, Wreck }
 
     /// <summary>A wish to hold at least some kg of a material at a depot: hauls are generated until it is met.</summary>
     public readonly struct StockTarget
@@ -70,7 +78,7 @@ namespace KardashevAscent.Simulation.Logistics
 
         public HaulOrder Add(int from, int to, Material material, double kg)
         {
-            var o = new HaulOrder { Id = nextId++, FromTile = from, ToTile = to, Material = material, Kg = kg };
+            var o = new HaulOrder { Id = nextId++, FromTile = from, ToTile = to, Material = material, Kg = kg, PlannedKg = kg };
             orders.Add(o); byId.TryAdd(o.Id, o);
             return o;
         }
