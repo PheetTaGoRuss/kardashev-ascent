@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using KardashevAscent.Presentation.Planet;
+using KardashevAscent.Presentation.Stellar;
 using KardashevAscent.Presentation.UI;
 using KardashevAscent.Simulation.Game;
 using BuildingType = KardashevAscent.Simulation.Game.BuildingType;
@@ -24,6 +25,8 @@ namespace KardashevAscent.Presentation.Game
         /// when skipped). The site is open and the build bar works.
         /// </summary>
         Setup,
+        /// <summary>The stellar stage preview: the star-system view and its panel; the planet, site and HUD are hidden.</summary>
+        Stellar,
     }
 
     /// <summary>
@@ -83,6 +86,14 @@ namespace KardashevAscent.Presentation.Game
         Button saveButton;
         bool idleLastFrame;
         ClockSpeed speedBeforePause = ClockSpeed.HourPerSecond;
+        StellarRunner stellarRunner;
+        StellarView stellarView;
+        StellarPanel stellarPanel;
+        VisualElement stellarPause;
+        Label stellarMessage;
+        Button stellarLoad;
+        bool stellarPauseOpen;
+        readonly List<UIDocument> hiddenDocs = new List<UIDocument>();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Install()
@@ -145,6 +156,7 @@ namespace KardashevAscent.Presentation.Game
 
         void SetPhase(GamePhase phase)
         {
+            if (Phase == GamePhase.Stellar && phase != GamePhase.Stellar) LeaveStellar();
             Phase = phase;
             pauseOpen = false;
             Show(mainMenu, phase == GamePhase.MainMenu);
@@ -169,6 +181,7 @@ namespace KardashevAscent.Presentation.Game
             }
             if (phase == GamePhase.ChoosingPlanet && chooser != null)
                 chooser.SetVisible(true);
+            if (phase == GamePhase.Stellar) EnterStellar();
             if (phase == GamePhase.Landing)
             {
                 NewMap();
@@ -203,6 +216,74 @@ namespace KardashevAscent.Presentation.Game
                 instance.picker.Select(tile);
             }
             instance.RefreshSetup();
+        }
+
+        // ---- Stellar stage (preview) ----
+
+        /// <summary>Show the star-system view and its panel; hide every other UI document (planet HUD, panels) until the stage is left.</summary>
+        void EnterStellar()
+        {
+            if (stellarRunner == null)
+            {
+                var go = new GameObject("Stellar Runner");
+                stellarRunner = go.AddComponent<StellarRunner>();
+                stellarView = StellarView.Create(stellarRunner);
+                stellarPanel = new StellarPanel(root, stellarRunner);
+                BuildStellarPause();
+            }
+            hiddenDocs.Clear();
+            UIDocument own = GetComponent<UIDocument>();
+            foreach (UIDocument d in FindObjectsByType<UIDocument>(FindObjectsSortMode.None))
+                if (d != own && d.rootVisualElement != null && d.rootVisualElement.style.display != DisplayStyle.None)
+                {
+                    d.rootVisualElement.style.display = DisplayStyle.None;
+                    hiddenDocs.Add(d);
+                }
+            stellarView.SetShown(true);
+            stellarPanel.Sync();
+            stellarPanel.SetShown(true);
+            stellarPauseOpen = false;
+            Show(stellarPause, false);
+            stellarRunner.Running = true;
+        }
+
+        void LeaveStellar()
+        {
+            if (stellarRunner == null) return;
+            stellarRunner.Running = false;
+            stellarView.SetShown(false);
+            stellarPanel.SetShown(false);
+            Show(stellarPause, false);
+            foreach (UIDocument d in hiddenDocs) if (d != null && d.rootVisualElement != null) d.rootVisualElement.style.display = DisplayStyle.Flex;
+            hiddenDocs.Clear();
+        }
+
+        void BuildStellarPause()
+        {
+            stellarPause = Screen(dim: 0.55f);
+            VisualElement box = Box(stellarPause, 300);
+            var t = new Label("Paused");
+            t.AddToClassList(UiType.Value); t.style.unityFontStyleAndWeight = FontStyle.Bold;
+            t.style.unityTextAlign = TextAnchor.MiddleCenter; t.style.marginBottom = 10;
+            box.Add(t);
+            box.Add(MenuButton("Resume (Esc)", () => ShowStellarPause(false), primary: true));
+            box.Add(MenuButton("Save", () => { stellarRunner.Save(); stellarMessage.text = stellarRunner.Message; stellarLoad.SetEnabled(stellarRunner.HasSave); }));
+            stellarLoad = MenuButton("Load", () => { stellarRunner.Load(); stellarPanel.Sync(); stellarMessage.text = stellarRunner.Message; });
+            box.Add(stellarLoad);
+            box.Add(MenuButton("Main menu", () => SetPhase(GamePhase.MainMenu)));
+            box.Add(MenuButton("Quit", Quit));
+            stellarMessage = new Label(""); stellarMessage.AddToClassList("caption");
+            stellarMessage.style.unityTextAlign = TextAnchor.MiddleCenter; stellarMessage.style.marginTop = 6;
+            box.Add(stellarMessage);
+            Show(stellarPause, false);
+        }
+
+        void ShowStellarPause(bool open)
+        {
+            stellarPauseOpen = open;
+            Show(stellarPause, open);
+            if (open) { stellarLoad.SetEnabled(stellarRunner.HasSave); stellarMessage.text = ""; }
+            stellarRunner.Running = !open;
         }
 
         // ---- Setup tutorial ----
@@ -358,6 +439,17 @@ namespace KardashevAscent.Presentation.Game
             // The chooser was closed without picking: land on the planet already loaded.
             if (Phase == GamePhase.ChoosingPlanet && chooser != null && !chooser.Visible)
                 SetPhase(GamePhase.Landing);
+
+            if (Phase == GamePhase.Stellar)
+            {
+                stellarPanel?.Refresh();
+                if (ScreenInput.KeyDown(KeyCode.Escape))
+                {
+                    if (stellarPanel != null && stellarPanel.CardOpen) stellarPanel.CloseCard();
+                    else ShowStellarPause(!stellarPauseOpen);
+                }
+                return;
+            }
 
             if (!IsPlaying && ScreenInput.KeyDown(KeyCode.J))
                 ShowMenuGuide(menuGuide == null || !menuGuide.Visible);
@@ -576,6 +668,7 @@ namespace KardashevAscent.Presentation.Game
             menuHome.Add(menuButtons);
             menuItems.Clear();
             menuItems.Add(SpaceButton("NEW MISSION", NewMission, primary: true));
+            menuItems.Add(SpaceButton("STELLAR STAGE (PREVIEW)", () => SetPhase(GamePhase.Stellar)));
             continueButton = SpaceButton("CONTINUE", () =>
             {
                 saveGame?.Load();
