@@ -394,9 +394,9 @@ namespace KardashevAscent.Simulation.Tests.Game
             return (sim, sphere);
         }
 
-        /// <summary>The yardstick's landings, three a planet (director 2026-12-08): the balance yardstick is the median of these real new games. -1 = the game's default landing.</summary>
+        /// <summary>The yardstick's landings, three a planet (director 2026-12-08): the balance yardstick is the median of these real new games. -1 = the game's default landing (Mars: 4595).</summary>
         static readonly (string World, int Landing)[] YardstickLandings =
-            { ("Viridia new game", 1442), ("Viridia new game", 1805), ("Viridia new game", 5265), ("Mars new game", -1), ("Mars new game", 1562), ("Mars new game", 4595) };
+            { ("Viridia new game", 1442), ("Viridia new game", 1805), ("Viridia new game", 5265), ("Mars new game", -1), ("Mars new game", 1562), ("Mars new game", 2809) };
 
         /// <summary>
         /// One yardstick run: a real new game for two game years (KA_DAYS shortens it). Run all six at once with tools/simtests/yardstick.sh, which prints the medians.

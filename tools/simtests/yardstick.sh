@@ -7,7 +7,7 @@ DAYS=${1:-730}; OUT=${2:-yardstick-runs}; BIN=${BIN:?set BIN to the SimTests bui
 mkdir -p "$OUT"
 for i in 0 1 2 3 4 5; do
   d="$OUT/w$i"; rm -rf "$d"; cp -r "$BIN" "$d"
-  (cd "$d" && KA_DAYS=$DAYS dotnet test SimTests.dll --filter "Name=NewGameYardstick($i)" --logger "console;verbosity=detailed" > ../run$i.txt 2>&1) &
+  (cd "$d" && KA_DAYS=$DAYS dotnet test SimTests.dll --filter "Name=NewGameYardstick\($i\)" --logger "console;verbosity=detailed" > ../run$i.txt 2>&1) &
 done
 wait
 median() { sort -n | awk '{a[NR]=$1} END {if (NR==0) print "-"; else if (NR%2) print a[(NR+1)/2]; else print (a[NR/2]+a[NR/2+1])/2}'; }
