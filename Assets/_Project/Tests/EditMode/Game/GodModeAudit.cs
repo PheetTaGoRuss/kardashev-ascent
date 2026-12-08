@@ -138,20 +138,45 @@ namespace KardashevAscent.Simulation.Tests.Game
                 {
                     int upgraded = 0, failed = 0;
                     var highLinks = new HashSet<(int, int)>(sim.WireLinks().Where(l => l.HighVoltage).Select(l => (Math.Min(l.From, l.To), Math.Max(l.From, l.To))));
+                    var plain = sim.WireLinks().Where(l => !l.HighVoltage && sim.IsPowered(l.From) && sim.IsPowered(l.To)).ToList();   // asked once: each placement re-runs the wiring
                     using (sim.BatchPlacement())
-                    foreach (var link in sim.WireLinks().Where(l => !l.HighVoltage).ToList())
+                    foreach (var link in plain)
                     {
                         if (upgraded >= 400) break;
-                        if (highLinks.Contains((Math.Min(link.From, link.To), Math.Max(link.From, link.To))) || !sim.IsPowered(link.From) || !sim.IsPowered(link.To)) continue;
-                        bool ok = Enumerable.Range(0, sim.SlotCount(link.From)).Any(s => sim.PlaceHighVoltageLine(link.From, s, link.To));
-                        if (!ok)
+                        if (highLinks.Contains((Math.Min(link.From, link.To), Math.Max(link.From, link.To)))) continue;
+                        bool ok = Enumerable.Range(0, sim.SlotCount(link.From)).Any(s => sim.PlaceHighVoltageLine(link.From, s, link.To))
+                               || Enumerable.Range(0, sim.SlotCount(link.To)).Any(s => sim.PlaceHighVoltageLine(link.To, s, link.From));
+                        foreach (var (end, to) in new[] { (link.From, link.To), (link.To, link.From) })
                         {
-                            int ps = Enumerable.Range(0, sim.SlotCount(link.From)).FirstOrDefault(i => sim.GetBuilding(link.From, i) == BuildingType.SolarPanel, -1);
-                            if (ps >= 0) { sim.RemovePanel(link.From, ps); ok = sim.PlaceHighVoltageLine(link.From, ps, link.To); }
+                            if (ok) break;
+                            int ps = Enumerable.Range(0, sim.SlotCount(end)).FirstOrDefault(i => sim.GetBuilding(end, i) == BuildingType.SolarPanel, -1);
+                            if (ps >= 0) { sim.RemovePanel(end, ps); ok = sim.PlaceHighVoltageLine(end, ps, to); }
                         }
                         if (ok) { upgraded++; highLinks.Add((Math.Min(link.From, link.To), Math.Max(link.From, link.To))); } else failed++;
                     }
                     if (upgraded == 0 && failed > 0) issues.Add($"d{day}: {failed} plain links could not take a high-voltage line");
+                }
+                Lap("circuits");
+                // still too thin: a second, third and fourth high-voltage circuit on every overloaded high-voltage link (rule B; 200 a day at most)
+                if (sim.KnowledgeBlocker(BuildingType.HighVoltageLine) == null && sim.LinesTooThinWarning() != null)
+                {
+                    int added = 0, refused = 0;
+                    // asked once, before placing: each placement dirties the flow, and asking again would solve the whole grid each time
+                    var hot = sim.WireLinks().Where(l => l.HighVoltage && l.Built && (sim.IsLineOverloaded(l.From) || sim.IsLineOverloaded(l.To)) && sim.CircuitCount(l.From, l.To, 1) < 4).ToList();
+                    using (sim.BatchPlacement())
+                    foreach (var link in hot)
+                    {
+                        if (added >= 200) break;
+                        bool ok = sim.PlaceParallelCircuit(link.From, link.To, 1) || sim.PlaceParallelCircuit(link.To, link.From, 1);
+                        foreach (var (end, to) in new[] { (link.From, link.To), (link.To, link.From) })
+                        {
+                            if (ok) break;
+                            int ps = Enumerable.Range(0, sim.SlotCount(end)).FirstOrDefault(i => sim.GetBuilding(end, i) == BuildingType.SolarPanel, -1);
+                            if (ps >= 0) { sim.RemovePanel(end, ps); ok = sim.PlaceParallelCircuit(end, to, 1); }
+                        }
+                        if (ok) added++; else refused++;
+                    }
+                    if (added == 0 && refused > 0) issues.Add($"d{day}: {refused} overloaded links could not take another circuit");
                 }
                 Lap("tick");
                 sim.Tick(24.0);
@@ -201,7 +226,8 @@ namespace KardashevAscent.Simulation.Tests.Game
         }
 
         static string Why(PlanetSimulation sim) =>
-            $"thin lines: {sim.LinesTooThinWarning() ?? "none"}; generation {sim.GenerationW:0.###e0} W, demand {sim.DemandW:0.###e0} W, panel tier {PanelTiers.All[sim.PanelTier].Name}";
+            $"thin lines: {sim.LinesTooThinWarning() ?? "none"}; generation {sim.GenerationW:0.###e0} W, demand {sim.DemandW:0.###e0} W, panel tier {PanelTiers.All[sim.PanelTier].Name}; "
+            + $"links {sim.WireLinks().Count(l => !l.HighVoltage)} plain / {sim.WireLinks().Count(l => l.HighVoltage)} HV, worst tile {sim.ThinLinesTile} carries {sim.LineFlowW(sim.ThinLinesTile):0.###e0} of {sim.LineCapacityW(sim.ThinLinesTile):0.###e0} W";
 
         static void Check(PlanetSimulation sim, int day, List<string> issues)
         {
