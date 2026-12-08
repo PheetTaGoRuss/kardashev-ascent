@@ -11,13 +11,24 @@ for i in 0 1 2 3 4 5; do
 done
 wait
 median() { sort -n | awk '{a[NR]=$1} END {if (NR==0) print "-"; else if (NR%2) print a[(NR+1)/2]; else print (a[NR/2]+a[NR/2+1])/2}'; }
+LIMITS="$(dirname "$0")/../../Assets/_Project/Tests/EditMode/Game/BalanceBot.cs"   # the YARDSTICK-LIMIT lines (rules there)
+limit() { grep -oE "YARDSTICK-LIMIT $1 $2 [0-9]+" "$LIMITS" | awk '{print $4}'; }
+fail=0
 for planet in Viridia Mars; do
-  m1=(); m2=()
+  m1=(); m2=(); n=0
   for f in "$OUT"/run*.txt; do
     line=$(grep -m1 -oE "$planet new game \(new game, landing [0-9]+.*milestones [0-9] \(M1 day [0-9a-z]+, M2 day [0-9a-z]+\)" "$f") || continue
+    n=$((n+1))
     land=$(echo "$line" | grep -oE 'landing [0-9]+' | head -1); a=$(echo "$line" | grep -oE 'M1 day [0-9a-z]+' | awk '{print $3}'); b=$(echo "$line" | grep -oE 'M2 day [0-9a-z]+' | awk '{print $3}')
     echo "$planet $land: M1 $a, M2 $b"
+    [ "$a" = never ] && { echo "  FAIL: $planet $land never reached M1 (hard floor)"; fail=1; }
     m1+=("${a/never/99999}"); m2+=("${b/never/99999}")
   done
-  echo "$planet median: M1 $(printf '%s\n' "${m1[@]}" | median), M2 $(printf '%s\n' "${m2[@]}" | median) (99999 = never)"
+  [ "$n" -eq 3 ] || { echo "  FAIL: $planet has $n of 3 runs (see $OUT/run*.txt)"; fail=1; continue; }
+  a=$(printf '%s\n' "${m1[@]}" | median); b=$(printf '%s\n' "${m2[@]}" | median); la=$(limit $planet M1); lb=$(limit $planet M2)
+  echo "$planet median: M1 $a (limit $la), M2 $b (limit $lb) (99999 = never)"
+  [ "${a%.*}" -le "$la" ] || { echo "  FAIL: $planet M1 median over its limit"; fail=1; }
+  [ "${b%.*}" -le "$lb" ] || { echo "  FAIL: $planet M2 median over its limit"; fail=1; }
 done
+[ $fail -eq 0 ] && echo "YARDSTICK PASS" || echo "YARDSTICK FAIL"
+exit $fail
