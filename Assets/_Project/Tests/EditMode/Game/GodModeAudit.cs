@@ -67,6 +67,7 @@ namespace KardashevAscent.Simulation.Tests.Game
             SimProfile.On = Environment.GetEnvironmentVariable("KA_PROFILE") == "1"; SimProfile.Reset();
             int maxDays = int.Parse(Environment.GetEnvironmentVariable("KA_AUDITDAYS") ?? "3000"), day = 0;
             string stuck = null;
+            double districtAvailableAvgW = 0.0;   // Districts' availability averaged over the last day (four 6 h samples): one snapshot at the same local hour each day is the solar peak on some worlds and stopped the building
             for (; day < maxDays && sim.MilestonesReached < 10; day++)
             {
                 double dayStartS = wall.Elapsed.TotalSeconds;
@@ -74,7 +75,7 @@ namespace KardashevAscent.Simulation.Tests.Game
                 // build like a god: power the next tiles out from the base and fill them with the best panels the milestones allow. A tile built at an older
                 // tier is rebuilt at the new one (built panels keep their size); 25 tiles a day at most, while supply is under four times what is asked
                 double askedW = sim.DemandW + sim.Districts().Sum(d => sim.DistrictInfo(d.Tile, d.Slot).DemandW);
-                double offeredW = sim.Colony.AverageGenerationW + sim.Districts().Sum(d => sim.DistrictInfo(d.Tile, d.Slot).AvailableW);
+                double offeredW = sim.Colony.AverageGenerationW + districtAvailableAvgW;
                 int touched = 0, looked = 0, tier = sim.PanelTier;
                 while (touched < 25 && looked < land.Count && offeredW < 4.0 * Math.Max(askedW, 1e5) + 1e5)
                 {
@@ -97,6 +98,7 @@ namespace KardashevAscent.Simulation.Tests.Game
                     builtTier[t] = tier; touched++;
                     Lap("build");
                 }
+                if (Environment.GetEnvironmentVariable("KA_AUDITTRACE") == "1") TestContext.Progress.WriteLine($"TRACEBUILD d{day} touched {touched} looked {looked} offered {offeredW:0.###e0} asked {askedW:0.###e0} cursor {cursor}");
                 Lap("districts");
                 // Districts once they open: at the centre of each panel farm no District reaches yet (4 a day), freeing slots by taking panels down;
                 // every District grows into a Metropolis once those open (M6)
@@ -201,7 +203,8 @@ namespace KardashevAscent.Simulation.Tests.Game
                 }
                 Trace(sim, day, "tick");
                 Lap("tick");
-                sim.Tick(24.0);
+                districtAvailableAvgW = 0.0;
+                for (int q = 0; q < 4; q++) { sim.Tick(6.0); districtAvailableAvgW += 0.25 * sim.Districts().Sum(d => sim.DistrictInfo(d.Tile, d.Slot).AvailableW); if (Environment.GetEnvironmentVariable("KA_AUDITTRACE") == "1") { var di = sim.Districts().Select(d => sim.DistrictInfo(d.Tile, d.Slot)).ToList(); TestContext.Progress.WriteLine($"TRACEDIST d{day} q{q} n {di.Count} brownout {di.Count(x => x.Brownout)} demand {di.Sum(x => x.DemandW):0.###e0} served {di.Sum(x => x.ServedW):0.###e0} avail {di.Sum(x => x.AvailableW):0.###e0} storeH {(di.Count == 0 ? 0 : di.Average(x => x.StoreWh / Math.Max(1.0, x.DemandW))):0.#}"); } }
                 Trace(sim, day, "check");
                 Lap("check");
                 Check(sim, day, issues);
@@ -225,6 +228,7 @@ namespace KardashevAscent.Simulation.Tests.Game
             // every watt the colony counts flows into the lander tile, and a link between two tiles carries at most one high-voltage line's rating
             // (parallel lines don't add: the edge keeps the larger), so this is the most that can reach the colony from other tiles
             double intake = sphere.Neighbors[home].Length * PlanetSimulation.LineCapacityHighW;
+            report.Add($"  land: {land.Count} land tiles by distance, {builtTier.Count} built, {unpowerable.Count} the wiring helper could not reach, {land.Count(t => !builtTier.ContainsKey(t) && !unpowerable.Contains(t))} never tried");
             report.Add($"  lander-tile intake ceiling: {sphere.Neighbors[home].Length} links x {PlanetSimulation.LineCapacityHighW:0.###e0} W = {intake:0.###e0} W; first milestone above it: M{Enumerable.Range(1, 10).FirstOrDefault(m => Kardashev.PowerForMilestone(m, sim.TypeITargetW) > intake)}");
             for (int m = 1; m <= 10; m++)
                 report.Add($"  M{m} ({Kardashev.PowerForMilestone(m, sim.TypeITargetW):0.###e0} W): {(reached[m] >= 0 ? "day " + reached[m] + " (" + at[m] + ")" : m == next ? "STUCK (" + stuck + "; " + Why(sim) + ")" : "-")} | unlocks: {UnlocksAt(m)}");

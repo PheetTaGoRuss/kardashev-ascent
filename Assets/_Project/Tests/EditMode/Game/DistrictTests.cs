@@ -160,6 +160,27 @@ namespace KardashevAscent.Simulation.Tests.Game
         }
 
         [Test]
+        public void TheLocalStore_FillsInAFewSunnyHours_SoTheNightDoesNotBrownItOut()
+        {
+            var sim = Wired();
+            int a = Sphere.Neighbors[sim.BaseTileId].First(n => Open(sim, n));
+            Assert.IsTrue(sim.PlaceWire(a, sim.BaseTileId, false));
+            int da = District(sim, a);
+            Panels(sim, a, 40);
+            sim.WireAllBuildings();
+            double demand = 2e5;
+            sim.SetDistrictDemandForTests(a, da, demand);
+            double fullest = 0.0;
+            for (int i = 0; i < 48; i++)
+            {
+                sim.Tick(1.0);
+                var info = sim.DistrictInfo(a, da);
+                fullest = Math.Max(fullest, info.StoreWh / info.DemandW);
+            }
+            Assert.Greater(fullest, 0.95 * PlanetSimulation.DistrictStoreHours, "a day of sun fills the store, not just the hours of sun at 1x demand");
+        }
+
+        [Test]
         public void SaveAndLoad_KeepsDistrictsAndMetropolises()
         {
             var sim = Wired(PlanetSimulation.MetropolisMilestone);

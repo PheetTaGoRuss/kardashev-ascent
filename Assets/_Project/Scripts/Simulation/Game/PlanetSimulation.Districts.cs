@@ -16,7 +16,8 @@ namespace KardashevAscent.Simulation.Game
     /// <item>A generator feeds its nearest District (ties: the lower tile id). Loss is 2 % per hop (LineLossPerHop). There is no line limit inside the radius.</item>
     /// <item>Demand grows like the colony's (<see cref="ColonyDemand"/>), per District.</item>
     /// <item>A District keeps a local store (abstracted, like its network): up to <see cref="DistrictStoreHours"/> hours of its demand, so a
-    /// solar District gets through the night. It charges at most at its demand rate.</item>
+    /// solar District gets through the night. It charges at up to <see cref="DistrictStoreHours"/> / <see cref="DistrictStoreFillHours"/> times its
+    /// demand, so a few hours of sun fill it (at 1x demand it never filled before a long night: the District browned out, cut its demand and never grew).</item>
     /// <item>Off the grid, or not wired: nothing.</item>
     /// </list>
     /// </summary>
@@ -32,6 +33,9 @@ namespace KardashevAscent.Simulation.Game
         public const double DistrictBaseDemandW = 1e6;
         /// <summary>Hours of its demand a District's local store holds [rule, TBD].</summary>
         public const double DistrictStoreHours = 16.0;
+        /// <summary>Hours of full sun that fill the local store from empty: it charges at up to <see cref="DistrictStoreHours"/> / this times its demand
+        /// [rule, TBD; grid batteries commonly charge at C/4, a quarter of their capacity an hour].</summary>
+        public const double DistrictStoreFillHours = 4.0;
         /// <summary>Round-trip efficiency of the local store, charged on the way in [rule, TBD; grid Li-ion is about 0.85–0.9].</summary>
         public const double DistrictStoreEfficiency = 0.85;
 
@@ -191,14 +195,14 @@ namespace KardashevAscent.Simulation.Game
                 if (own.TryGetValue(kv.Key, out double p) && p > 0.0)
                     districts[kv.Value.Key].AvailableW += p * Math.Max(0.0, 1.0 - LineLossPerHop * kv.Value.Hops);
             }
-            // what each District takes: its demand, plus up to its demand again while its store has room
+            // what each District takes: its demand, plus its store's charge rate while the store has room
             var share = new Dictionary<(int, int), double>();
             foreach (var key in keys)
             {
                 DistrictLoad d = districts[key];
                 if (d.AvailableW <= 0.0) continue;
                 double room = Math.Max(0.0, DistrictStoreHours * d.Demand.DemandW - d.StoreWh);
-                double want = d.Demand.DemandW + (room > 0.0 ? d.Demand.DemandW : 0.0);
+                double want = d.Demand.DemandW + (room > 0.0 ? DistrictStoreHours / DistrictStoreFillHours * d.Demand.DemandW : 0.0);
                 d.TakeW = Math.Min(d.AvailableW, want);
                 share[key] = d.TakeW / d.AvailableW;
             }
