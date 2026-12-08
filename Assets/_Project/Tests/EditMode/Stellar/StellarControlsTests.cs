@@ -39,7 +39,7 @@ namespace KardashevAscent.Simulation.Tests.Stellar
             Assert.AreEqual(s.Factories, t.Factories); Assert.AreEqual(s.CollectorMassKg, t.CollectorMassKg); Assert.AreEqual(s.SwarmOrbitM, t.SwarmOrbitM);
             Assert.AreEqual(s.GrowthShare, t.GrowthShare); Assert.AreEqual(s.Years, t.Years); Assert.AreEqual(s.SourceMinedKg, t.SourceMinedKg);
             Assert.IsNull(StellarControls.FromJson("not a save"));
-            Assert.IsNull(StellarControls.FromJson(json.Replace("\"Version\": 1", "\"Version\": 2")));
+            Assert.IsNull(StellarControls.FromJson(json.Replace("\"Version\": 2", "\"Version\": 3")));
         }
 
         [Test]
@@ -57,6 +57,43 @@ namespace KardashevAscent.Simulation.Tests.Stellar
             Assert.AreEqual(0.7, StellarControls.StarBrightness(0.3), 1e-12);
             Assert.AreEqual(StellarControls.StarGlowFloor, StellarControls.StarBrightness(1.0), 1e-12);
             Assert.AreEqual(StellarControls.StarGlowFloor, StellarControls.StarBrightness(1.5), 1e-12);
+        }
+
+        [Test]
+        public void StarSystemFromPlanet_UsesThePlanetsStarAndOrbit()
+        {
+            var mars = new KardashevAscent.Simulation.Solar.PlanetSolarParams(3.828e26 * 0.98, 1.524 * KardashevAscent.Simulation.Solar.SolarConstants.AstronomicalUnit,
+                0.0934, 0.4396, 4.9, 24.66, 16487.0, 0.5, 0.3, -60.0);
+            StarSystem s = StarSystem.FromPlanet(mars, 2.5e15);
+            Assert.AreEqual(mars.Luminosity, s.LuminosityW);
+            Assert.AreEqual(mars.SemiMajorAxis, s.HomeOrbitM);
+            Assert.AreEqual(2.5e15, s.HomeTypeITargetW);
+            Assert.AreEqual(StarSystem.Sun().SourceMassKg, s.SourceMassKg, "Mercury-like source kept");
+            Assert.AreEqual(StarSystem.Sun().SourceOrbitM, s.SourceOrbitM);
+        }
+
+        [Test]
+        public void SaveV2_KeepsAPlanetsStar_V1LoadsAsTheSun()
+        {
+            var mars = new KardashevAscent.Simulation.Solar.PlanetSolarParams(3.828e26 * 0.98, 1.524 * KardashevAscent.Simulation.Solar.SolarConstants.AstronomicalUnit,
+                0.0934, 0.4396, 4.9, 24.66, 16487.0, 0.5, 0.3, -60.0);
+            var s = new StellarStage(StarSystem.FromPlanet(mars, 2.5e15)) { GrowthShare = 0.4 };
+            s.Step(5.0);
+            StellarState back = StellarControls.FromJson(StellarControls.ToJson(s.Capture()));
+            Assert.AreEqual(2, back.Version);
+            StellarStage t = StellarStage.FromState(back);
+            Assert.AreEqual(mars.Luminosity, t.System.LuminosityW);
+            Assert.AreEqual(mars.SemiMajorAxis, t.System.HomeOrbitM);
+            Assert.AreEqual(2.5e15, t.System.HomeTypeITargetW);
+            Assert.AreEqual(s.System.SourceMassKg, t.System.SourceMassKg);
+            Assert.AreEqual(s.Years, t.Years); Assert.AreEqual(s.CollectorMassKg, t.CollectorMassKg);
+
+            string v1 = "{\"Version\": 1, \"Factories\": 3, \"CollectorMassKg\": 10, \"SwarmOrbitM\": 1.5e11, \"GrowthShare\": 0.5, \"SourceMinedKg\": 20, \"Years\": 2, \"EnergyUsedJ\": 0, \"EnergyAvailableJ\": 0}";
+            StellarStage old = StellarStage.FromState(StellarControls.FromJson(v1));
+            Assert.IsNotNull(old);
+            Assert.AreEqual(StarSystem.Sun().LuminosityW, old.System.LuminosityW);
+            Assert.AreEqual(StarSystem.Sun().HomeOrbitM, old.System.HomeOrbitM);
+            Assert.AreEqual(2.0, old.Years);
         }
     }
 }

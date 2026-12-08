@@ -18,6 +18,16 @@ namespace KardashevAscent.Simulation.Stellar
         /// The Sun with Mercury as the source and Earth as home. Mercury: mass 3.301e23 kg, escape velocity 4.25 km/s, semi-major axis 0.387 AU
         /// (NASA Mercury fact sheet, nssdc.gsfc.nasa.gov/planetary/factsheet/mercuryfact.html). Earth: 1 AU, Type I target 1e16 W.
         /// </summary>
+        /// <summary>A planet game's own star and home orbit, with the Mercury-like source body kept until a body picker exists.</summary>
+        public static StarSystem FromPlanet(in PlanetSolarParams planet, double homeTypeITargetW)
+        {
+            StarSystem s = Sun();
+            s.LuminosityW = planet.Luminosity;
+            s.HomeOrbitM = planet.SemiMajorAxis;
+            s.HomeTypeITargetW = homeTypeITargetW;
+            return s;
+        }
+
         public static StarSystem Sun() => new StarSystem
         {
             LuminosityW = SolarConstants.SolarLuminosity,

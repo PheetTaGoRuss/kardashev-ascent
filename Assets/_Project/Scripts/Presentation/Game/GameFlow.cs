@@ -3,6 +3,7 @@ using KardashevAscent.Presentation.Planet;
 using KardashevAscent.Presentation.Stellar;
 using KardashevAscent.Presentation.UI;
 using KardashevAscent.Simulation.Game;
+using KardashevAscent.Simulation.Stellar;
 using BuildingType = KardashevAscent.Simulation.Game.BuildingType;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -93,6 +94,9 @@ namespace KardashevAscent.Presentation.Game
         Label stellarMessage;
         Button stellarLoad;
         bool stellarPauseOpen;
+        VisualElement stellarBanner;
+        bool stellarBannerDismissed;
+        StarSystem pendingStellar;   // the system the next stellar stage starts with (a planet's own star), or null to keep the current one
         readonly List<UIDocument> hiddenDocs = new List<UIDocument>();
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
@@ -231,6 +235,7 @@ namespace KardashevAscent.Presentation.Game
                 stellarPanel = new StellarPanel(root, stellarRunner);
                 BuildStellarPause();
             }
+            if (pendingStellar != null) { stellarRunner.NewStage(pendingStellar); pendingStellar = null; }
             hiddenDocs.Clear();
             UIDocument own = GetComponent<UIDocument>();
             foreach (UIDocument d in FindObjectsByType<UIDocument>(FindObjectsSortMode.None))
@@ -257,6 +262,37 @@ namespace KardashevAscent.Presentation.Game
             Show(stellarPause, false);
             foreach (UIDocument d in hiddenDocs) if (d != null && d.rootVisualElement != null) d.rootVisualElement.style.display = DisplayStyle.Flex;
             hiddenDocs.Clear();
+        }
+
+        /// <summary>Milestone 10 on a planet unlocks the stellar stage around that planet's own star. Starting it leaves the planet save as it is.</summary>
+        void UpdateStellarBanner()
+        {
+            IPlanetSimulation sim = runner != null ? runner.Simulation : null;
+            bool show = Phase == GamePhase.Playing && !stellarBannerDismissed && sim != null && sim.MilestonesReached >= 10;
+            if (show && stellarBanner == null)
+            {
+                stellarBanner = new VisualElement();
+                stellarBanner.AddToClassList("panel");
+                stellarBanner.style.position = Position.Absolute;
+                stellarBanner.style.top = 70; stellarBanner.style.left = Length.Percent(50); stellarBanner.style.translate = new Translate(Length.Percent(-50), 0);
+                stellarBanner.style.paddingLeft = stellarBanner.style.paddingRight = 18; stellarBanner.style.paddingTop = stellarBanner.style.paddingBottom = 12;
+                stellarBanner.style.flexDirection = FlexDirection.Row; stellarBanner.style.alignItems = Align.Center;
+                var t = new Label("Stellar stage unlocked");
+                t.AddToClassList(UiType.Value); t.style.unityFontStyleAndWeight = FontStyle.Bold; t.style.marginRight = 14;
+                stellarBanner.Add(t);
+                stellarBanner.Add(MenuButton("Open stellar stage", OpenStellarFromPlanet, primary: true));
+                stellarBanner.Add(MenuButton("Later", () => { stellarBannerDismissed = true; Show(stellarBanner, false); }));
+                root.Add(stellarBanner);
+            }
+            if (stellarBanner != null) Show(stellarBanner, show);
+        }
+
+        void OpenStellarFromPlanet()
+        {
+            if (runner == null || runner.Simulation == null) return;
+            pendingStellar = StarSystem.FromPlanet(runner.SolarParams, runner.Simulation.TypeITargetW);
+            stellarBannerDismissed = true;
+            SetPhase(GamePhase.Stellar);
         }
 
         void BuildStellarPause()
@@ -452,6 +488,8 @@ namespace KardashevAscent.Presentation.Game
                 }
                 return;
             }
+
+            UpdateStellarBanner();
 
             if (!IsPlaying && ScreenInput.KeyDown(KeyCode.J))
                 ShowMenuGuide(menuGuide == null || !menuGuide.Visible);

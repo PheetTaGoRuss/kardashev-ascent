@@ -130,7 +130,17 @@ namespace KardashevAscent.Simulation.Stellar
         {
             Factories = Factories, CollectorMassKg = CollectorMassKg, SwarmOrbitM = SwarmOrbitM, GrowthShare = GrowthShare,
             SourceMinedKg = SourceMinedKg, Years = Years, EnergyUsedJ = EnergyUsedJ, EnergyAvailableJ = EnergyAvailableJ,
+            LuminosityW = System.LuminosityW, HomeOrbitM = System.HomeOrbitM, HomeTypeITargetW = System.HomeTypeITargetW,
+            SourceMassKg = System.SourceMassKg, SourceEscapeVelocityMs = System.SourceEscapeVelocityMs, SourceOrbitM = System.SourceOrbitM,
         };
+
+        /// <summary>A stage rebuilt from a save, around the star system it was saved with; null when the save is from a newer version.</summary>
+        public static StellarStage FromState(StellarState s)
+        {
+            if (s == null || s.Version > StellarState.CurrentVersion) return null;
+            var stage = new StellarStage(s.ToSystem());
+            return stage.Restore(s) ? stage : null;
+        }
 
         public bool Restore(StellarState s)
         {
