@@ -358,14 +358,117 @@ namespace KardashevAscent.Simulation.Tests.Game
             StringAssert.DoesNotContain("robots destroyed {sim." + "OperationsLog", text);
         }
 
-        static string Run(string name, PlanetSolarParams planet, int days, bool full)
+        /// <summary>
+        /// The planet record a real new game loads (Assets/_Project/Data/Planets/viridia.asset and mars.asset, from planets.json;
+        /// <see cref="NewGameRecords_MatchThePlanetAssets"/> keeps them in step).
+        /// </summary>
+        internal static PlanetRecord NewGameRecord(string id)
         {
+            bool mars = id == "mars";
+            if (!mars && id != "viridia") throw new AssertionException($"no new-game record for '{id}': add it to NewGameRecord");
+            var r = new PlanetRecord { id = id, displayName = mars ? "Mars" : "Viridia" };
+            r.solar.luminosityW = 3.828e26; r.solar.semiMajorAxisM = mars ? 227956038589.6944 : 149597870700.0; r.solar.eccentricity = mars ? 0.0935 : 0.0167;
+            r.solar.yearLengthHours = mars ? 16487.52 : 8766.144; r.solar.dayLengthHours = mars ? 24.6597 : 24.0; r.solar.obliquityDeg = mars ? 25.19 : 23.44;
+            r.solar.perihelionLongitudeDeg = mars ? 250.87 : 282.94; r.solar.opticalDepth = mars ? 0.5 : 0.32; r.solar.surfacePressureEarth = mars ? 0.00628 : 1.0;
+            r.solar.diffuseK = 0.3; r.solar.airTemperatureC = mars ? -59.0 : 25.0;
+            r.star.teffK = 5772.0; r.star.count = 1;
+            r.planet.radiusM = mars ? 3393149.2 : 6378100.0; r.planet.massKg = mars ? 6.390254e23 : 5.9722e24; r.planet.surfaceGravityMs2 = mars ? 3.7044004790761145 : 9.79845085224335;
+            r.planet.bondAlbedo = mars ? 0.25 : 0.306;
+            r.flags.clouds = mars ? "none" : "earth"; r.flags.surface = "rocky";
+            r.look.terrainSeed = mars ? 1964534311 : 7; r.look.water = mars ? "none" : "liquid"; r.look.oceanFraction = mars ? 0.33 : 0.62;
+            r.chemistry.metallicityDex = 0.0; r.chemistry.ironMassFraction = 0.32; r.chemistry.ancientWater = mars;
+            return r;
+        }
+
+        /// <summary>
+        /// The world a real new game builds (SimulationRunner.CreateSimulation): the planet's record on the frequency-24 sphere (PlanetView), wired,
+        /// with logistics and the starter rulebook. Landing -1 is the game's own pick.
+        /// </summary>
+        internal static (PlanetSimulation Sim, HexSphere Sphere) NewGameWorld(string world, int landing)
+        {
+            var record = NewGameRecord(PlanetIdFor(world));
+            var sphere = HexSphere.Create(24);
+            var surface = PlanetSurface.Generate(sphere, record.ToSurfaceSettings());
+            var sim = new PlanetSimulation(sphere, surface, record, landing) { WiredGrid = true, LogisticsEnabled = true, PlanetId = PlanetIdFor(world) };
+            sim.InstallStarterRulebook();
+            return (sim, sphere);
+        }
+
+        /// <summary>The yardstick's landings, three a planet (director 2026-12-08): the balance yardstick is the median of these real new games. -1 = the game's default landing.</summary>
+        static readonly (string World, int Landing)[] YardstickLandings =
+            { ("Viridia new game", 1442), ("Viridia new game", 1805), ("Viridia new game", 5265), ("Mars new game", -1), ("Mars new game", 1562), ("Mars new game", 4595) };
+
+        /// <summary>
+        /// One yardstick run: a real new game for two game years (KA_DAYS shortens it). Run all six at once with tools/simtests/yardstick.sh, which prints the medians.
+        /// The plain ViridiaTwoYears/MarsTwoYears worlds have no starter rulebook, so they missed the cut-off call-in loop that stalled landing 1442 (2026-12-08).
+        /// </summary>
+        [Explicit("Yardstick: a real new game (record-built world, starter rulebook) at one landing; the yardstick is the median of a planet's three")]
+        [TestCase(0), TestCase(1), TestCase(2), TestCase(3), TestCase(4), TestCase(5)]
+        public void NewGameYardstick(int index)
+        {
+            var (world, landing) = YardstickLandings[index];
+            YearlyTable = true; yearlyOut.Clear();
+            string r = Run(world, NewGameRecord(PlanetIdFor(world)).ToSolarParams(), int.Parse(Environment.GetEnvironmentVariable("KA_DAYS") ?? "730"), false, true, landing);
+            YearlyTable = false;
+            Assert.Fail(Environment.NewLine + r + Environment.NewLine + "YEARLY" + Environment.NewLine + string.Join(Environment.NewLine, yearlyOut));
+        }
+
+        [Test]
+        public void EveryYardstickRun_IsARealNewGame_WithTheStarterRulebook()
+        {
+            foreach (var (world, landing) in YardstickLandings.GroupBy(l => l.World).Select(g => g.Last()))
+            {
+                var (sim, sphere) = NewGameWorld(world, landing);
+                Assert.AreEqual(HexSphere.Create(24).TileCount, sphere.TileCount, $"{world}: the game's sphere (PlanetView frequency 24)");
+                Assert.AreEqual(landing, sim.BaseTileId, $"{world}: lands where asked");
+                Assert.IsTrue(sim.WiredGrid && sim.LogisticsEnabled, $"{world}: new-game flags");
+                Assert.GreaterOrEqual(sim.RulebookVersion, 1, $"{world}: a yardstick run without the starter rulebook misses the rules a real game plays under");
+            }
+            StringAssert.Contains("NewGameWorld(name, landing)", System.IO.File.ReadAllText(SourcePath()), "Run builds new-game worlds through NewGameWorld");
+        }
+
+        [Test]
+        public void NewGameRecords_MatchThePlanetAssets()
+        {
+            string dir = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(SourcePath()), "..", "..", "..", "Data", "Planets");
+            foreach (string id in new[] { "viridia", "mars" })
+            {
+                string asset = System.IO.File.ReadAllText(System.IO.Path.Combine(dir, id + ".asset"));
+                string Field(string key) => System.Text.RegularExpressions.Regex.Match(asset, @"\n\s+" + key + @":\s*(\S+)").Groups[1].Value;
+                PlanetRecord r = NewGameRecord(id);
+                var want = new (string Key, double Value)[]
+                {
+                    ("semiMajorAxisM", r.solar.semiMajorAxisM), ("eccentricity", r.solar.eccentricity), ("yearLengthHours", r.solar.yearLengthHours),
+                    ("dayLengthHours", r.solar.dayLengthHours), ("perihelionLongitudeDeg", r.solar.perihelionLongitudeDeg), ("opticalDepth", r.solar.opticalDepth),
+                    ("airTemperatureC", r.solar.airTemperatureC), ("surfacePressureEarth", r.solar.surfacePressureEarth), ("surfaceGravityMs2", r.planet.surfaceGravityMs2),
+                    ("bondAlbedo", r.planet.bondAlbedo), ("terrainSeed", r.look.terrainSeed), ("oceanFraction", r.look.oceanFraction), ("ironMassFraction", r.chemistry.ironMassFraction),
+                };
+                foreach (var (key, value) in want)
+                    Assert.AreEqual(value, double.Parse(Field(key), System.Globalization.CultureInfo.InvariantCulture), 1e-9 * Math.Max(1.0, Math.Abs(value)), $"{id}.{key}");
+                Assert.AreEqual(Field("clouds"), r.flags.clouds, $"{id}.clouds");
+                Assert.AreEqual(Field("water"), r.look.water, $"{id}.water");
+                Assert.AreEqual(Field("ancientWater") == "1", r.chemistry.ancientWater, $"{id}.ancientWater");
+            }
+        }
+
+        static string Run(string name, PlanetSolarParams planet, int days, bool full, bool newGame = false, int landing = -1)
+        {
+            // A real new game (KA_NG=1 turns it on for any run; KA_BASE picks the landing): the world SimulationRunner builds, with the starter rulebook.
+            newGame |= Environment.GetEnvironmentVariable("KA_NG") == "1";
+            if (newGame && landing < 0 && Environment.GetEnvironmentVariable("KA_BASE") != null) landing = int.Parse(Environment.GetEnvironmentVariable("KA_BASE"));
+            if (newGame) planet = NewGameRecord(PlanetIdFor(name)).ToSolarParams();
             KardashevAscent.Simulation.Robots.RobotUpkeep.DockSplit = Environment.GetEnvironmentVariable("KA_DOCK") != "0";
             { string ag = Environment.GetEnvironmentVariable("KA_ALUGATE"); AluGate = ag == "1" || (ag != "0" && planet.AirTemperatureC < 0.0); AluDays = int.Parse(Environment.GetEnvironmentVariable("KA_ALUDAYS") ?? (AluGate ? "5" : "10")); }
-            var sphere = HexSphere.Create(12);
-            var surface = PlanetSurface.Generate(sphere, new SurfaceSettings(7));
-            var sim = new PlanetSimulation(sphere, surface, planet) { WiredGrid = true, LogisticsEnabled = true, PlanetId = PlanetIdFor(name) };   // the new-game defaults (SimulationRunner)
-            sim.InitialGravityMs2 = GravityFor(PlanetIdFor(name));
+            HexSphere sphere; PlanetSimulation sim;
+            if (newGame) (sim, sphere) = NewGameWorld(name, landing);
+            else
+            {
+                sphere = HexSphere.Create(12);
+                var surface = PlanetSurface.Generate(sphere, new SurfaceSettings(7));
+                sim = new PlanetSimulation(sphere, surface, planet) { WiredGrid = true, LogisticsEnabled = true, PlanetId = PlanetIdFor(name) };   // the new-game defaults (SimulationRunner)
+                sim.InitialGravityMs2 = GravityFor(PlanetIdFor(name));
+            }
+            if (Environment.GetEnvironmentVariable("KA_TSEED") != null) sim.TerrainSeed = int.Parse(Environment.GetEnvironmentVariable("KA_TSEED"));   // variation probe only: a real game takes the record's seed
             if (Environment.GetEnvironmentVariable("KA_FF") == "1") sim.Debug.FastForward = true;   // debug fast-forward: forecasts and diagnosis only, never a merge check
             int exhausted = 0; var exhaustedWhat = new List<string>();
             sim.DepositExhausted += (tile, m) => { exhausted++; exhaustedWhat.Add($"{m}@d{(int)(sim.TimeHours / 24)}"); };
@@ -803,7 +906,7 @@ namespace KardashevAscent.Simulation.Tests.Game
             double share = generatedWh > 0.0 ? miningWh / generatedWh : 0.0;
             string verdict = (share > 0.5 ? " ABSURD: mining takes over half of generation." : "") + (firstShortDay >= 0 ? $" ABSURD: ran out of iron or rock on day {firstShortDay} before milestone 2." : "");
             yearlyOut.AddRange(yearRows);
-            string summary = $"{name} (longest continuous travel {longestTravel:0} h): {days} d, milestones {sim.MilestonesReached} (M1 day {(milestone1Day < 0 ? "never" : milestone1Day.ToString())}, M2 day {(milestone2Day < 0 ? "never" : milestone2Day.ToString())}), deposits used up {exhausted} [{string.Join(", ", exhaustedWhat)}], rock moved {sim.RockMovedKg / 1000.0:0} t, tailings {sim.TailingsKg / 1000.0:0} t, mining energy {miningWh / 1e6:0.0} MWh (crushing {sim.ComminutionWh / 1e6:0.0}) of {generatedWh / 1e6:0} MWh generated = {share * 100.0:0.0} %.{verdict}";
+            string summary = $"{name} ({(newGame ? $"new game, landing {sim.BaseTileId}, rulebook v{sim.RulebookVersion}; " : "")}longest continuous travel {longestTravel:0} h): {days} d, milestones {sim.MilestonesReached} (M1 day {(milestone1Day < 0 ? "never" : milestone1Day.ToString())}, M2 day {(milestone2Day < 0 ? "never" : milestone2Day.ToString())}), deposits used up {exhausted} [{string.Join(", ", exhaustedWhat)}], rock moved {sim.RockMovedKg / 1000.0:0} t, tailings {sim.TailingsKg / 1000.0:0} t, mining energy {miningWh / 1e6:0.0} MWh (crushing {sim.ComminutionWh / 1e6:0.0}) of {generatedWh / 1e6:0} MWh generated = {share * 100.0:0.0} %.{verdict}";
             foreach (int ot in new HashSet<int>(sim.Workforce.Tasks.Open.Where(q => q.Task.Kind == TaskKind.Build).Select(q => q.Task.Tile))) { string txt = sim.OutpostText(ot); if (txt.Length > 0) summary += $" Outpost {ot}: {txt}."; }
             {
                 var stuck = new List<string>();
