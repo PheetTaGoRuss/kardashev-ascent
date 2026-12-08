@@ -12,6 +12,7 @@ One specification per game system: what it should do, what has been decided, and
 | Mission operations: flight rules, logistics, flowsheet | [`mission-operations.md`](mission-operations.md) | Shape confirmed 2026-11-20; P0 spec only, nothing built |
 | Electrical system redesign: graph, cables, voltage classes, circuits (Stage 0 assessment and plan) | [`electrical-system.md`](electrical-system.md) | PROPOSED 2026-11-20; nothing built, decisions D1 to D8 open |
 | Simulation and Presentation contract | [`../simulation-interface.md`](../simulation-interface.md) (Thai) | Needs updating |
+| Water (RS-11): hydrogen store W1, deferred topics | [`water.md`](water.md) | W1 built 2026-12-09 |
 | Solar model | `docs/physics/physics-verification.md` and `docs/physics/notes/solar_model.md` | Built and verified |
 
 Systems with no specification yet: power grid and storage beyond the interface document, construction, resources and deposits, manufacturing, progression, and every system the vision lists as future. Write the specification before building or extending one of these.

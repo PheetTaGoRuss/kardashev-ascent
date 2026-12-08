@@ -47,6 +47,7 @@ namespace KardashevAscent.Presentation.UI
         ReactorPanel reactorPanel;     // made on first use, like the recycler panel
         DistrictPanel districtPanel;   // made on first use
         MassDriverPanel massDriverPanel;   // made on first use
+        HydrogenPanel hydrogenPanel;   // made on first use
         RectennaPanel rectennaPanel;   // made on first use
         RecyclerPanel recyclerPanel;   // made on first use: UI elements cannot be created in a MonoBehaviour field initializer
         // Build bar categories and the (i) descriptions.
@@ -620,6 +621,21 @@ namespace KardashevAscent.Presentation.UI
                 placedNumbers.text = siteLine.TrimEnd('\n');
                 Show(placedBonus, false);
                 if (!isSite) rectennaPanel.Refresh(placer.Sim, tile, slot);
+                return;
+            }
+            // A hydrogen store: H2 held, hours at full output, charge and discharge now.
+            bool hydrogenSelected = hasPanel && placer.SelectedBuilding == BuildingType.HydrogenStore;
+            hydrogenPanel ??= new HydrogenPanel();
+            if (hydrogenPanel.Root.parent == null && placedNumbers != null)
+                placedNumbers.parent.Insert(placedNumbers.parent.IndexOf(placedNumbers) + 1, hydrogenPanel.Root);
+            Show(hydrogenPanel.Root, hydrogenSelected && !isSite);
+            if (hydrogenSelected)
+            {
+                placedTitle.text = isSite ? $"Hydrogen store site · slot {slot}" : $"Hydrogen store · slot {slot}";
+                placedAngles.text = "Backup power after the batteries";
+                placedNumbers.text = siteLine.TrimEnd('\n');
+                Show(placedBonus, false);
+                if (!isSite) hydrogenPanel.Refresh(placer.Sim, tile, slot);
                 return;
             }
             // A Mass Driver: power, launch rate, what has gone up, and what it launches.

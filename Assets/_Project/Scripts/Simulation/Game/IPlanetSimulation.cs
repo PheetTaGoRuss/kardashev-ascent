@@ -13,7 +13,7 @@ namespace KardashevAscent.Simulation.Game
     /// Units: SI except time (hours) and energy (Wh). Angles in radians.
     /// Directions use the planet frame described in <see cref="PlanetFrame"/>.
     /// </summary>
-    public interface IPlanetSimulation : IPlanetReadout, IEnergyReadout, IConstructionReadout, IBuildingCommands, IRobotCommands, IResourceCommands, IManufacturingCommands, ISolarAdvice, IColonyKnowledge, IResearchCommands, IPassageCommands, IAnglePresets, IDebugTools, ITidalPower, IWavePower, ITidalBarrage, IWiredGrid, IElectricalNetworks, ICircuitCommands, IElectricalMeters, IRobotWeather, IFlowsheetCommands, IRulebookCommands, ISimulationSave, ISimulationEvents, IDistricts, IMassDrivers, IOrbitalPower
+    public interface IPlanetSimulation : IPlanetReadout, IEnergyReadout, IConstructionReadout, IBuildingCommands, IRobotCommands, IResourceCommands, IManufacturingCommands, ISolarAdvice, IColonyKnowledge, IResearchCommands, IPassageCommands, IAnglePresets, IDebugTools, ITidalPower, IWavePower, ITidalBarrage, IWiredGrid, IElectricalNetworks, ICircuitCommands, IElectricalMeters, IRobotWeather, IFlowsheetCommands, IRulebookCommands, ISimulationSave, ISimulationEvents, IDistricts, IMassDrivers, IHydrogenStores, IOrbitalPower
     {
         /// <summary>Advance the simulation by <paramref name="hours"/> of game time.</summary>
         void Tick(double hours);
@@ -78,6 +78,8 @@ namespace KardashevAscent.Simulation.Game
         MassDriver,
         /// <summary>Rectenna (director 2026-12-09, M9): receives the beam from orbital solar collectors; a grid source day and night. Append-only enum.</summary>
         Rectenna,
+        /// <summary>Hydrogen store (director 2026-12-09, W1 water): electrolyser, fuel cell and tank; a long store behind the battery. Milestone 3. Append-only enum.</summary>
+        HydrogenStore,
     }
 
     /// <summary>Static facts about one tile.</summary>

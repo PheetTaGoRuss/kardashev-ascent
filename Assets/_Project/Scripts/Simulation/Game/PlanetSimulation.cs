@@ -180,6 +180,7 @@ namespace KardashevAscent.Simulation.Game
             StepReactors(dt);
             loadCriticalW = Upkeep.CriticalRequestW; loadNetworkW = Network.PowerW; loadComputingW = ComputingLoadW(); loadWorkshopW = WorkshopPowerW; loadCircuitW = CircuitLoadW;
             loadDockW = Upkeep.DockRequestW; loadTopUpW = Upkeep.TopUpRequestW;
+            Grid.Backup = HydrogenBackup();   // hydrogen stores behind the battery (W1)
             GridStep grid = Grid.Step(generated, dt, TimeHours / Rtg.HoursPerYear,
                                       loadCriticalW + loadNetworkW + loadComputingW + loadWorkshopW + loadCircuitW, loadDockW, loadTopUpW);
             SimProfile.Stop("GridStep (generation + grid)", ptg);
@@ -229,8 +230,9 @@ namespace KardashevAscent.Simulation.Game
             double eta = Grid.Battery.OneWayEfficiency;
             BatteryLossW = grid.ChargeW * (1.0 - eta) + grid.DischargeW * (1.0 / eta - 1.0);
             BatteryStoredRateW = grid.ChargeW * eta - grid.DischargeW / eta;
-            KardashevPowerW = grid.ServedW + BatteryLossW + RobotChargingW + networkServedW + industrialServedW + DistrictServedW + driverW;
-            LedgerUse(KardashevPowerW - DistrictServedW - driverW, industrialServedW);   // Districts and drivers put their own heat on their tiles
+            // hydrogen stores count what they turn to heat when they charge, like the battery's loss (W1)
+            KardashevPowerW = grid.ServedW + BatteryLossW + HydrogenLossW + RobotChargingW + networkServedW + industrialServedW + DistrictServedW + driverW;
+            LedgerUse(KardashevPowerW - DistrictServedW - driverW - HydrogenLossW, industrialServedW);   // Districts, drivers and hydrogen stores put their own heat on their tiles
             RecordStep(dt, grid);
             // Milestones are judged on a whole day's average, so a sunny noon doesn't count.
             dayEnergyWh += KardashevPowerW * dt;

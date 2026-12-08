@@ -121,6 +121,11 @@ namespace KardashevAscent.Simulation.Resources
         public static readonly MaterialBill Rectenna = new MaterialBill()
             .Add(Material.Aluminium, 1000000.0 * OnSiteShare).Add(Material.Iron, 1000000.0 * OnSiteShare).Add(Material.Copper, 100000.0 * OnSiteShare).Add(Material.Rock, 2000000.0 * OnSiteShare);
 
+        /// <summary>Hydrogen store (W1, 2026-12-09): steel tank and frames, copper for the stacks' busbars, aluminium plates, rock footings. Game rule, TBD: abstract masses,
+        /// times OnSiteShare. Real PEM stacks need iridium and platinum, which the game does not model, so they are left out.</summary>
+        public static readonly MaterialBill HydrogenStore = new MaterialBill()
+            .Add(Material.Iron, 40000.0 * OnSiteShare).Add(Material.Copper, 5000.0 * OnSiteShare).Add(Material.Aluminium, 5000.0 * OnSiteShare).Add(Material.Rock, 20000.0 * OnSiteShare);
+
         public static readonly MaterialBill MassDriver = new MaterialBill()
             .Add(Material.Iron, 2000000.0 * OnSiteShare).Add(Material.Copper, 400000.0 * OnSiteShare).Add(Material.Aluminium, 400000.0 * OnSiteShare).Add(Material.Rock, 5000000.0 * OnSiteShare);
 

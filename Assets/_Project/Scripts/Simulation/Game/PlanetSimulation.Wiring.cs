@@ -68,7 +68,7 @@ namespace KardashevAscent.Simulation.Game
         static bool NeedsPower(BuildingType type) =>
             type == BuildingType.Battery || type == BuildingType.Workshop || type == BuildingType.ChargingStation || type == BuildingType.Relay
             || type == BuildingType.ResearchStation || type == BuildingType.AluminaPlant || type == BuildingType.Recycler || type == BuildingType.Electrolyser
-            || type == BuildingType.District || type == BuildingType.Metropolis || type == BuildingType.MassDriver;
+            || type == BuildingType.District || type == BuildingType.Metropolis || type == BuildingType.MassDriver || type == BuildingType.HydrogenStore;
 
         /// <summary>Makes power (panels, turbines, wave lines, barrages): it must be wired to give any.</summary>
         public static bool IsWireOutput(BuildingType type) =>
@@ -127,6 +127,7 @@ namespace KardashevAscent.Simulation.Game
             foreach (var kv in districts) yield return (kv.Key.Tile, kv.Key.Slot, kv.Value.Metropolis ? BuildingType.Metropolis : BuildingType.District);
             foreach (var k in massDrivers.Keys) yield return (k.Tile, k.Slot, BuildingType.MassDriver);
             foreach (var k in rectennas.Keys) yield return (k.Tile, k.Slot, BuildingType.Rectenna);
+            foreach (var k in hydrogenStores.Keys) yield return (k.Tile, k.Slot, BuildingType.HydrogenStore);
             foreach (var kv in refineryModules) yield return (kv.Key.Tile, kv.Key.Slot, kv.Value);
         }
 
