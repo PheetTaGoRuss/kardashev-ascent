@@ -157,7 +157,9 @@ namespace KardashevAscent.Simulation.Game
             {
                 state = KnownFor(r);
                 robotWinner.TryGetValue(r.Id, out int heldId);
-                winner = Rulebook.Winner(version, rule => Applies(rule, r), state, rule => rule.Id == heldId, rule => CooledDown(rule, false, r.Id));
+                int waived = OutpostBuilderWaiver(r);   // a builder finishing a one-way outpost keeps its orders while cut off (PlanetSimulation.OutpostBuilders)
+                winner = Rulebook.Winner(version, rule => AppliesWithWaiver(rule, r, waived), state, rule => rule.Id == heldId, rule => CooledDown(rule, false, r.Id));
+                NoteOutpostWaiver(r, waived, version.Number);
             }
             robotWinner.TryGetValue(r.Id, out int was);
             int now = winner?.Id ?? 0;
