@@ -274,7 +274,7 @@ namespace KardashevAscent.Presentation.Game
                 stellarBanner = new VisualElement();
                 stellarBanner.AddToClassList("panel");
                 stellarBanner.style.position = Position.Absolute;
-                stellarBanner.style.top = 70; stellarBanner.style.left = Length.Percent(50); stellarBanner.style.translate = new Translate(Length.Percent(-50), 0);
+                stellarBanner.style.top = 120;   // below the tab bar stellarBanner.style.left = Length.Percent(50); stellarBanner.style.translate = new Translate(Length.Percent(-50), 0);
                 stellarBanner.style.paddingLeft = stellarBanner.style.paddingRight = 18; stellarBanner.style.paddingTop = stellarBanner.style.paddingBottom = 12;
                 stellarBanner.style.flexDirection = FlexDirection.Row; stellarBanner.style.alignItems = Align.Center;
                 var t = new Label("Stellar stage unlocked");
@@ -478,6 +478,8 @@ namespace KardashevAscent.Presentation.Game
             if (Phase == GamePhase.ChoosingPlanet && chooser != null && !chooser.Visible)
                 SetPhase(GamePhase.Landing);
 
+            UpdateStellarBanner();   // before the stellar branch, so the banner hides there (it lives in this root, which EnterStellar leaves shown)
+
             if (Phase == GamePhase.Stellar)
             {
                 stellarPanel?.Refresh();
@@ -488,8 +490,6 @@ namespace KardashevAscent.Presentation.Game
                 }
                 return;
             }
-
-            UpdateStellarBanner();
 
             if (!IsPlaying && ScreenInput.KeyDown(KeyCode.J))
                 ShowMenuGuide(menuGuide == null || !menuGuide.Visible);

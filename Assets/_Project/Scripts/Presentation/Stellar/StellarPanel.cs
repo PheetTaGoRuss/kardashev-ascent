@@ -39,7 +39,7 @@ namespace KardashevAscent.Presentation.Stellar
             var title = Text("STELLAR STAGE (PREVIEW)", UiType.Title);
             title.style.unityFontStyleAndWeight = FontStyle.Bold; title.style.color = UiPalette.Accent;
             Root.Add(title);
-            Root.Add(Text("Mine Mercury, build factories or collectors, and catch the Sun's light.", UiType.Secondary));
+            Root.Add(Text("Mine a small inner body, build factories or collectors, and catch your star's light.", UiType.Secondary));
 
             var speeds = new VisualElement(); speeds.style.flexDirection = FlexDirection.Row; speeds.style.marginTop = 10;
             string[] names = { "Pause", "1 yr/s", "5 yr/s", "20 yr/s" };
@@ -91,9 +91,9 @@ namespace KardashevAscent.Presentation.Stellar
             card.Add(ct);
             cardLead = Text("", UiType.Body);
             card.Add(cardLead);
-            card.Add(Text("• The light is not lost. The collectors give it off again as heat, so from far away the Sun looks dimmer and redder, with extra infrared. Astronomers search for stars like that; the candidates found so far (Project Hephaistos, 2024) are probably galaxies behind them.", UiType.Body));
+            card.Add(Text("• The light is not lost. The collectors give it off again as heat, so from far away the star looks dimmer and redder, with extra infrared. Astronomers search for stars like that; the candidates found so far (Project Hephaistos, 2024) are probably galaxies behind them.", UiType.Body));
             card.Add(Text("• A solid shell around a star would tear itself apart. A swarm of separate collectors, each on its own orbit, does not have that problem.", UiType.Body));
-            card.Add(Text("• At 1 kg per square metre, roughly a fifth of Mercury's mass in collectors is enough to catch this share of the Sun.", UiType.Body));
+            card.Add(Text("• Around the Sun, at 1 kg per square metre, roughly a fifth of Mercury's mass in collectors is enough to catch this share of the Sun.", UiType.Body));
             var close = new Button(() => card.style.display = DisplayStyle.None) { text = "Close" };
             close.AddToClassList(UiType.Body); close.style.marginTop = 10;
             card.Add(close);
@@ -153,7 +153,7 @@ namespace KardashevAscent.Presentation.Stellar
                 $"Source left {s.SourceLeftKg / s.System.SourceMassKg * 100.0:0.####} %";
             homeLabel.text = $"Home insolation {s.HomeInsolationFactor * 100.0:0.##} %  (?)";
             minedOut.style.display = StellarControls.SourceMinedOut(s) ? DisplayStyle.Flex : DisplayStyle.None;
-            cardLead.text = $"Your swarm passed the Dyson milestone: a quarter of the Sun's light (1e26 W, K 2.0). It now captures {s.CapturedShare * 100.0:0} %.";
+            cardLead.text = $"Your swarm passed the Dyson milestone: about a quarter of its star's light (for the Sun, 1e26 W, K 2.0). It now captures {s.CapturedShare * 100.0:0} % ({Si(s.CapturedW)}W, K {s.K:0.00}).";
             if (s.DysonReached && !cardShown) { cardShown = true; card.style.display = DisplayStyle.Flex; }
         }
     }
