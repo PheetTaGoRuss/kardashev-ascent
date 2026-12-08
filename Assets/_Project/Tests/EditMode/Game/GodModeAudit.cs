@@ -68,6 +68,7 @@ namespace KardashevAscent.Simulation.Tests.Game
             string stuck = null;
             for (; day < maxDays && sim.MilestonesReached < 10; day++)
             {
+                double dayStartS = wall.Elapsed.TotalSeconds;
                 Lap("build");
                 // build like a god: power the next tiles out from the base and fill them with the best panels the milestones allow. A tile built at an older
                 // tier is rebuilt at the new one (built panels keep their size); 25 tiles a day at most, while supply is under four times what is asked
@@ -82,13 +83,14 @@ namespace KardashevAscent.Simulation.Tests.Game
                     Lap("build:power");
                     for (int i = 0; i < 16 && !sim.IsPowered(t); i++) BalanceBot.Powered(sim, sphere, t);
                     if (!sim.IsPowered(t)) { Lap("build"); continue; }
-                    Lap("build:canplace");
-                    for (int s = 0; s < sim.SlotCount(t); s++) sim.CanPlace(BuildingType.SolarPanel, t, s);
                     Lap("build:place");
-                    if (bt < tier && builtTier.ContainsKey(t))
-                        for (int s = 0; s < sim.SlotCount(t); s++) if (sim.GetBuilding(t, s) == BuildingType.SolarPanel) sim.RemovePanel(t, s);
-                    for (int s = 0; s < sim.SlotCount(t); s++)
-                        if (sim.CanPlace(BuildingType.SolarPanel, t, s)) sim.PlacePanel(t, s, 0.35, Math.PI);
+                    using (sim.BatchPlacement())
+                    {
+                        if (bt < tier && builtTier.ContainsKey(t))
+                            for (int s = 0; s < sim.SlotCount(t); s++) if (sim.GetBuilding(t, s) == BuildingType.SolarPanel) sim.RemovePanel(t, s);
+                        for (int s = 0; s < sim.SlotCount(t); s++)
+                            if (sim.CanPlace(BuildingType.SolarPanel, t, s)) sim.PlacePanel(t, s, 0.35, Math.PI);
+                    }
                     builtTier[t] = tier; touched++;
                     Lap("build");
                 }
@@ -136,6 +138,7 @@ namespace KardashevAscent.Simulation.Tests.Game
                 {
                     int upgraded = 0, failed = 0;
                     var highLinks = new HashSet<(int, int)>(sim.WireLinks().Where(l => l.HighVoltage).Select(l => (Math.Min(l.From, l.To), Math.Max(l.From, l.To))));
+                    using (sim.BatchPlacement())
                     foreach (var link in sim.WireLinks().Where(l => !l.HighVoltage).ToList())
                     {
                         if (upgraded >= 400) break;
@@ -155,7 +158,7 @@ namespace KardashevAscent.Simulation.Tests.Game
                 Lap("check");
                 Check(sim, day, issues);
                 for (int m = 1; m <= sim.MilestonesReached && m <= 10; m++)
-                    if (reached[m] < 0) { reached[m] = day; at[m] = Snapshot(sim); issues.AddRange(SaveRoundTrip(sim, world, m)); }
+                    if (reached[m] < 0) { reached[m] = day; at[m] = $"{Snapshot(sim)}, {sim.WireLinks().Count()} links, {(wall.Elapsed.TotalSeconds - dayStartS):F1} s for that day"; issues.AddRange(SaveRoundTrip(sim, world, m)); }
                 if (wall.Elapsed.TotalMinutes > double.Parse(Environment.GetEnvironmentVariable("KA_AUDITMIN") ?? "12")) { stuck = $"wall-clock cap at day {day}"; break; }
             }
             int next = sim.MilestonesReached + 1;

@@ -41,8 +41,9 @@ namespace KardashevAscent.Simulation.Game
         {
             panels[(tileId, slot)] = (tilt, azimuth, area);
             panelsPerTile[tileId] = PanelCount(tileId) + 1;
-            if (!(Build.QueueCount > 0 && Build.IsQueued(tileId, slot)))   // a site makes nothing; Finish counts it (perf 2026-12-09: one flow solve a panel, not two)
-                GenerationW = ComputeGeneration() + RtgW;
+            if (Build.QueueCount > 0 && Build.IsQueued(tileId, slot)) return;   // a site makes nothing; Finish counts it (perf 2026-12-09: one flow solve a panel, not two)
+            if (placementBatchDepth > 0) batchNeedsGeneration = true;          // a batch recomputes it once at its end
+            else GenerationW = ComputeGeneration() + RtgW;
         }
 
         public bool SetPanelAngles(int tileId, int slot, double tilt, double azimuth)
