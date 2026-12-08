@@ -391,5 +391,76 @@ namespace KardashevAscent.AdvisorTests
         }
 
         static HexSphere Sphere(PlanetSimulation sim) => sim.Sphere;
+
+        /// <summary>r21: a workshop, every robot charging, sites owing about 1.5 t of rock and iron with 4 queued, no copper but 60 kg aluminium. Null when the setup can't be made.</summary>
+        static PlanetSimulation CrewShort(int crew = 0)
+        {
+            var sim = NewMars();
+            BuildWorkshop(sim);
+            if (crew > 0) while (sim.Workforce.Robots.Count < crew) Assert.IsTrue(sim.DebugAddRobot(KardashevAscent.Simulation.Robots.RobotKind.General));
+            BuildingType[] kinds = { BuildingType.ChargingStation, BuildingType.Battery, BuildingType.Workshop };
+            for (int i = 0; i < 12 && (sim.ConstructionQueueCount < 4 || sim.ConstructionRemaining[Material.Iron] + sim.ConstructionRemaining[Material.Rock] < 1500.0); i++)
+            {
+                BuildingType t = kinds[i % kinds.Length];
+                Place(sim, t, s => t == BuildingType.ChargingStation ? sim.PlaceChargingStation(sim.BaseTileId, s) : t == BuildingType.Battery ? sim.PlaceBattery(sim.BaseTileId, s) : sim.PlaceWorkshop(sim.BaseTileId, s));
+            }
+            Assert.GreaterOrEqual(sim.ConstructionQueueCount, 4, "4 sites queued");
+            Assert.GreaterOrEqual(sim.ConstructionRemaining[Material.Iron] + sim.ConstructionRemaining[Material.Rock], 1500.0, "1.5 t of rock and iron owed");
+            sim.Materials.Set(Material.Copper, 0.0);
+            sim.Materials.Set(Material.Aluminium, 60.0);
+            foreach (var r in sim.Workforce.Robots) { r.Task = null; r.Activity = KardashevAscent.Simulation.Robots.RobotActivity.Charging; }
+            return sim;
+        }
+
+        [Test]
+        public void ACrewAllCharging_WithSitesOwingIron_IsToldToBuildARobot_PaidInAluminium()
+        {
+            var sim = CrewShort();
+            Assert.IsNull(sim.RobotOrderBlocker(KardashevAscent.Simulation.Robots.RobotKind.General), "the sim takes the order with aluminium wiring");
+            var a = Card(sim);
+            HasRealButton(a);
+            Assert.AreEqual("Build robot", a.ButtonLabel, a.Text);
+        }
+
+        [Test]
+        public void ACrewShort_InABrownout_GetsTheBrownoutCard()
+        {
+            var sim = CrewShort();
+            sim.Grid.DemandW = 1e9;
+            sim.Grid.Step(0.0, 10.0, 0.0);
+            Assert.IsTrue(NextStepAdvisor.BrownoutNow(sim));
+            var a = Card(sim);
+            Assert.IsNotNull(a);
+            Assert.AreNotEqual("Build robot", a.ButtonLabel, a.Text);
+            StringAssert.StartsWith(NextStepAdvisor.BrownoutText(sim, out _).Substring(0, 12), a.Text);
+        }
+
+        [Test]
+        public void ARobotAlreadyBeingMade_GetsNoRobotCard()
+        {
+            var sim = CrewShort();
+            Assert.IsNull(sim.OrderRobot(KardashevAscent.Simulation.Robots.RobotKind.General));
+            var a = Card(sim);
+            Assert.AreNotEqual("Build robot", a?.ButtonLabel, a?.Text);
+        }
+
+        [Test]
+        public void ACrewOfTwelve_GetsNoRobotCard()
+        {
+            var sim = CrewShort(NextStepAdvisor.CrewTarget);
+            var a = Card(sim);
+            Assert.AreNotEqual("Build robot", a?.ButtonLabel, a?.Text);
+        }
+
+        [Test]
+        public void TooLittleAluminium_WithNoCopper_HasNoBuildRobotButton()
+        {
+            var sim = CrewShort();
+            sim.Materials.Set(Material.Aluminium, 20.0);
+            Assert.IsNotNull(sim.RobotOrderBlocker(KardashevAscent.Simulation.Robots.RobotKind.General));
+            var a = Card(sim);
+            TestContext.WriteLine(a?.Text);
+            Assert.AreNotEqual("Build robot", a?.ButtonLabel, a?.Text);
+        }
     }
 }

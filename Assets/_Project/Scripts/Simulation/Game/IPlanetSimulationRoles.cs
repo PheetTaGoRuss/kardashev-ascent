@@ -448,6 +448,9 @@ namespace KardashevAscent.Simulation.Game
         /// <summary>Order a new robot. Returns null if ordered, else why not (locked, no Workshop, missing materials or parts).</summary>
         string OrderRobot(Robots.RobotKind kind);
 
+        /// <summary>Read-only: why <see cref="OrderRobot"/> would refuse this kind now (the same text), or null when it would go through. Takes nothing; no rule of its own.</summary>
+        string RobotOrderBlocker(Robots.RobotKind kind);
+
         /// <summary>Parts made and waiting for a robot order (workforce v2 stage F).</summary>
         int ComponentCount(Robots.ComponentKind kind);
 

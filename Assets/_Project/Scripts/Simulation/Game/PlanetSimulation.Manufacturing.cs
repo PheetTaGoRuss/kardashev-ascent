@@ -59,18 +59,55 @@ namespace KardashevAscent.Simulation.Game
             if (Debug.InfiniteMaterials) ApplyDebugOptions();
             if (WorkshopCount == 0 && workshops.Count == 0)
                 return "Build a Robot Workshop first.";
-            var need = new Dictionary<Material, double>();
+            string missing = MissingInputs(recipe, out var need);
+            if (missing != null)
+                return missing;
+            foreach (var kv in need)
+                using (Materials.Because(Resources.MassReason.RobotParts)) { Materials.TryTake(kv.Key, kv.Value); }
+            return null;
+        }
+
+        /// <summary>"Missing ..." for what the stock lacks of a recipe's inputs, or null (read-only).</summary>
+        string MissingInputs(Recipe recipe, out Dictionary<Material, double> need)
+        {
+            need = new Dictionary<Material, double>();
             foreach (var (m, kg) in recipe.Inputs)
                 need[m] = (need.TryGetValue(m, out double n) ? n : 0.0) + kg;
             string missing = "";
             foreach (var kv in need)
                 if (Materials[kv.Key] < kv.Value - 1e-9)
                     missing += (missing.Length > 0 ? ", " : "") + $"{kv.Value - Materials[kv.Key]:0.#} kg {Resources.Materials.Name(kv.Key).ToLowerInvariant()}";
-            if (missing.Length > 0)
-                return "Missing " + missing + ".";
-            foreach (var kv in need)
-                using (Materials.Because(Resources.MassReason.RobotParts)) { Materials.TryTake(kv.Key, kv.Value); }
-            return null;
+            return missing.Length > 0 ? "Missing " + missing + "." : null;
+        }
+
+        /// <summary>The materials a robot order of this kind would take now (copper or aluminium wiring, Li or Na battery, parts in stock left out), as OrderRobot picks them.</summary>
+        Recipe RobotOrderRecipe(RobotKind kind, out bool al, out bool na, out int[] left, out List<ComponentKind> reserved, out List<ComponentKind> toMake)
+        {
+            al = UseAluminium(40.0); na = UseSodium(2.0, 6.0);
+            // the power pack in stock decides the battery: a Li-ion one first, else a Na-ion one, else what the materials allow
+            if (componentStock[(int)ComponentKind.PowerPackLi] > 0) na = false;
+            else if (componentStock[(int)ComponentKind.PowerPackNa] > 0) na = true;
+            // parts in stock are reserved for this robot; the others are made first (their materials are taken now, as before)
+            var parts = RobotTech.PartsOf(kind, na);
+            reserved = new List<ComponentKind>();
+            toMake = new List<ComponentKind>();
+            left = (int[])componentStock.Clone();
+            foreach (ComponentKind part in parts)
+                if (left[(int)part] > 0) { left[(int)part]--; reserved.Add(part); }
+                else toMake.Add(part);
+            var recipe = new Recipe();
+            foreach (ComponentKind part in toMake) foreach (var (m, kg) in RobotTech.Component(part, al).Inputs) recipe.Add(m, kg);
+            return recipe;
+        }
+
+        /// <summary>Read-only: why <see cref="OrderRobot"/> would refuse this kind now (the same text), or null when it would go through. Takes nothing.</summary>
+        public string RobotOrderBlocker(RobotKind kind)
+        {
+            if (UnlockLevel < RobotTech.UnlockMilestone(kind))
+                return $"{kind} robots unlock at milestone {RobotTech.UnlockMilestone(kind)}.";
+            if (WorkshopCount == 0 && workshops.Count == 0)
+                return "Build a Robot Workshop first.";
+            return MissingInputs(RobotOrderRecipe(kind, out _, out _, out _, out _, out _), out _);
         }
 
         public string OrderRobot(RobotKind kind)
@@ -79,20 +116,7 @@ namespace KardashevAscent.Simulation.Game
                 return RobotTech.UnlockMilestone(kind) == int.MaxValue
                     ? $"{kind} robots are not available (transport is a later feature)."
                     : $"{kind} robots unlock at milestone {RobotTech.UnlockMilestone(kind)}.";
-            bool al = UseAluminium(40.0), na = UseSodium(2.0, 6.0);
-            // the power pack in stock decides the battery: a Li-ion one first, else a Na-ion one, else what the materials allow
-            if (componentStock[(int)ComponentKind.PowerPackLi] > 0) na = false;
-            else if (componentStock[(int)ComponentKind.PowerPackNa] > 0) na = true;
-            // parts in stock are reserved for this robot; the others are made first (their materials are taken now, as before)
-            var parts = RobotTech.PartsOf(kind, na);
-            var reserved = new List<ComponentKind>();
-            var toMake = new List<ComponentKind>();
-            var left = (int[])componentStock.Clone();
-            foreach (ComponentKind part in parts)
-                if (left[(int)part] > 0) { left[(int)part]--; reserved.Add(part); }
-                else toMake.Add(part);
-            var recipe = new Recipe();
-            foreach (ComponentKind part in toMake) foreach (var (m, kg) in RobotTech.Component(part, al).Inputs) recipe.Add(m, kg);
+            Recipe recipe = RobotOrderRecipe(kind, out bool al, out bool na, out int[] left, out List<ComponentKind> reserved, out List<ComponentKind> toMake);
             string why = TakeInputs(recipe);
             if (why != null) return why;
             componentStock = left;

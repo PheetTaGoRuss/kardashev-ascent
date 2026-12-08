@@ -13,7 +13,7 @@ namespace KardashevAscent.Presentation.UI
     /// that runs an action the game already has (the tile panel's Survey and Mine buttons, the Guide, selecting the base tile). It sends
     /// no new commands. Presentation only; it reads the public simulation API. The hint box asks it at most once per game hour or when
     /// the selection changes (see <see cref="HintsView"/>), never every frame.
-    /// Rules, in order: (S0) a brownout now (storage or panels), (S1) buildings not wired, (S2) orders that can't start, (S3) a building site no load can reach, (S3b) sites short of a material (see <see cref="SitesShortAdvice"/>; it silences S4 and the panel and battery advice while it applies), (S4) a day of mostly wasted solar before the milestone is met; then (a) robots idle and the home ground not surveyed, (b) robots idle and an ore there to mine, (c) a solar panel
+    /// Rules, in order: (S0) a brownout now (storage or panels), (S1) buildings not wired, (S2) orders that can't start, (S3) a building site no load can reach, (S3c) the crew is the bottleneck and a robot can be built now: "Build robot" (see <see cref="CrewIsBottleneck"/>; ahead of S3b, S4 and the milestone card's "growing into its power" wait), (S3b) sites short of a material (see <see cref="SitesShortAdvice"/>; it silences S4 and the panel and battery advice while it applies), (S4) a day of mostly wasted solar before the milestone is met; then (a) robots idle and the home ground not surveyed, (b) robots idle and an ore there to mine, (c) a solar panel
     /// can't be afforded, (d) panels stand but the latitude is not measured, (e) build more panels toward the next milestone.
     /// </summary>
     public static class NextStepAdvisor
@@ -32,6 +32,8 @@ namespace KardashevAscent.Presentation.UI
             /// <summary>Optional longer detail for the card's hover tooltip (the short line stays on the card).</summary>
             public string Tooltip;
             /// <summary>Rule 11 (more panels toward the milestone): it applies whenever the milestone is not met, so a lower line may take its place under the card.</summary>
+            /// <summary>The "Build robot" card of a crew that is the bottleneck (D2): the milestone card's "growing into its power" wait does not lead over it.</summary>
+            internal bool CrewCard;
             internal bool MorePanels;
         }
 
@@ -79,6 +81,8 @@ namespace KardashevAscent.Presentation.UI
             if (!FreeSpot(sim, BuildingType.SolarPanel, out _, out _)) buildPanels = allPanels = null;
             if (!FreeSpot(sim, BuildingType.Battery, out _, out _)) showStorage = null;
             Advice a = EvaluateRules(sim, selectedTile, select, showStorage, showSolar, measureLatitude, buildPanels, showWorkshop, showBuild, out bool afterStall);
+            if (a != null && a.CrewCard)
+                return WithLineCancel(sim, a);   // S3c: the crew is the bottleneck and a robot can be built now; only S0-S3 come before it, and they returned first
             if (!BrownoutNow(sim) && sim.MilestonesReached >= 1 && sim.MilestonesReached < 10)
                 return UnwiredAdvice(sim) is Advice wireFirst && wireFirst.ButtonLabel != "Grid" ? WithLineCancel(sim, wireFirst) : WithLineCancel(sim, MilestoneCard(sim, a, showStorage, allPanels, select));
             if (!afterStall)
@@ -301,7 +305,7 @@ namespace KardashevAscent.Presentation.UI
                 }
             }
             bool growing = false;
-            if (step == null && sim.HoursSinceBrownout >= day && sim.IsColonyGrowing)
+            if (step == null && sim.HoursSinceBrownout >= day && sim.IsColonyGrowing && !(other?.CrewCard ?? false))
             {
                 step = "The colony is growing into its power: keep the nights free of brownouts.";
                 growing = true;
@@ -415,11 +419,11 @@ namespace KardashevAscent.Presentation.UI
                 return dark;
             int home = sim.BaseTileId;
             DepositMap map = sim.Deposits;
-            Advice stall = StallAdvice(sim, select, showStorage, showBuild);
+            Advice stall = StallAdvice(sim, select, showStorage, showBuild, () => RobotAdvice(sim, home, select, showWorkshop, true));
             if (stall != null)
             {
                 // Orders that can't start for want of a robot (all busy: "short of workers") are best answered by one more robot, when it can be built now.
-                Advice build = RobotAdvice(sim, home, select, showWorkshop, true);
+                Advice build = TasksWaitingForRobot(sim) > 0 ? RobotAdvice(sim, home, select, showWorkshop, true) : null;
                 return build ?? stall;
             }
             afterStall = true;
@@ -717,49 +721,98 @@ namespace KardashevAscent.Presentation.UI
             return n;
         }
 
+        /// <summary>The crew size the advice grows toward (the balance bot's crew, BalanceBot.cs).</summary>
+        public const int CrewTarget = 12;
+        /// <summary>Rock and iron the unfinished sites still owe (kg) at or above which, with <see cref="CrewQueueSites"/> sites queued, more robots are worth it.</summary>
+        public const double CrewOwedKg = 1000.0;
+        public const int CrewQueueSites = 3;
+
         /// <summary>
-        /// Orders wait for a free robot: build a General robot when the stock covers its real bill (RobotTech.Robot(General) inputs; its 50 kWh is drawn from the
-        /// grid while it is made, not taken from stock). A short material is named, and the mining or Guide step for it is offered. Skipped while a robot is already on order.
+        /// D2: the crew is what holds the colony back: General robots are unlocked, the crew is under <see cref="CrewTarget"/>, no robot (or its parts) is being made,
+        /// no robot is idle (D1: charging and returning robots are busy), and orders wait for a robot or the sites still owe much rock and iron with several queued.
+        /// </summary>
+        public static bool CrewIsBottleneck(IPlanetSimulation sim, out int waiting, out double owedKg)
+        {
+            waiting = 0; owedKg = 0.0;
+            Workforce w = sim.Workforce;
+            if (w == null || sim.MilestonesReached < RobotTech.UnlockMilestone(RobotKind.General) || w.Robots.Count >= CrewTarget)
+                return false;
+            foreach (Robot r in w.Robots)
+                if (r.State == RobotState.Idle)
+                    return false;   // a robot is free: robots are not the bottleneck
+            foreach (ManufacturingJob job in sim.Jobs)
+                if (job.Kind == JobKind.Robot || job.Kind == JobKind.Component || job.Kind == JobKind.Assemble)
+                    return false;   // one is on its way
+            waiting = TasksWaitingForRobot(sim);
+            MaterialBill owed = sim.ConstructionRemaining;
+            owedKg = owed == null ? 0.0 : owed[Material.Rock] + owed[Material.Iron];
+            return waiting > 0 || (owedKg >= CrewOwedKg && sim.ConstructionQueueCount >= CrewQueueSites);
+        }
+
+        static double InputKg(Recipe r, Material m)
+        {
+            double kg = 0.0;
+            foreach (var (mat, k) in r.Inputs) if (mat == m) kg += k;
+            return kg;
+        }
+
+        /// <summary>A General robot's bill with the wiring and battery the simulation would pick now (copper, else aluminium when there is enough; lithium, else sodium).</summary>
+        static MaterialBill RobotNeed(IPlanetSimulation sim, out bool aluminium)
+        {
+            Recipe plain = RobotTech.Robot(RobotKind.General, false, false);
+            double cuKg = InputKg(plain, Material.Copper), liKg = InputKg(plain, Material.Lithium);
+            double naKg = InputKg(RobotTech.Robot(RobotKind.General, true, false), Material.Sodium);
+            aluminium = sim.Materials[Material.Copper] < cuKg && sim.MilestonesReached >= RobotTech.UnlockMilestone(Material.Aluminium) && sim.Materials[Material.Aluminium] >= cuKg;
+            bool sodium = sim.Materials[Material.Lithium] < liKg && sim.MilestonesReached >= RobotTech.UnlockMilestone(Material.Sodium) && sim.Materials[Material.Sodium] >= naKg;
+            var bill = new MaterialBill();
+            foreach (var (m, kg) in RobotTech.Robot(RobotKind.General, sodium, aluminium).Inputs) bill = bill.Add(m, kg);
+            return bill;
+        }
+
+        /// <summary>
+        /// The crew is the bottleneck (<see cref="CrewIsBottleneck"/>): build a General robot when the simulation would take the order now (<see cref="IPlanetSimulation.RobotOrderBlocker"/>:
+        /// copper or aluminium wiring, as it picks). A short material is named (copper or aluminium for the wiring), and the mining or Guide step for it is offered.
+        /// With onlyBuild, only the "Build robot" card, else null.
         /// </summary>
         static Advice RobotAdvice(IPlanetSimulation sim, int home, Action<int> select, Action showWorkshop, bool onlyBuild = false)
         {
-            int waiting = TasksWaitingForRobot(sim);
-            if (waiting == 0 || sim.MilestonesReached < RobotTech.UnlockMilestone(RobotKind.General))
+            if (!CrewIsBottleneck(sim, out int waiting, out double owedKg))
                 return null;
-            if (sim.Workforce.Robots.Count > 0 && AllBusyText(sim) == null)
-                return null;   // a robot is free: robots are not the bottleneck
-            foreach (ManufacturingJob job in sim.Jobs)
-                if (job.Kind == JobKind.Robot || job.Kind == JobKind.Component || job.Kind == JobKind.Assemble)
-                    return null;   // one is on its way
-            string head = waiting == 1 ? "1 task waits" : $"{waiting} tasks wait";
-            if (onlyBuild && sim.WorkshopCount == 0)
-                return null;
+            string head = waiting == 1 ? "1 task waits for a free robot"
+                        : waiting > 1 ? $"{waiting} tasks wait for a free robot"
+                        : $"Sites still owe {MassText(owedKg)} of rock and iron ({sim.ConstructionQueueCount} queued) and all {sim.Workforce.Robots.Count} robots are busy";
             if (sim.WorkshopCount == 0)
-                return new Advice
+                return onlyBuild ? null : new Advice
                 {
-                    Text = $"{head} for a free robot: build a Robot Workshop to make one.",
+                    Text = $"{head}: build a Robot Workshop to make one.",
                     ButtonLabel = showWorkshop != null ? "Robot Workshop" : null,
                     ButtonAction = showWorkshop
                 };
-            Recipe recipe = RobotTech.Robot(RobotKind.General, false, false);
-            var bill = new MaterialBill();
-            foreach (var (m, kg) in recipe.Inputs) bill = bill.Add(m, kg);
-            MaterialBill missing = bill.Minus(sim.Materials);
-            if (missing != null && !missing.IsEmpty && onlyBuild)
-                return null;
-            if (missing != null && !missing.IsEmpty)
-                return MissingAdvice(sim, home, missing, bill, select,
-                    m => $"{head} for a free robot, but a robot needs {MassText(bill[m])} {Lower(m)} (you have {MassText(sim.Materials[m])}): ");
-            string busy = AllBusyText(sim);
+            string blocker = sim.RobotOrderBlocker(RobotKind.General);
+            if (blocker != null)
+            {
+                if (onlyBuild) return null;
+                MaterialBill bill = RobotNeed(sim, out bool al);
+                MaterialBill missing = bill.Minus(sim.Materials);
+                if (missing == null || missing.IsEmpty)
+                    return new Advice { Text = $"{head}, but a robot can't be ordered yet: {blocker}" };
+                bool alOpen = sim.MilestonesReached >= RobotTech.UnlockMilestone(Material.Aluminium);
+                return MissingAdvice(sim, home, missing, bill, select, m =>
+                    m == Material.Copper && !al && alOpen
+                        ? $"{head}, but a robot needs {MassText(bill[m])} copper or aluminium for its wiring (you have {MassText(sim.Materials[Material.Copper])} copper, {MassText(sim.Materials[Material.Aluminium])} aluminium): "
+                        : $"{head}, but a robot needs {MassText(bill[m])} {Lower(m)} (you have {MassText(sim.Materials[m])}): ");
+            }
+            string busy = waiting > 0 ? AllBusyText(sim) : null;
             return new Advice
             {
-                Text = busy ?? $"{head} for a free robot: build a General robot.",
+                Text = busy ?? $"{head}: build a General robot.",
                 ButtonLabel = "Build robot",
-                ButtonAction = ManufacturingWindow.ShowRobots
+                ButtonAction = ManufacturingWindow.ShowRobots,
+                CrewCard = true
             };
         }
 
-        /// <summary>"All N robots are busy (mining rock, mining iron): ..." when every robot has a task, else null.</summary>
+        /// <summary>"All N robots are busy (mining rock, charging): ..." when no robot is idle (D1: charging and returning count as busy), else null.</summary>
         static string AllBusyText(IPlanetSimulation sim)
         {
             Workforce w = sim.Workforce;
@@ -767,9 +820,14 @@ namespace KardashevAscent.Presentation.UI
             var doing = new System.Collections.Generic.List<string>();
             foreach (Robot r in w.Robots)
             {
-                if (!r.Task.HasValue) return null;
-                WorkTask t = r.Task.Value;
-                string what = t.Kind == TaskKind.Mine ? $"mining {Lower((Material)t.Slot)}" : t.Kind.ToString().ToLowerInvariant();
+                string what;
+                if (r.Task.HasValue)
+                {
+                    WorkTask t = r.Task.Value;
+                    what = t.Kind == TaskKind.Mine ? $"mining {Lower((Material)t.Slot)}" : t.Kind.ToString().ToLowerInvariant();
+                }
+                else if (r.State == RobotState.Idle) return null;
+                else what = r.State.ToString().ToLowerInvariant();
                 if (!doing.Contains(what)) doing.Add(what);
             }
             if (doing.Count > 3) doing.RemoveRange(3, doing.Count - 3);
@@ -846,7 +904,7 @@ namespace KardashevAscent.Presentation.UI
         /// The stall rules, before the idle-robot rules: (S1) buildings that are not wired and so do nothing, (S2) orders that cannot start,
         /// (S3) a waiting building site no robot can supply. Null when none applies.
         /// </summary>
-        static Advice StallAdvice(IPlanetSimulation sim, Action<int> select, Action showStorage, Action<BuildingType> showBuild)
+        static Advice StallAdvice(IPlanetSimulation sim, Action<int> select, Action showStorage, Action<BuildingType> showBuild, Func<Advice> crew = null)
         {
             // S1
             Advice unwiredStep = UnwiredAdvice(sim);
@@ -937,6 +995,10 @@ namespace KardashevAscent.Presentation.UI
                     };
                 }
             }
+
+            // S3c: the crew is the bottleneck and a robot can be built now (r21: 3 robots all game while sites owed 2-7 t of iron and the card said wait)
+            if (crew?.Invoke() is Advice more)
+                return more;
 
             // S3b: sites wait for a material the colony lacks. Before S4 and the panel and battery advice, which stay silent meanwhile (day 306: "build 1 more battery yard" 545 times with 20 sites short of lithium)
             Advice sites = SitesShortAdvice.For(sim, sim.BaseTileId, select, showBuild);
