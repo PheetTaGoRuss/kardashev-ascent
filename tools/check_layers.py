@@ -24,6 +24,7 @@ ALLOWED = {
     'Logistics': {'Resources'},
     'Robots': {'Energy', 'Logistics', 'Planet', 'Resources'},
     'Operations': {'Resources', 'Robots'},
+    'Stellar': {'Civilization', 'Resources', 'Solar'},
     'Game': {'Circuits', 'Civilization', 'Climate', 'Electrical', 'Energy', 'Knowledge', 'Logistics', 'Operations', 'Planet', 'Resources', 'Robots', 'Solar'},
 }
 NAMES = '|'.join(ALLOWED)
