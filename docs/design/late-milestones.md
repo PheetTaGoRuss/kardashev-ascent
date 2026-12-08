@@ -90,6 +90,11 @@ How it plays:
 Tests: output equals area × flux × 0.1 under the cap; the cap holds; it delivers at night; a District next to a rectenna uses it; collector
 area comes only from launched aluminium; refused before M9.
 
+## 3b. Built (2026-12-09)
+
+- M8 and M9 are built as above. Assigned collectors stay with the planet; only unassigned launched aluminium goes on to the stellar stage.
+- The orbital source is a grid source (`orbital`) like the others, so Districts in range use it.
+
 ## 4. Order of work
 
 1. The unlock table and aliases, with tests (no behaviour change). Merge.

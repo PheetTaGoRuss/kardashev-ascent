@@ -126,6 +126,7 @@ namespace KardashevAscent.Simulation.Game
             foreach (var k in research.Stations) yield return (k.Tile, k.Slot, BuildingType.ResearchStation);
             foreach (var kv in districts) yield return (kv.Key.Tile, kv.Key.Slot, kv.Value.Metropolis ? BuildingType.Metropolis : BuildingType.District);
             foreach (var k in massDrivers.Keys) yield return (k.Tile, k.Slot, BuildingType.MassDriver);
+            foreach (var k in rectennas.Keys) yield return (k.Tile, k.Slot, BuildingType.Rectenna);
             foreach (var kv in refineryModules) yield return (kv.Key.Tile, kv.Key.Slot, kv.Value);
         }
 

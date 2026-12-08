@@ -1,7 +1,7 @@
 namespace KardashevAscent.Simulation.Energy
 {
     /// <summary>The family a source on the grid belongs to.</summary>
-    public enum EnergySourceKind { Solar, Tidal, Wave, Barrage, Wind, Rtg, Battery, Fission }
+    public enum EnergySourceKind { Solar, Tidal, Wave, Barrage, Wind, Rtg, Battery, Fission, Orbital }
 
     /// <summary>A source's state now: machines standing, power made before the lines, and what it holds (batteries only).</summary>
     public readonly struct EnergySourceState

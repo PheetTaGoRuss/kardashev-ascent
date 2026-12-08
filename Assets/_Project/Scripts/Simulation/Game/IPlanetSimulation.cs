@@ -13,7 +13,7 @@ namespace KardashevAscent.Simulation.Game
     /// Units: SI except time (hours) and energy (Wh). Angles in radians.
     /// Directions use the planet frame described in <see cref="PlanetFrame"/>.
     /// </summary>
-    public interface IPlanetSimulation : IPlanetReadout, IEnergyReadout, IConstructionReadout, IBuildingCommands, IRobotCommands, IResourceCommands, IManufacturingCommands, ISolarAdvice, IColonyKnowledge, IResearchCommands, IPassageCommands, IAnglePresets, IDebugTools, ITidalPower, IWavePower, ITidalBarrage, IWiredGrid, IElectricalNetworks, ICircuitCommands, IElectricalMeters, IRobotWeather, IFlowsheetCommands, IRulebookCommands, ISimulationSave, ISimulationEvents, IDistricts, IMassDrivers
+    public interface IPlanetSimulation : IPlanetReadout, IEnergyReadout, IConstructionReadout, IBuildingCommands, IRobotCommands, IResourceCommands, IManufacturingCommands, ISolarAdvice, IColonyKnowledge, IResearchCommands, IPassageCommands, IAnglePresets, IDebugTools, ITidalPower, IWavePower, ITidalBarrage, IWiredGrid, IElectricalNetworks, ICircuitCommands, IElectricalMeters, IRobotWeather, IFlowsheetCommands, IRulebookCommands, ISimulationSave, ISimulationEvents, IDistricts, IMassDrivers, IOrbitalPower
     {
         /// <summary>Advance the simulation by <paramref name="hours"/> of game time.</summary>
         void Tick(double hours);
@@ -76,6 +76,8 @@ namespace KardashevAscent.Simulation.Game
         Metropolis,
         /// <summary>Mass Driver (director 2026-12-09, M8): launches refined material to escape on spare power; it starts the stellar stage. Append-only enum.</summary>
         MassDriver,
+        /// <summary>Rectenna (director 2026-12-09, M9): receives the beam from orbital solar collectors; a grid source day and night. Append-only enum.</summary>
+        Rectenna,
     }
 
     /// <summary>Static facts about one tile.</summary>

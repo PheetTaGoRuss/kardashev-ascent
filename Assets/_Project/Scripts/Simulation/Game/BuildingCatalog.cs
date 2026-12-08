@@ -63,6 +63,7 @@ namespace KardashevAscent.Simulation.Game
             { BuildingType.District, new BuildingDefinition(BuildingType.District, "District", BuildingFootprints.District, BuildCosts.District) },
             { BuildingType.Metropolis, new BuildingDefinition(BuildingType.Metropolis, "Metropolis", BuildingFootprints.District, BuildCosts.Metropolis) },
             { BuildingType.MassDriver, new BuildingDefinition(BuildingType.MassDriver, "Mass Driver", BuildingFootprints.MassDriver, BuildCosts.MassDriver) },
+            { BuildingType.Rectenna, new BuildingDefinition(BuildingType.Rectenna, "Rectenna", BuildingFootprints.Rectenna, BuildCosts.Rectenna) },
             { BuildingType.Electrolyser, new BuildingDefinition(BuildingType.Electrolyser, "Electrolysis cell", BuildingFootprints.RefineryModule, BuildCosts.Electrolyser) },
         };
 

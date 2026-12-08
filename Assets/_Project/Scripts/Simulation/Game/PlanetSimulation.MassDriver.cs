@@ -43,10 +43,13 @@ namespace KardashevAscent.Simulation.Game
         /// <summary>Material launched so far, kg.</summary>
         public double LaunchedKg(Material m) => launchedKg[(int)m];
 
-        /// <summary>All material launched so far: aluminium (collector film) and everything else (factory mass), kg.</summary>
+        /// <summary>Tests: set what has been launched.</summary>
+        internal void SetLaunchedForTests(Material m, double kg) { launchedKg[(int)m] = Math.Max(0.0, kg); }
+
+        /// <summary>Material launched so far that goes on to the stellar stage: aluminium no rectenna's collectors use (collector film), and everything else (factory mass), kg.</summary>
         public (double AluminiumKg, double OtherKg) LaunchedMass()
         {
-            double al = launchedKg[(int)Material.Aluminium], other = 0.0;
+            double al = FreeLaunchedAluminiumKg, other = 0.0;
             for (int i = 0; i < launchedKg.Length; i++) if (i != (int)Material.Aluminium) other += launchedKg[i];
             return (al, other);
         }

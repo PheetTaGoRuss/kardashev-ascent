@@ -57,6 +57,7 @@ namespace KardashevAscent.Simulation.Game
             new TileSource("barrage", EnergySourceKind.Barrage, rawBarrage, RawBarrageByTile, () => barrages.Count, EnsureFlow),
             new TileSource("wind", EnergySourceKind.Wind, rawWind, RawWindByTile, () => windTurbines.Count, EnsureFlow),
             new TileSource("fission", EnergySourceKind.Fission, rawFission, RawFissionByTile, () => reactors.Count, EnsureFlow),
+            new TileSource("orbital", EnergySourceKind.Orbital, rawOrbital, RawOrbitalByTile, () => rectennas.Count, EnsureFlow),
         });
 
         /// <summary>Every source on the grid under the common contract.</summary>

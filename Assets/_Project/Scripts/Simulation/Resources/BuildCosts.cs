@@ -116,6 +116,11 @@ namespace KardashevAscent.Simulation.Resources
 
         /// <summary>Mass Driver (M8, 2026-12-09): steel for the track and its foundations, copper for the drive coils, aluminium for the capsules' tooling,
         /// rock for the berm. Game rule, TBD: abstract masses, times OnSiteShare like every bill.</summary>
+        /// <summary>Rectenna (M9, 2026-12-09): aluminium dipoles and ground plane, steel frames, copper for the rectifier bus, rock for the footings.
+        /// Game rule, TBD: abstract masses, times OnSiteShare. The collectors in orbit are launched aluminium, not part of this bill.</summary>
+        public static readonly MaterialBill Rectenna = new MaterialBill()
+            .Add(Material.Aluminium, 1000000.0 * OnSiteShare).Add(Material.Iron, 1000000.0 * OnSiteShare).Add(Material.Copper, 100000.0 * OnSiteShare).Add(Material.Rock, 2000000.0 * OnSiteShare);
+
         public static readonly MaterialBill MassDriver = new MaterialBill()
             .Add(Material.Iron, 2000000.0 * OnSiteShare).Add(Material.Copper, 400000.0 * OnSiteShare).Add(Material.Aluminium, 400000.0 * OnSiteShare).Add(Material.Rock, 5000000.0 * OnSiteShare);
 

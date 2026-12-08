@@ -1234,4 +1234,23 @@ namespace KardashevAscent.Simulation.Game
         /// <summary>Material launched so far: aluminium (collector film) and everything else (factory mass), kg.</summary>
         (double AluminiumKg, double OtherKg) LaunchedMass();
     }
+
+    /// <summary>Orbital solar power (director 2026-12-09, M9): collectors of launched aluminium in orbit beam to rectennas on the ground.</summary>
+    public interface IOrbitalPower
+    {
+        /// <summary>A rectenna on this slot (milestone 9; 7 slots, wired). False when it can't stand there or isn't open yet.</summary>
+        bool PlaceRectenna(int tileId, int slot);
+
+        /// <summary>Turn free launched aluminium into collectors for this rectenna (1 kg a m²); returns the m² added.</summary>
+        double AssignCollectors(int tileId, int slot, double areaM2);
+
+        /// <summary>One rectenna now: its collectors, what it gives the grid and its cap.</summary>
+        (double CollectorM2, double OutputW, double CapW) RectennaInfo(int tileId, int slot);
+
+        /// <summary>Launched aluminium no collectors use yet, kg.</summary>
+        double FreeLaunchedAluminiumKg { get; }
+
+        /// <summary>Beam power one m² of collector gives the ground, W.</summary>
+        double CollectorWPerM2 { get; }
+    }
 }

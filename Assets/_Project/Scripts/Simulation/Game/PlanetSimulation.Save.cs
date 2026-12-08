@@ -136,6 +136,7 @@ namespace KardashevAscent.Simulation.Game
             CaptureStorage(state);
             SaveDistricts(state);
             SaveMassDrivers(state);
+            SaveRectennas(state);
             foreach (BuildingRecord r in state.Buildings)
                 r.StandIns = StandInsAt(r.Tile, r.Slot);
             CaptureResearch(state);
@@ -208,6 +209,8 @@ namespace KardashevAscent.Simulation.Game
                 RemoveBuilding(key.Tile, key.Slot);
             foreach (var key in new List<(int Tile, int Slot)>(massDrivers.Keys))
                 RemoveMassDriver(key.Tile, key.Slot);
+            foreach (var key in new List<(int Tile, int Slot)>(rectennas.Keys))
+                RemoveRectenna(key.Tile, key.Slot);
             foreach (var key in new List<(int Tile, int Slot)>(districts.Keys))
                 RemoveBuilding(key.Tile, key.Slot);
             foreach (var key in new List<(int Tile, int Slot)>(workshops))
@@ -571,6 +574,8 @@ namespace KardashevAscent.Simulation.Game
                 RestoreDistrict(r, site);
             else if (r.Type == BuildingType.MassDriver)
                 RestoreMassDriver(r, site);
+            else if (r.Type == BuildingType.Rectenna)
+                RestoreRectenna(r, site);
             else if (r.Type == BuildingType.Relay)
             {
                 if (r.Tile < 0 || r.Tile >= TileCount || r.Slot < 0 || r.Slot >= SlotCount(r.Tile) || GetBuilding(r.Tile, r.Slot) != BuildingType.None)

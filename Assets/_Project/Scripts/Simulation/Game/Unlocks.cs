@@ -88,6 +88,9 @@ namespace KardashevAscent.Simulation.Game
 
             // milestone 8
             new Unlock(UnlockGroup.Building, nameof(BuildingType.MassDriver), 8, "The Mass Driver", "Launches material on spare power; it starts the stellar stage."),
+
+            // milestone 9
+            new Unlock(UnlockGroup.Building, nameof(BuildingType.Rectenna), 9, "Orbital solar power", "Launched aluminium becomes collectors in orbit, beaming to a rectenna day and night."),
         };
 
         static Dictionary<string, Unlock> byKey;
