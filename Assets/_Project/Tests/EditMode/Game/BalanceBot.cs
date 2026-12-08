@@ -370,6 +370,7 @@ namespace KardashevAscent.Simulation.Tests.Game
             int exhausted = 0; var exhaustedWhat = new List<string>();
             sim.DepositExhausted += (tile, m) => { exhausted++; exhaustedWhat.Add($"{m}@d{(int)(sim.TimeHours / 24)}"); };
             var outpostNotes = new List<string>();
+            var deadEndSeeds = new Dictionary<int, (int Near, double BatteryWh)>();   // chain seeds whose every candidate failed (see the forward-charger loop)
             int nearChargers = 0, nearWires = 0; var nearNotes = new List<string>();
             var nearSites = new List<(int Tile, int Slot, int Placed)>(); var nearBuiltHours = new List<int>();   // placement to built, for each charger the line causes
             var stuckNotes = new List<string>(); var travelHours = new Dictionary<int, double>(); var progressSeen = new Dictionary<int, int>(); double longestTravel = 0.0;
@@ -600,22 +601,35 @@ namespace KardashevAscent.Simulation.Tests.Game
                     bool stuck = (rec != null && (rec.Reason.StartsWith("too far") || (hour > 24 * 10 && sim.Deposits.MinedKg(tile, m) < 1.0))) || (!sim.IsMiningOrdered(tile, m) && tile > 0 && sim.MiningWarning(tile, m) != null);   // no haul route home: extend the charger chain toward the ore   // too far, or ordered for days and nothing mined
                     if (!stuck || sim.ConstructionQueueCount > 6) continue;
                     var seeds = new List<int> { home }; seeds.AddRange(chargerTiles);
-                    int from = seeds.OrderBy(t => Hops(sphere, t, tile)).First();
-                    // a leapfrog outpost: panels, a charger and a battery on a tile up to three tiles toward the ore; the game decides whether a robot may go one way
-                    var candidates = land.Where(t => Hops(sphere, from, t) <= 3 && !chargerTiles.Contains(t) && t != home && !sim.GetTile(t).IsWater && sim.IsOpenGround(t) && Hops(sphere, t, tile) < Hops(sphere, from, tile)).OrderBy(t => Hops(sphere, t, tile)).ThenBy(t => t).Take(14).ToList();
                     // one outpost at a time, two when copper is the blocker (the copper mine is still out of reach): leapfrog on both sides of the route toward the ore
                     int building = chargerTiles.Count(ct => Enumerable.Range(0, sim.SlotCount(ct)).Any(sl => sim.GetBuilding(ct, sl) != BuildingType.None && sim.IsUnderConstruction(ct, sl)));
                     bool busy = building >= (m == Material.Copper && sim.Materials[Material.Copper] < 200.0 ? 2 : 1);
-                    foreach (int step in busy || hour % 24 != 0 ? new List<int>() : candidates)
+                    if (busy || hour % 24 != 0) continue;
+                    // Seeds nearest the ore first; when every candidate from a seed fails, fall back to the next seed the same day, and remember the seed as a dead end
+                    // until something changes near it (a new charger within 3 hops, or a bigger robot battery). Director 2026-12-08: record-built Viridia 1805 seed 23 built
+                    // 1830 > 1854 > 1834; 1834 is a sideways branch whose leg back to 1854 already takes 1372 of the 1383 Wh per leg, so every tile past it failed the kit-haul
+                    // check, and the bot (which only ever extended from the seed nearest the ore) never tried 1855-1857 off 1854 again: no copper route for 180 days.
+                    double bestBatteryWh = sim.Workforce.Robots.Count > 0 ? sim.Workforce.Robots.Max(r => r.Battery.CapacityWh) : 0.0;
+                    bool placed = false;
+                    foreach (int from in seeds.OrderBy(t => Hops(sphere, t, tile)).ThenBy(t => t))
                     {
-                        // order the outpost (sites, wiring, kit hauls); the game says whether the builder may go one way; if not, take the order back and try a nearer tile
-                        string err = sim.OrderOutpost(step, planet.AirTemperatureC < 0.0 ? 1 : 2);
-                        if (err != null) { outpostNotes.Add($"tile {step}: {err}"); continue; }
-                        string outpostVerdict = sim.OutpostTextAtFullCharge(step);
-                        if (outpostVerdict.StartsWith("one-way")) { chargerTiles.Add(step); chargerHops++; break; }
-                        for (int sl = 0; sl < sim.SlotCount(step); sl++) if (sim.GetBuilding(step, sl) != BuildingType.None && sim.IsUnderConstruction(step, sl)) sim.OrderSalvage(step, sl);
-                        foreach (Material km in Materials.All) sim.SetStockTarget(step, km, 0.0);
-                        outpostNotes.Add($"tile {step}: {outpostVerdict}");
+                        int near = chargerTiles.Count(ct => ct != from && Hops(sphere, ct, from) <= 3);
+                        if (deadEndSeeds.TryGetValue(from, out var dead) && dead.Near == near && dead.BatteryWh >= bestBatteryWh) continue;
+                        // a leapfrog outpost: panels, a charger and a battery on a tile up to three tiles toward the ore; the game decides whether a robot may go one way
+                        var candidates = land.Where(t => Hops(sphere, from, t) <= 3 && !chargerTiles.Contains(t) && t != home && !sim.GetTile(t).IsWater && sim.IsOpenGround(t) && Hops(sphere, t, tile) < Hops(sphere, from, tile)).OrderBy(t => Hops(sphere, t, tile)).ThenBy(t => t).Take(14).ToList();
+                        foreach (int step in candidates)
+                        {
+                            // order the outpost (sites, wiring, kit hauls); the game says whether the builder may go one way; if not, take the order back and try a nearer tile
+                            string err = sim.OrderOutpost(step, planet.AirTemperatureC < 0.0 ? 1 : 2);
+                            if (err != null) { outpostNotes.Add($"tile {step}: {err}"); continue; }
+                            string outpostVerdict = sim.OutpostTextAtFullCharge(step);
+                            if (outpostVerdict.StartsWith("one-way")) { chargerTiles.Add(step); chargerHops++; placed = true; break; }
+                            for (int sl = 0; sl < sim.SlotCount(step); sl++) if (sim.GetBuilding(step, sl) != BuildingType.None && sim.IsUnderConstruction(step, sl)) sim.OrderSalvage(step, sl);
+                            foreach (Material km in Materials.All) sim.SetStockTarget(step, km, 0.0);
+                            outpostNotes.Add($"tile {step}: {outpostVerdict}");
+                        }
+                        if (placed) break;
+                        deadEndSeeds[from] = (near, bestBatteryWh);
                     }
                 }
 
