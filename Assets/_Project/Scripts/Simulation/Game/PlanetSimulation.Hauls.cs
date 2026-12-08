@@ -458,6 +458,7 @@ namespace KardashevAscent.Simulation.Game
                     double moved = inventories.Move(PlaceId.Cargo(o.RobotId), PlaceId.Depot(o.ToTile), o.Material, o.Kg);
                     if (moved > 0.0)
                     {
+                        CountProgress(o.RobotId);
                         haulLedger.RecordMove(o.Material, moved, DistanceKm(o.FromTile, o.ToTile));
                         flows.Add(TimeHours, FlowStage.Hauled, -1, o.Material, moved);
                         haulBook.CancelUncounted(o.ToTile, o.Material, moved);
