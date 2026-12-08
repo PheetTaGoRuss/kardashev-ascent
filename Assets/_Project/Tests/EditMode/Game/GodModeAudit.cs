@@ -85,7 +85,7 @@ namespace KardashevAscent.Simulation.Tests.Game
                     Lap("build:power");
                     if (unpowerable.Contains(t)) { Lap("build"); continue; }
                     using (sim.BatchPlacement())
-                        for (int i = 0; i < 16 && !sim.IsPowered(t); i++) BalanceBot.Powered(sim, sphere, t);
+                        WireToGrid(sim, sphere, t);
                     if (!sim.IsPowered(t)) { unpowerable.Add(t); Lap("build"); continue; }   // the helper's one-hop-a-call path did not get there: skip it for good
                     Lap("build:place");
                     using (sim.BatchPlacement())
@@ -228,7 +228,8 @@ namespace KardashevAscent.Simulation.Tests.Game
             // every watt the colony counts flows into the lander tile, and a link between two tiles carries at most one high-voltage line's rating
             // (parallel lines don't add: the edge keeps the larger), so this is the most that can reach the colony from other tiles
             double intake = sphere.Neighbors[home].Length * PlanetSimulation.LineCapacityHighW;
-            report.Add($"  land: {land.Count} land tiles by distance, {builtTier.Count} built, {unpowerable.Count} the wiring helper could not reach, {land.Count(t => !builtTier.ContainsKey(t) && !unpowerable.Contains(t))} never tried");
+            var WirableFromHome = new HashSet<int> { home }; { var q = new Queue<int>(); q.Enqueue(home); while (q.Count > 0) { int a = q.Dequeue(); foreach (int nb in sphere.Neighbors[a]) if (Wirable(sim, nb) && WirableFromHome.Add(nb)) q.Enqueue(nb); } }
+            report.Add($"  land: {land.Count} land tiles by distance, {builtTier.Count} built, {unpowerable.Count} the wiring helper could not reach ({unpowerable.Count(t => !WirableFromHome.Contains(t))} of them beyond deep ocean: no wirable path from the lander), {land.Count(t => !builtTier.ContainsKey(t) && !unpowerable.Contains(t))} never tried");
             report.Add($"  lander-tile intake ceiling: {sphere.Neighbors[home].Length} links x {PlanetSimulation.LineCapacityHighW:0.###e0} W = {intake:0.###e0} W; first milestone above it: M{Enumerable.Range(1, 10).FirstOrDefault(m => Kardashev.PowerForMilestone(m, sim.TypeITargetW) > intake)}");
             for (int m = 1; m <= 10; m++)
                 report.Add($"  M{m} ({Kardashev.PowerForMilestone(m, sim.TypeITargetW):0.###e0} W): {(reached[m] >= 0 ? "day " + reached[m] + " (" + at[m] + ")" : m == next ? "STUCK (" + stuck + "; " + Why(sim) + ")" : "-")} | unlocks: {UnlocksAt(m)}");
@@ -252,6 +253,37 @@ namespace KardashevAscent.Simulation.Tests.Game
             }
             var ds = sim.Districts().ToList();
             return $"{ds.Count} districts ({ds.Count(d => d.Metropolis)} metro), {CountPanels(sim)} panels, {(built == 0 ? 0.0 : 100.0 * covered / built):0}% of {built} built tiles in a radius, district use {sim.DistrictServedW:0.###e0} W";
+        }
+
+        /// <summary>Where the game lets a DC wire end: buildable land or shallow sea (never deep ocean or wetland; PlanetSimulation.CanLink).</summary>
+        static bool Wirable(PlanetSimulation sim, int t) { TerrainType g = sim.GetTile(t).Terrain; return Terrains.IsBuildableLand(g) || g == TerrainType.ShallowOcean; }
+
+        /// <summary>
+        /// Wire a tile to the grid along the shortest path of wirable tiles, crossing shallow sea with DC wire as a player may (the old helper kept to land,
+        /// one hop a call, and left every tile beyond a strait unbuilt). False when no such path reaches the grid: deep ocean all round is a game limit.
+        /// </summary>
+        static bool WireToGrid(PlanetSimulation sim, HexSphere sphere, int tile)
+        {
+            if (sim.IsPowered(tile)) return true;
+            if (!Wirable(sim, tile)) return false;
+            var prev = new Dictionary<int, int> { [tile] = -1 };
+            var queue = new Queue<int>(); queue.Enqueue(tile);
+            int goal = -1;
+            while (queue.Count > 0 && goal < 0)
+            {
+                int a = queue.Dequeue();
+                foreach (int nb in sphere.Neighbors[a])
+                {
+                    if (prev.ContainsKey(nb) || !Wirable(sim, nb)) continue;
+                    prev[nb] = a;
+                    if (sim.IsPowered(nb)) { goal = nb; break; }
+                    queue.Enqueue(nb);
+                }
+            }
+            if (goal < 0) return false;
+            for (int b = goal, a = prev[goal]; a >= 0; b = a, a = prev[a])
+                if (sim.CircuitCount(a, b, 0) == 0 && sim.CircuitCount(a, b, 1) == 0 && !sim.PlaceWire(b, a, false)) return false;
+            return sim.IsPowered(tile);
         }
 
         static bool HasPanel(PlanetSimulation sim, int t) => Enumerable.Range(0, sim.SlotCount(t)).Any(s => sim.GetBuilding(t, s) == BuildingType.SolarPanel);
