@@ -8,7 +8,7 @@ namespace KardashevAscent.Presentation.Planet
 {
     /// <summary>
     /// Debug mode (F10): a small panel of testing switches that bypass the resource rules (free and instant building,
-    /// unlimited materials, everything unlocked, full battery), a few shortcuts, and the god-mode ground map. Nothing
+    /// unlimited materials, everything unlocked, full battery, god speed), a few shortcuts, and the god-mode ground map. Nothing
     /// here is saved. A "DEBUG" badge stays on screen once any switch has been used, so a test run is never mistaken
     /// for a played one. Sets itself up after the scene loads.
     /// </summary>
@@ -72,6 +72,8 @@ namespace KardashevAscent.Presentation.Planet
             if (d.UnlockAll) GUILayout.Label("   panels use the top tier (farm-sized): huge output, especially with free building");
             d.FullBattery = GUILayout.Toggle(d.FullBattery, " Battery always full");
             d.StrongTides = GUILayout.Toggle(d.StrongTides, " Strong tides (x8)");
+            if (UnityEngine.Debug.isDebugBuild)   // the fast-forward loop runs in the Editor and development builds only (SimulationRunner.Update)
+                d.FastForward = GUILayout.Toggle(d.FastForward, " God speed (fast-forward, F8)");
             GUILayout.Space(6f);
             GUILayout.Label("Shortcuts");
             GUILayout.BeginHorizontal();
