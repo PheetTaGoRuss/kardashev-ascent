@@ -46,8 +46,8 @@ namespace KardashevAscent.Presentation.Stellar
             {
                 StellarState s = HasSave ? StellarControls.FromJson(File.ReadAllText(FilePath)) : null;
                 if (s == null) { Message = "No stellar save to load."; return; }
-                var stage = new StellarStage(StarSystem.Sun());
-                if (!stage.Restore(s)) { Message = "That save is from a newer version."; return; }
+                StellarStage stage = StellarStage.FromState(s);   // around the star it was saved with (a version 1 save: the Sun)
+                if (stage == null) { Message = "That save is from a newer version."; return; }
                 Stage = stage;
                 Message = $"Loaded: year {stage.Years:0.0}.";
             }

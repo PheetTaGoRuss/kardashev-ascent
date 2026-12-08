@@ -139,7 +139,7 @@ namespace KardashevAscent.Simulation.Tests.Stellar
             var s = new StellarStage(StarSystem.Sun()) { GrowthShare = 0.7, SwarmOrbitM = 0.8 * AU };
             s.Step(12.3);
             var state = s.Capture();
-            Assert.AreEqual(1, state.Version);
+            Assert.AreEqual(StellarState.CurrentVersion, state.Version);
             var t = new StellarStage(StarSystem.Sun());
             Assert.IsTrue(t.Restore(state));
             Assert.AreEqual(s.Factories, t.Factories); Assert.AreEqual(s.CollectorMassKg, t.CollectorMassKg); Assert.AreEqual(s.SwarmOrbitM, t.SwarmOrbitM);

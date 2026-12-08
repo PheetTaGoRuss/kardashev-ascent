@@ -51,12 +51,22 @@ namespace KardashevAscent.Simulation.Stellar
 
         static double[] Values(StellarState s) => new[] { s.Factories, s.CollectorMassKg, s.SwarmOrbitM, s.GrowthShare, s.SourceMinedKg, s.Years, s.EnergyUsedJ, s.EnergyAvailableJ };
 
+        /// <summary>Version 2: the star system.</summary>
+        static readonly string[] SystemFields = { "LuminosityW", "HomeOrbitM", "HomeTypeITargetW", "SourceMassKg", "SourceEscapeVelocityMs", "SourceOrbitM" };
+
+        static double[] SystemValues(StellarState s) => new[] { s.LuminosityW, s.HomeOrbitM, s.HomeTypeITargetW, s.SourceMassKg, s.SourceEscapeVelocityMs, s.SourceOrbitM };
+
         /// <summary>The state as a flat JSON object (round-trip number format).</summary>
         public static string ToJson(StellarState s)
         {
             var b = new StringBuilder("{\n  \"Version\": ").Append(s.Version.ToString(CultureInfo.InvariantCulture));
             double[] v = Values(s);
             for (int i = 0; i < Fields.Length; i++) b.Append(",\n  \"").Append(Fields[i]).Append("\": ").Append(v[i].ToString("R", CultureInfo.InvariantCulture));
+            if (s.Version >= 2)
+            {
+                double[] w = SystemValues(s);
+                for (int i = 0; i < SystemFields.Length; i++) b.Append(",\n  \"").Append(SystemFields[i]).Append("\": ").Append(w[i].ToString("R", CultureInfo.InvariantCulture));
+            }
             return b.Append("\n}\n").ToString();
         }
 
@@ -75,8 +85,12 @@ namespace KardashevAscent.Simulation.Stellar
             }
             if (!map.TryGetValue("Version", out double version) || version > StellarState.CurrentVersion) return null;
             foreach (string f in Fields) if (!map.ContainsKey(f)) return null;
+            if (version >= 2) foreach (string f in SystemFields) if (!map.ContainsKey(f)) return null;
+            double Get(string k) => map.TryGetValue(k, out double x) ? x : 0.0;
             return new StellarState
             {
+                LuminosityW = Get("LuminosityW"), HomeOrbitM = Get("HomeOrbitM"), HomeTypeITargetW = Get("HomeTypeITargetW"),
+                SourceMassKg = Get("SourceMassKg"), SourceEscapeVelocityMs = Get("SourceEscapeVelocityMs"), SourceOrbitM = Get("SourceOrbitM"),
                 Version = (int)version, Factories = map["Factories"], CollectorMassKg = map["CollectorMassKg"], SwarmOrbitM = map["SwarmOrbitM"], GrowthShare = map["GrowthShare"],
                 SourceMinedKg = map["SourceMinedKg"], Years = map["Years"], EnergyUsedJ = map["EnergyUsedJ"], EnergyAvailableJ = map["EnergyAvailableJ"],
             };
