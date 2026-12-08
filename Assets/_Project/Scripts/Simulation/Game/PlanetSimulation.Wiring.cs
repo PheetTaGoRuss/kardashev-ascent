@@ -296,7 +296,9 @@ namespace KardashevAscent.Simulation.Game
         double ComputeFlow()
         {
             EnsureWiring();
+            long ptr = SimProfile.Start();
             foreach (TileSource source in TileSources) source.Refill();
+            SimProfile.Stop("Flow:Refill", ptr);
             tileFactor.Clear();
             tileFlow.Clear();
             overloadedTiles.Clear();
@@ -323,9 +325,13 @@ namespace KardashevAscent.Simulation.Game
             }
 
             // Districts take what they use from the generators in their radius first (rule A); the rest goes to the lander.
+            long ptd = SimProfile.Start();
             TakeForDistricts(own);
+            SimProfile.Stop("Flow:Districts", ptd);
             // The lander network solved as an electrical network (stage 3, see PlanetSimulation.PhysicalFlow.cs).
+            long pts = SimProfile.Start();
             var solved = SolvePhysicalFlow(own);
+            SimProfile.Stop("Flow:Solve", pts);
             double delivered = solved.Delivered;
             flowDelivered = delivered;
             flowLoss = solved.Loss;

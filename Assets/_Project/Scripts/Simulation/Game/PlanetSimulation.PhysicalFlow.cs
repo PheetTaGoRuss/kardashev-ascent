@@ -188,7 +188,7 @@ namespace KardashevAscent.Simulation.Game
                 if (overEdges.Contains(e)) overloadedTiles.Add(t);
             }
             tileFlow[BaseTileId] = deliveredFromLines + ownBase;
-            UpdateCableHealth(edges, total.BranchCurrentA);
+            { long pth = SimProfile.Start(); UpdateCableHealth(edges, total.BranchCurrentA); SimProfile.Stop("Flow:CableHealth", pth); }
             return (deliveredFromLines + ownBase, total.TotalLossW + convLoss, curtailed);
         }
     }

@@ -101,7 +101,16 @@ namespace KardashevAscent.Simulation.Electrical
 
         sealed class FactoredNetwork
         {
-            public object Branches; public int BranchCount, NodeCount, Slack, M, ZeroCables; public int[] Index; public double[] Gs; public double[,] Chol;
+            public object Branches; public int BranchCount, NodeCount, Slack, M, ZeroCables; public int[] Index; public double[] Gs; public EnvelopeSpd Chol;
+            /// <summary>Columns of the inverse already solved (the flow asks for the same generator in every curtailment round).</summary>
+            readonly Dictionary<int, double[]> columns = new Dictionary<int, double[]>();
+            public double[] Column(int f)
+            {
+                if (columns.TryGetValue(f, out var col)) return col;
+                var e = new double[M];
+                e[f] = 1.0;
+                return columns[f] = Chol.Solve(e);
+            }
         }
 
         /// <summary>The last network factored on this thread (tests run in parallel). Callers never change a branch list after passing it in.</summary>
@@ -116,11 +125,12 @@ namespace KardashevAscent.Simulation.Electrical
             var memo = lastNetwork;
             if (memo != null && ReferenceEquals(memo.Branches, branches) && memo.BranchCount == branches.Count && memo.NodeCount == nodeCount && memo.Slack == slack)
                 return memo;
-            int[] index; int m; double[] gs; double[,] chol; int zeroCables;
+            int[] index; int m; double[] gs; EnvelopeSpd chol; int zeroCables;
             index = new int[nodeCount];
             m = 0;
             for (int i = 0; i < nodeCount; i++) index[i] = i == slack ? -1 : m++;
-            var g = new double[m, m];
+            var diag = new double[m];
+            var off = new Dictionary<(int, int), double>();   // (row, col) with row > col
             gs = new double[m];   // conductance to the slack, per free node
             zeroCables = 0;
             for (int k = 0; k < branches.Count; k++)
@@ -130,13 +140,13 @@ namespace KardashevAscent.Simulation.Electrical
                 if (res < MinResistanceOhm) { res = MinResistanceOhm; zeroCables++; }
                 double c = 1.0 / res;
                 int a = index[br.A], b = index[br.B];
-                if (a >= 0) g[a, a] += c;
-                if (b >= 0) g[b, b] += c;
-                if (a >= 0 && b >= 0) { g[a, b] -= c; g[b, a] -= c; }
+                if (a >= 0) diag[a] += c;
+                if (b >= 0) diag[b] += c;
+                if (a >= 0 && b >= 0 && a != b) { var key = a > b ? (a, b) : (b, a); off[key] = (off.TryGetValue(key, out double o) ? o : 0.0) - c; }
                 if (a >= 0 && br.B == slack) gs[a] += c;
                 if (b >= 0 && br.A == slack) gs[b] += c;
             }
-            chol = DenseSpd.Factor(g, m);
+            chol = EnvelopeSpd.Factor(m, diag, off);
             return lastNetwork = new FactoredNetwork { Branches = branches, BranchCount = branches.Count, NodeCount = nodeCount, Slack = slack, Index = index, M = m, Gs = gs, Chol = chol, ZeroCables = zeroCables };
         }
 
@@ -174,9 +184,7 @@ namespace KardashevAscent.Simulation.Electrical
             if (f < 0) current = powerW / slackVoltageV;   // the slack itself: nothing flows
             else
             {
-                var e = new double[net.M];
-                e[f] = 1.0;
-                col = DenseSpd.Solve(net.Chol, e, net.M);
+                col = net.Column(f);
                 double rth = col[f];
                 current = rth > 0.0 ? (-slackVoltageV + Math.Sqrt(slackVoltageV * slackVoltageV + 4.0 * rth * powerW)) / (2.0 * rth) : powerW / slackVoltageV;
             }
@@ -216,7 +224,7 @@ namespace KardashevAscent.Simulation.Electrical
                 return r;
             }
             var net = Factored(nodeCount, branches, slack);
-            int[] index = net.Index; int m = net.M; double[] gs = net.Gs; double[,] chol = net.Chol; int zeroCables = net.ZeroCables;
+            int[] index = net.Index; int m = net.M; double[] gs = net.Gs; EnvelopeSpd chol = net.Chol; int zeroCables = net.ZeroCables;
             for (int z = 0; z < zeroCables; z++) r.Diagnostics.Add("A cable has about zero resistance.");
             if (chol == null)
             {
@@ -236,7 +244,7 @@ namespace KardashevAscent.Simulation.Electrical
                     if (v[f] <= 0.0) { r.Diagnostics.Add("Voltage collapse: the load is beyond what the line can carry."); return r; }
                     rhs[f] = injectionW[i] / v[f] + gs[f] * slackVoltageV;
                 }
-                var next = DenseSpd.Solve(chol, rhs, m);
+                var next = chol.Solve(rhs);
                 double change = 0.0;
                 for (int i = 0; i < m; i++) change = Math.Max(change, Math.Abs(next[i] - v[i]) / slackVoltageV);
                 v = next;
@@ -263,6 +271,112 @@ namespace KardashevAscent.Simulation.Electrical
             }
             r.SlackPowerW = slackCurrent * slackVoltageV;
             return r;
+        }
+    }
+
+    /// <summary>
+    /// Sparse Cholesky for the grid flow's conductance matrix (perf 2026-12-09, P8): the nodes are put in reverse Cuthill-McKee order, which keeps a tile mesh's
+    /// nonzeros in a narrow band, and only each row's envelope (from its first nonzero to the diagonal) is stored and factored. Cost about n b² to factor and n b
+    /// per solve for band b, against n³/3 and n² dense. Same factor as the dense one up to rounding (Cholesky of a reordered matrix).
+    /// </summary>
+    public sealed class EnvelopeSpd
+    {
+        readonly int n;
+        readonly int[] perm, first;   // perm[new] = old; first[i] = first stored column of row i
+        readonly double[][] rows;     // rows[i][j - first[i]] = L[i, j]
+
+        EnvelopeSpd(int n, int[] perm, int[] first, double[][] rows) { this.n = n; this.perm = perm; this.first = first; this.rows = rows; }
+
+        /// <summary>Factors the matrix with diagonal <paramref name="diag"/> and lower off-diagonal entries <paramref name="off"/> (row &gt; col); null when it is not positive definite.</summary>
+        public static EnvelopeSpd Factor(int n, double[] diag, Dictionary<(int, int), double> off)
+        {
+            var adj = new List<int>[n];
+            for (int i = 0; i < n; i++) adj[i] = new List<int>();
+            foreach (var kv in off) { adj[kv.Key.Item1].Add(kv.Key.Item2); adj[kv.Key.Item2].Add(kv.Key.Item1); }
+            int[] perm = ReverseCuthillMcKee(n, adj);
+            var inv = new int[n];
+            for (int i = 0; i < n; i++) inv[perm[i]] = i;
+            var first = new int[n];
+            for (int i = 0; i < n; i++)
+            {
+                int f = i;
+                foreach (int j in adj[perm[i]]) f = Math.Min(f, inv[j]);
+                first[i] = f;
+            }
+            var rows = new double[n][];
+            for (int i = 0; i < n; i++) { rows[i] = new double[i - first[i] + 1]; rows[i][i - first[i]] = diag[perm[i]]; }
+            foreach (var kv in off)
+            {
+                int a = inv[kv.Key.Item1], b = inv[kv.Key.Item2];
+                if (a < b) { int t = a; a = b; b = t; }
+                rows[a][b - first[a]] += kv.Value;
+            }
+            for (int i = 0; i < n; i++)
+            {
+                double[] ri = rows[i]; int fi = first[i];
+                for (int j = fi; j <= i; j++)
+                {
+                    double sum = ri[j - fi];
+                    double[] rj = rows[j]; int fj = first[j];
+                    for (int k = Math.Max(fi, fj); k < j; k++) sum -= ri[k - fi] * rj[k - fj];
+                    if (j == i)
+                    {
+                        if (sum <= 1e-30) return null;
+                        ri[i - fi] = Math.Sqrt(sum);
+                    }
+                    else ri[j - fi] = sum / rj[j - fj];
+                }
+            }
+            return new EnvelopeSpd(n, perm, first, rows);
+        }
+
+        /// <summary>Solves L Lᵀ x = b, in the caller's node order.</summary>
+        public double[] Solve(double[] b)
+        {
+            var y = new double[n];
+            for (int i = 0; i < n; i++)
+            {
+                double[] ri = rows[i]; int fi = first[i];
+                double sum = b[perm[i]];
+                for (int k = fi; k < i; k++) sum -= ri[k - fi] * y[k];
+                y[i] = sum / ri[i - fi];
+            }
+            for (int i = n - 1; i >= 0; i--)
+            {
+                double[] ri = rows[i]; int fi = first[i];
+                double xi = y[i] / ri[i - fi];
+                y[i] = xi;
+                for (int k = fi; k < i; k++) y[k] -= ri[k - fi] * xi;
+            }
+            var x = new double[n];
+            for (int i = 0; i < n; i++) x[perm[i]] = y[i];
+            return x;
+        }
+
+        /// <summary>Reverse Cuthill-McKee: breadth first from a low-degree node, neighbours by rising degree, then reversed; each connected part in turn.</summary>
+        static int[] ReverseCuthillMcKee(int n, List<int>[] adj)
+        {
+            var order = new List<int>(n);
+            var seen = new bool[n];
+            var byDegree = new int[n];
+            for (int i = 0; i < n; i++) byDegree[i] = i;
+            Array.Sort(byDegree, (x, y) => adj[x].Count != adj[y].Count ? adj[x].Count.CompareTo(adj[y].Count) : x.CompareTo(y));
+            foreach (int start in byDegree)
+            {
+                if (seen[start]) continue;
+                int head = order.Count;
+                order.Add(start); seen[start] = true;
+                while (head < order.Count)
+                {
+                    int u = order[head++];
+                    var next = new List<int>();
+                    foreach (int w in adj[u]) if (!seen[w]) { seen[w] = true; next.Add(w); }
+                    next.Sort((x, y) => adj[x].Count != adj[y].Count ? adj[x].Count.CompareTo(adj[y].Count) : x.CompareTo(y));
+                    order.AddRange(next);
+                }
+            }
+            order.Reverse();
+            return order.ToArray();
         }
     }
 
