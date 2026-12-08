@@ -23,11 +23,11 @@ The campaign runs past one planet (roadmap phase 10, "orbits, megastructures, st
 | Flux at orbit a | F = L / (4π a²) | inverse-square law |
 | Collector area A | grows with the collector mass built: A = m / σ | — |
 | Areal density σ | 1 kg/m² | [src: physics notes Q4, Armstrong & Sandberg 2013] `[rule]` |
-| Captured share f | f = min(1, A / (4π a²)); overlap is ignored until f > 0.5, then f = 1 − exp(−A/(4π a²)) | geometry `[rule]` for the overlap |
+| Captured share f | f = 1 − exp(−A / (4π a²)) for every A: collectors overlap at random, and f is smooth | geometry; random-overlap model `[rule]` (2026-12-08 fix: the earlier switch at 0.5 made f drop backwards) |
 | Captured power (counts for K) | P = f · L | physics notes Q2: 1e26 W = 26.12 % of L☉ → K 2.000 |
 | Electric power for industry | P_e = η · P, with η = 0.20 | `[rule]` thin-film PV class |
 | Collector temperature | T = (α(1−η)F / (2εσ_SB))^¼, with α = 0.9, ε = 0.9 (two-sided plate) | radiative balance; ≈ 313 K at 1 AU |
-| Collector limit | T must stay ≤ 400 K, else output falls (η drops 0.5 %/K above 300 K) | `[rule]`; PV temperature coefficient class |
+| Hot collectors | η = 0.20 × max(0, 1 − 0.005 (T − 300 K)) above 300 K: 0.10 at 400 K, 0 at 500 K. T depends on η, so it is solved with 3 fixed-point iterations per step. 400 K is a UI warning, not a cap. Heat cuts P_e only; P (for K) stays f·L | `[rule]`; PV temperature coefficient class |
 | Launch energy per kg | ½ v_esc² / η_launch, with v_esc(Mercury) = 4.25 km/s and η_launch = 0.5 → 18 MJ/kg | [src: NASA Mercury fact sheet] for v_esc; `[rule]` for η_launch |
 | Processing energy per kg | the game's own aluminium chain: `SmeltWhPerKg + AluminaPerAluminium × AluminaWhPerKg` = 13.5 + 1.93 × 6.0 ≈ 25.1 kWh/kg ≈ 90 MJ/kg | [code: `Simulation/Resources/Refining.cs`] |
 | Transfer to the swarm orbit | counted as 20 % extra on the launch energy (solar sails / solar-electric) | `[rule]` |
@@ -35,7 +35,7 @@ The campaign runs past one planet (roadmap phase 10, "orbits, megastructures, st
 | Factory growth | mass sent to "factories" becomes new factories at m_f each | — |
 | Throughput limit | mass per year = min(N_f · c, P_e,build · 1 yr / E_kg) | energy and throughput both cap growth |
 | Source body mass | the Mercury mass is 3.301e23 kg, and it runs out | [src: NASA Mercury fact sheet] |
-| Home planet dimming | a swarm inside the planet's orbit cuts the planet's insolation by f; outside it, no effect | light the swarm takes does not reach further out |
+| Home planet dimming | a swarm at or inside the planet's orbit (a ≤ a_home) cuts the planet's insolation by f; outside it, no effect | light the swarm takes does not reach further out |
 | Waste heat / IR | all captured power is re-radiated in the infrared at T: the star dims optically by f and gains an IR excess (Dyson 1960) | physics notes Q4 |
 
 **Dyson milestone.** The captured share reaches **26.12 % of the star's luminosity**. For the Sun that is P = 1e26 W, which is K = 2.000 on Sagan's scale. This follows the planet levels, which are normalized to each planet: a dim star gets the same share and is not asked for an absolute 1e26 W. The HUD shows absolute K beside it, as the physics notes require.
@@ -55,7 +55,7 @@ The campaign runs past one planet (roadmap phase 10, "orbits, megastructures, st
 
 - Captured light is re-radiated as heat: a Dyson swarm makes its star look dimmer and redder (an infrared excess). Searches for this (Project Hephaistos 2024) found candidates that are probably background galaxies.
 - A solid shell is mechanically impossible; a swarm of independent collectors is not.
-- About 7e22 kg of collectors at 1 kg/m² (22 % of Mercury) captures 26 % of the Sun's light.
+- About 8.5e22 kg of collectors at 1 kg/m² (26 % of Mercury) captures 26 % of the Sun's light, once the random overlap is counted (A/(4πa²) = 0.303).
 
 ## Build order (each step merges once its tests pass)
 
