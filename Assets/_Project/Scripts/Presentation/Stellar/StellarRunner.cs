@@ -24,6 +24,7 @@ namespace KardashevAscent.Presentation.Stellar
         public string Message { get; private set; } = "";
 
         public void NewStage() => Stage = new StellarStage(StarSystem.Sun());
+        public void NewStage(StarSystem system) => Stage = new StellarStage(system);
 
         void Update()
         {

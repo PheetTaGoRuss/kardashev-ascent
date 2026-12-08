@@ -58,5 +58,18 @@ namespace KardashevAscent.Simulation.Tests.Stellar
             Assert.AreEqual(StellarControls.StarGlowFloor, StellarControls.StarBrightness(1.0), 1e-12);
             Assert.AreEqual(StellarControls.StarGlowFloor, StellarControls.StarBrightness(1.5), 1e-12);
         }
+
+        [Test]
+        public void StarSystemFromPlanet_UsesThePlanetsStarAndOrbit()
+        {
+            var mars = new KardashevAscent.Simulation.Solar.PlanetSolarParams(3.828e26 * 0.98, 1.524 * KardashevAscent.Simulation.Solar.SolarConstants.AstronomicalUnit,
+                0.0934, 0.4396, 4.9, 24.66, 16487.0, 0.5, 0.3, -60.0);
+            StarSystem s = StarSystem.FromPlanet(mars, 2.5e15);
+            Assert.AreEqual(mars.Luminosity, s.LuminosityW);
+            Assert.AreEqual(mars.SemiMajorAxis, s.HomeOrbitM);
+            Assert.AreEqual(2.5e15, s.HomeTypeITargetW);
+            Assert.AreEqual(StarSystem.Sun().SourceMassKg, s.SourceMassKg, "Mercury-like source kept");
+            Assert.AreEqual(StarSystem.Sun().SourceOrbitM, s.SourceOrbitM);
+        }
     }
 }

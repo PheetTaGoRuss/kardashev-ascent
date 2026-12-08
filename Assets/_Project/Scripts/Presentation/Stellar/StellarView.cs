@@ -123,6 +123,7 @@ namespace KardashevAscent.Presentation.Stellar
             float rs = Radius(sys.SourceOrbitM), rh = Radius(sys.HomeOrbitM);
             source.localPosition = new Vector3(Mathf.Cos(angle * 4.15f) * rs, 0f, Mathf.Sin(angle * 4.15f) * rs);
             home.localPosition = new Vector3(Mathf.Cos(angle) * rh, 0f, Mathf.Sin(angle) * rh);
+            SetRadius(homeOrbit, rh);   // a stage started from a planet has that planet's orbit
             SetRadius(swarmRing, Radius(s.SwarmOrbitM));
             // the collectors re-emit what they catch as heat: a faint warm glow that grows with f
             Color ring = s.HotWarning ? new Color(1f, 0.47f, 0.41f) : Color.Lerp(new Color(1f, 0.78f, 0.36f), new Color(1f, 0.5f, 0.25f), (float)f);
