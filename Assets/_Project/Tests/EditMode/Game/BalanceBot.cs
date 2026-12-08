@@ -977,7 +977,7 @@ namespace KardashevAscent.Simulation.Tests.Game
         }
 
         /// <summary>True when the tile is on the lander grid or an island with a source; otherwise lays the next power line toward the grid (one per call) and returns false.</summary>
-        static bool Powered(PlanetSimulation sim, HexSphere sphere, int tile)
+        internal static bool Powered(PlanetSimulation sim, HexSphere sphere, int tile)
         {
             if (sim.IsPowered(tile) || sim.IslandHasSource(tile)) return true;
             var seen = new HashSet<int> { tile };
@@ -1048,7 +1048,7 @@ namespace KardashevAscent.Simulation.Tests.Game
         return ordered;
     }
 
-    static List<int> LandByDistance(PlanetSimulation sim, HexSphere sphere, int home)
+    internal static List<int> LandByDistance(PlanetSimulation sim, HexSphere sphere, int home)
         {
             var order = new List<int>();
             var seen = new HashSet<int> { home };
