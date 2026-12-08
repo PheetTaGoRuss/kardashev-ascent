@@ -56,6 +56,7 @@ namespace KardashevAscent.Simulation.Tests.Game
             int home = sim.BaseTileId;
             List<int> land = BalanceBot.LandByDistance(sim, sphere, home);
             int cursor = 0;
+            var unpowerable = new HashSet<int>();   // tiles the wiring helper could not reach
             var builtTier = new Dictionary<int, int>();   // the panel tier each built tile was last filled at
             var at = new string[11];                       // Districts, panels and coverage when each milestone was reached
             var reached = Enumerable.Repeat(-1, 11).ToArray();
@@ -81,8 +82,10 @@ namespace KardashevAscent.Simulation.Tests.Game
                     int t = land[cursor++]; looked++;
                     if (builtTier.TryGetValue(t, out int bt) && bt >= tier) continue;
                     Lap("build:power");
-                    for (int i = 0; i < 16 && !sim.IsPowered(t); i++) BalanceBot.Powered(sim, sphere, t);
-                    if (!sim.IsPowered(t)) { Lap("build"); continue; }
+                    if (unpowerable.Contains(t)) { Lap("build"); continue; }
+                    using (sim.BatchPlacement())
+                        for (int i = 0; i < 16 && !sim.IsPowered(t); i++) BalanceBot.Powered(sim, sphere, t);
+                    if (!sim.IsPowered(t)) { unpowerable.Add(t); Lap("build"); continue; }   // the helper's one-hop-a-call path did not get there: skip it for good
                     Lap("build:place");
                     using (sim.BatchPlacement())
                     {
@@ -129,7 +132,8 @@ namespace KardashevAscent.Simulation.Tests.Game
                 // batteries: the full-battery switch tops the store up at the start of each step (an hour at god speed), so the store must hold an
                 // hour of what the colony is heading for, or every night browns out and demand never grows (the lander's 2 MWh caps it near 1.9 MW)
                 int placedBatteries = 0;
-                foreach (int t in land.Take(200).Where(sim.IsPowered))
+                using (sim.BatchPlacement())
+                foreach (int t in land.Take(200).Where(sim.IsPowered).ToList())
                 {
                     if (sim.Grid.Battery.CapacityWh >= 1.5 * Math.Max(sim.Colony.TargetW, sim.DemandW) * 1.0 || placedBatteries >= 60) break;
                     for (int s = 0; s < sim.SlotCount(t) && placedBatteries < 60 && sim.Grid.Battery.CapacityWh < 1.5 * Math.Max(sim.Colony.TargetW, sim.DemandW); s++)
