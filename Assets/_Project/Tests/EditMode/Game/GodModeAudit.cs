@@ -52,7 +52,7 @@ namespace KardashevAscent.Simulation.Tests.Game
         {
             var report = new List<string>();
             var (sim, sphere) = BalanceBot.NewGameWorld(world, -1);
-            sim.Debug.FreeBuilding = true; sim.Debug.InfiniteMaterials = true; sim.Debug.FastForward = true;
+            sim.Debug.FreeBuilding = true; sim.Debug.InfiniteMaterials = true; sim.Debug.FastForward = true; sim.Debug.FullBattery = true;   // god mode keeps the store full, so nights never brown out (demand grows only after a day without one)
             int home = sim.BaseTileId;
             List<int> land = BalanceBot.LandByDistance(sim, sphere, home);
             int cursor = 0;
@@ -65,7 +65,7 @@ namespace KardashevAscent.Simulation.Tests.Game
             {
                 // build like a god: power the next tiles out from the base and fill them with the best panels the milestones allow (100 tiles a day at most)
                 int touched = 0;
-                while (cursor < land.Count && touched < 100)
+                while (cursor < land.Count && touched < 25 && sim.Colony.AverageGenerationW < 4.0 * Math.Max(sim.DemandW, 1e5) + 1e5)
                 {
                     int t = land[cursor];
                     for (int i = 0; i < 16 && !sim.IsPowered(t); i++) BalanceBot.Powered(sim, sphere, t);
@@ -75,13 +75,32 @@ namespace KardashevAscent.Simulation.Tests.Game
                     cursor++; touched++;
                 }
                 if (cursor >= land.Count) cursor = 0;   // a new tier: go round again (bigger panels where room is left)
+                // batteries: the full-battery switch tops the store up at the start of each step (an hour at god speed), so the store must hold an
+                // hour of what the colony is heading for, or every night browns out and demand never grows (the lander's 2 MWh caps it near 1.9 MW)
+                int placedBatteries = 0;
+                foreach (int t in land.Take(200).Where(sim.IsPowered))
+                {
+                    if (sim.Grid.Battery.CapacityWh >= 1.5 * Math.Max(sim.Colony.TargetW, sim.DemandW) * 1.0 || placedBatteries >= 60) break;
+                    for (int s = 0; s < sim.SlotCount(t) && placedBatteries < 60 && sim.Grid.Battery.CapacityWh < 1.5 * Math.Max(sim.Colony.TargetW, sim.DemandW); s++)
+                    {
+                        if (!sim.CanPlace(BuildingType.Battery, t, s) && sim.GetBuilding(t, s) == BuildingType.SolarPanel) sim.RemovePanel(t, s);
+                        if (sim.PlaceBattery(t, s)) placedBatteries++;
+                    }
+                }
+                sim.WireAllBuildings();   // in the wired grid a building works once it is wired to its tile (what Skip does at landing)
                 // thin lines: a high-voltage line next to the busiest thin link
-                for (int k = 0; k < 10 && sim.LinesTooThinWarning() != null && sim.ThinLinesTile >= 0; k++)
+                for (int k = 0; k < 10 && sim.KnowledgeBlocker(BuildingType.HighVoltageLine) == null && sim.LinesTooThinWarning() != null && sim.ThinLinesTile >= 0; k++)
                 {
                     int w = sim.ThinLinesTile;
                     var link = sim.WireLinks().FirstOrDefault(l => (l.From == w || l.To == w) && !l.HighVoltage);
                     if (link.From == link.To) break;
                     int from = link.From == w ? link.From : link.To, to = link.From == w ? link.To : link.From;
+                    if (!Enumerable.Range(0, sim.SlotCount(from)).Any(s => sim.PlaceHighVoltageLine(from, s, to)))
+                    {
+                        // free a slot the way a player would: take a panel down on that tile
+                        int ps = Enumerable.Range(0, sim.SlotCount(from)).FirstOrDefault(i => sim.GetBuilding(from, i) == BuildingType.SolarPanel, -1);
+                        if (ps >= 0) sim.RemovePanel(from, ps);
+                    }
                     if (!Enumerable.Range(0, sim.SlotCount(from)).Any(s => sim.PlaceHighVoltageLine(from, s, to))) { issues.Add($"d{day}: no slot for a high-voltage line on thin tile {w}"); break; }
                 }
                 sim.Tick(24.0);
