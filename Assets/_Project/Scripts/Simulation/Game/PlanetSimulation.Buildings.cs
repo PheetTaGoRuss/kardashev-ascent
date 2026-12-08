@@ -59,7 +59,7 @@ namespace KardashevAscent.Simulation.Game
 
         public bool PlaceFloatingPanel(int tileId, int slot, double tilt, double azimuth)
         {
-            if (!CanPlace(BuildingType.FloatingSolar, tileId, slot) || !PreviewFloatingPanel(tileId, tilt, azimuth).CanPlace)
+            if (!CanPlace(BuildingType.FloatingSolar, tileId, slot) || PanelBlocker(tileId, true) != null)
                 return false;
             double area = NewPanelAreaM2(tileId);
             StartSite(tileId, slot, PanelCost(area).Times(FloatingCostFactor), BuildTimes.Hours(BuildingType.FloatingSolar, area));
