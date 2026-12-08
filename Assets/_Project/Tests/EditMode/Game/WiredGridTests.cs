@@ -249,6 +249,84 @@ namespace KardashevAscent.Simulation.Tests.Game
             Assert.Greater(sim.GenerationW, plainDelivered, "more power reaches the lander tile");
         }
 
+        // ---- parallel circuits (rule B, director 2026-12-09) ----
+
+        [Test]
+        public void ParallelCircuits_AddUpTheLinksCapacity_UpToFour()
+        {
+            var sim = Wired();
+            int a = OverloadedLineTile(sim);
+            for (int n = 2; n <= PlanetSimulation.MaxCircuitsPerEdge; n++)
+            {
+                Assert.IsTrue(sim.PlaceParallelCircuit(a, sim.BaseTileId, 0), sim.WireProblem);
+                sim.Tick(0.1);
+                Assert.AreEqual(n, sim.CircuitCount(a, sim.BaseTileId, 0));
+                Assert.AreEqual(n * PlanetSimulation.LineCapacityPlainW, sim.LineCapacityW(a), 1e-3, "circuits side by side add their ratings");
+            }
+            Assert.IsFalse(sim.PlaceParallelCircuit(a, sim.BaseTileId, 0), "four is the most");
+            StringAssert.Contains(PlanetSimulation.MaxCircuitsPerEdge.ToString(), sim.WireProblem);
+        }
+
+        [Test]
+        public void AParallelCircuit_NeedsALineThereFirst_AndTheWireToolStillRefusesADouble()
+        {
+            var sim = Wired();
+            int a = Sphere.Neighbors[sim.BaseTileId].First(n => !sim.GetTile(n).IsWater && sim.IsOpenGround(n));
+            Assert.IsFalse(sim.PlaceParallelCircuit(a, sim.BaseTileId, 0));
+            StringAssert.Contains("first", sim.WireProblem);
+            Assert.IsTrue(sim.PlaceWire(a, sim.BaseTileId, false));
+            Assert.IsFalse(sim.PlaceWire(a, sim.BaseTileId, false), "dragging a path over a wire does not double it");
+            Assert.IsTrue(sim.PlaceParallelCircuit(a, sim.BaseTileId, 0), sim.WireProblem);
+            Assert.AreEqual(2, sim.CircuitCount(a, sim.BaseTileId, 0));
+            Assert.AreEqual(0, sim.CircuitCount(a, sim.BaseTileId, 1), "a plain circuit is not a high-voltage one");
+        }
+
+        [Test]
+        public void ASecondCircuit_CarriesPartOfTheOverload()
+        {
+            var one = Wired();
+            int a = OverloadedLineTile(one);
+            RunToNoon(one, () => one.IsLineOverloaded(a));
+            Assert.IsTrue(one.IsLineOverloaded(a));
+            double hour = one.TimeHours;
+
+            var two = Wired();
+            OverloadedLineTile(two);
+            Assert.IsTrue(two.PlaceParallelCircuit(a, two.BaseTileId, 0), two.WireProblem);
+            while (two.TimeHours < hour - 1e-9) two.Tick(Math.Min(1.0, hour - two.TimeHours));
+            Assert.Greater(two.GenerationW, one.GenerationW * 1.2, "the second circuit brings more of the panels' power in");
+            Assert.Less(two.OverloadLossW, one.OverloadLossW, "less is curtailed");
+        }
+
+        [Test]
+        public void SaveAndLoad_KeepsParallelCircuits()
+        {
+            var sim = Wired();
+            int a = Sphere.Neighbors[sim.BaseTileId].First(n => !sim.GetTile(n).IsWater && sim.IsOpenGround(n));
+            Assert.IsTrue(sim.PlaceWire(a, sim.BaseTileId, false));
+            Assert.IsTrue(sim.PlaceParallelCircuit(a, sim.BaseTileId, 0), sim.WireProblem);
+            Assert.IsTrue(sim.PlaceParallelCircuit(a, sim.BaseTileId, 0), sim.WireProblem);
+            sim.Tick(0.1);
+            var other = new PlanetSimulation(Sphere, Surface, Earthlike);
+            Assert.IsTrue(other.RestoreState(sim.CaptureState()));
+            other.Tick(0.1);
+            Assert.AreEqual(3, other.CircuitCount(a, other.BaseTileId, 0));
+            Assert.AreEqual(3 * PlanetSimulation.LineCapacityPlainW, other.LineCapacityW(a), 1e-3);
+        }
+
+        [Test]
+        public void ParallelAcCircuits_AreCounted()
+        {
+            var sim = Wired();
+            sim.SetMilestonesForTests(PlanetSimulation.AcMilestone);
+            int a = Sphere.Neighbors[sim.BaseTileId].First(n => !sim.GetTile(n).IsWater && sim.IsOpenGround(n));
+            Assert.IsTrue(sim.PlaceAcWire(a, sim.BaseTileId, 500000), sim.WireProblem);
+            Assert.IsFalse(sim.PlaceAcWire(a, sim.BaseTileId, 500000), "the wire tool does not double an AC link either");
+            Assert.IsTrue(sim.PlaceParallelCircuit(a, sim.BaseTileId, 3), sim.WireProblem);
+            Assert.AreEqual(2, sim.CircuitCount(a, sim.BaseTileId, 3));
+            Assert.AreEqual(0, sim.CircuitCount(a, sim.BaseTileId, 2));
+        }
+
         [Test]
         public void TheHighVoltageLine_OpensAtAMilestone_AndTheDebugUnlockSkipsIt()
         {

@@ -56,7 +56,7 @@ namespace KardashevAscent.Simulation.Game
                 var key = (Math.Min(fe.A, fe.B), Math.Max(fe.A, fe.B));
                 var spec = KindSpec(fe.Kind);
                 double air = 0.5 * (WeatherAt(fe.A).AirC + WeatherAt(fe.B).AirC);   // climatology plus the day's weather
-                double actualA = Math.Abs(baseCurrentA[e]) * PlainLineVolts / fe.Volts / KindRatingFactor(fe.Kind);   // a three-phase line carries 1/sqrt(3) of the flow current in each conductor
+                double actualA = Math.Abs(baseCurrentA[e]) * PlainLineVolts / fe.Volts / KindRatingFactor(fe.Kind) / fe.Circuits;   // a three-phase line carries 1/sqrt(3) of the flow current in each conductor; parallel circuits share it
                 double t = edgeTemperature.TryGetValue(key, out double known) ? known : air;
                 if (dt > 0.0)
                 {

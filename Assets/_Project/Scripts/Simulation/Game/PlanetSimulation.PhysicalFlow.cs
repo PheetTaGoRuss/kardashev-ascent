@@ -62,6 +62,7 @@ namespace KardashevAscent.Simulation.Game
         {
             public int A, B;           // tile ids
             public LineKind Kind;
+            public int Circuits = 1;   // parallel lines of this kind on the link (rule B)
             public double Volts => KindVolts(Kind);
         }
 
@@ -93,7 +94,7 @@ namespace KardashevAscent.Simulation.Game
             keys.Sort();
             foreach (var k in keys)
                 if (index.ContainsKey(k.Item1) && index.ContainsKey(k.Item2))
-                    edges.Add(new FlowEdge { A = k.Item1, B = k.Item2, Kind = edgeKind.TryGetValue(k, out var ek) ? ek : LineKind.Plain });
+                    edges.Add(new FlowEdge { A = k.Item1, B = k.Item2, Kind = edgeKind.TryGetValue(k, out var ek) ? ek : LineKind.Plain, Circuits = edgeCircuits.TryGetValue(k, out int nc) ? Math.Max(1, nc) : 1 });
             var branches = new FlowBranch[edges.Count];
             double designShare = edges.Count > 0 ? CableDesignShare * CableThermalShare : 1.0;
             for (int e = 0; e < edges.Count; e++)
@@ -103,7 +104,8 @@ namespace KardashevAscent.Simulation.Game
                 double lengthM = ElectricalGraph.CableLengthM(Sphere.Centers[fe.A], Sphere.Centers[fe.B], planetRadiusM);
                 double ratio = PlainLineVolts / fe.Volts;
                 // Per-unit on the plain-line base: resistance scales with (Vbase/V)^2, current with V/Vbase.
-                branches[e] = new FlowBranch(index[fe.A], index[fe.B], spec.ResistanceOhm(lengthM, CableCelsius(fe.A, fe.B)) * ratio * ratio, spec.RatingA * KindRatingFactor(fe.Kind) * fe.Volts / PlainLineVolts * designShare);
+                // n parallel circuits: resistances in parallel (R/n), ratings add (n x rating)
+                branches[e] = new FlowBranch(index[fe.A], index[fe.B], spec.ResistanceOhm(lengthM, CableCelsius(fe.A, fe.B)) * ratio * ratio / fe.Circuits, spec.RatingA * KindRatingFactor(fe.Kind) * fe.Volts / PlainLineVolts * designShare * fe.Circuits);
             }
 
             int slack = index[BaseTileId];

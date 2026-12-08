@@ -20,6 +20,8 @@ namespace KardashevAscent.Simulation.Game
         Dictionary<(int Tile, int Slot), int> linkTargets => wireBook.LinkTargets;
         readonly HashSet<int> poweredTiles = new HashSet<int>();
         readonly Dictionary<(int, int), double> edgeCapacity = new Dictionary<(int, int), double>();
+        /// <summary>How many parallel circuits of the link's carrying kind each finished link has (rule B; 1 for a single line).</summary>
+        readonly Dictionary<(int, int), int> edgeCircuits = new Dictionary<(int, int), int>();
         readonly Dictionary<int, int> lineHops = new Dictionary<int, int>();      // tiles of line from the lander tile
         readonly Dictionary<int, int> lineParent = new Dictionary<int, int>();    // the tile toward the lander tile
         double wiringStamp = double.NaN;
@@ -161,6 +163,8 @@ namespace KardashevAscent.Simulation.Game
             edgeCapacity.Clear();
             highEdges.Clear();
             var adjacent = new Dictionary<int, List<int>>();
+            var circuitsOfKind = new Dictionary<((int, int), bool), int>();
+            edgeCircuits.Clear();
             void AddLink(int a, int b, double capacity)
             {
                 if (!adjacent.TryGetValue(a, out List<int> la)) adjacent[a] = la = new List<int>();
@@ -168,10 +172,15 @@ namespace KardashevAscent.Simulation.Game
                 if (!la.Contains(b)) la.Add(b);
                 if (!lb.Contains(a)) lb.Add(a);
                 var edge = (Math.Min(a, b), Math.Max(a, b));
-                edgeCapacity[edge] = edgeCapacity.TryGetValue(edge, out double c) ? Math.Max(c, capacity) : capacity;
+                // parallel circuits of one kind add up (rule B); of two kinds on one link the stronger set carries the flow, as before
+                var kindKey = (edge, capacity >= LineCapacityHighW);
+                int n = (circuitsOfKind.TryGetValue(kindKey, out int had) ? had : 0) + 1;
+                circuitsOfKind[kindKey] = n;
+                if (!edgeCapacity.TryGetValue(edge, out double c) || capacity * n > c) { edgeCapacity[edge] = capacity * n; edgeCircuits[edge] = n; }
             }
             foreach (var key in powerLines) if (HasFinishedLine(key) && LineWorks(key) && linkTargets.TryGetValue(key, out int to)) AddLink(key.Tile, to, LineCapacityPlainW);
-            foreach (var key in highVoltageLines) if (HasFinishedLine(key) && LineWorks(key) && linkTargets.TryGetValue(key, out int to)) { AddLink(key.Tile, to, LineCapacityHighW); highEdges.Add((Math.Min(key.Tile, to), Math.Max(key.Tile, to))); }
+            foreach (var key in highVoltageLines) if (HasFinishedLine(key) && LineWorks(key) && linkTargets.TryGetValue(key, out int to)) AddLink(key.Tile, to, LineCapacityHighW);
+            foreach (var kv in circuitsOfKind) if (kv.Key.Item2 && edgeCapacity[kv.Key.Item1] <= LineCapacityHighW * kv.Value + 1e-6) highEdges.Add(kv.Key.Item1);
             if (AcActive)
             {
                 // AC in the colony: the reach goes through the media (DC, AC 33 kV, AC 500 kV) and the converters between them.
@@ -456,7 +465,36 @@ namespace KardashevAscent.Simulation.Game
             if (a < 0 || a >= TileCount || b < 0 || b >= TileCount || a == b || Array.IndexOf(Sphere.Neighbors[a], b) < 0)
                 return false;
             bool Wirable(int t) { TerrainType g = GetTile(t).Terrain; return Terrains.IsBuildableLand(g) || g == TerrainType.ShallowOcean; }
-            return Wirable(a) && Wirable(b) && !Linked(a, b, highVoltage);
+            return Wirable(a) && Wirable(b) && wireBook.Circuits(a, b, highVoltage) < linkAllowance;
+        }
+
+        /// <summary>Most lines of one kind that may run side by side between two tiles (director 2026-12-09, rule B: real transmission corridors carry
+        /// double circuits and more; four is a game rule, TBD). Their capacities add up and their resistances act in parallel.</summary>
+        public const int MaxCircuitsPerEdge = 4;
+
+        /// <summary>How many lines of a kind a new link may join: 1 for the wire tool (a path drawn over a wire is refused), <see cref="MaxCircuitsPerEdge"/>
+        /// while <see cref="PlaceParallelCircuit"/> runs.</summary>
+        int linkAllowance = 1;
+
+        /// <summary>Lines of this kind between two tiles (0 plain, 1 high-voltage, 2 AC 33 kV, 3 AC 500 kV), finished or being built.</summary>
+        public int CircuitCount(int a, int b, int lineKind) =>
+            lineKind >= 2 ? wireBook.CircuitsAc(a, b, lineKind == 2 ? Electrical.VoltageLadder.Ac33k : Electrical.VoltageLadder.Ac500k) : wireBook.Circuits(a, b, lineKind == 1);
+
+        /// <summary>
+        /// One more line of this kind beside the ones already between two neighbouring tiles (rule B, director 2026-12-09): built and paid for like any
+        /// line, its capacity adds to the link's. Needs a line of that kind there already, and at most <see cref="MaxCircuitsPerEdge"/> in all. False: see
+        /// <see cref="WireProblem"/>.
+        /// </summary>
+        public bool PlaceParallelCircuit(int fromTile, int toTile, int lineKind)
+        {
+            WireProblem = null;
+            int have = CircuitCount(fromTile, toTile, lineKind);
+            string name = lineKind switch { 1 => "high-voltage line", 2 => "AC 33 kV line", 3 => "AC 500 kV line", _ => "power line" };
+            if (have == 0) { WireProblem = $"No {name} between these tiles yet: run one first, then add circuits beside it."; return false; }
+            if (have >= MaxCircuitsPerEdge) { WireProblem = $"This link already carries {MaxCircuitsPerEdge} circuits, the most one link takes."; return false; }
+            linkAllowance = MaxCircuitsPerEdge;
+            try { return lineKind >= 2 ? PlaceAcWire(fromTile, toTile, lineKind == 2 ? Electrical.VoltageLadder.Ac33k : Electrical.VoltageLadder.Ac500k) : PlaceWire(fromTile, toTile, lineKind == 1); }
+            finally { linkAllowance = 1; }
         }
 
         /// <summary>

@@ -98,7 +98,7 @@ namespace KardashevAscent.Simulation.Game
         {
             if (a < 0 || a >= TileCount || b < 0 || b >= TileCount || a == b || Array.IndexOf(Sphere.Neighbors[a], b) < 0) return false;
             bool Wirable(int t) { TerrainType g = GetTile(t).Terrain; return Terrains.IsBuildableLand(g) || g == TerrainType.ShallowOcean; }
-            return Wirable(a) && Wirable(b) && !wireBook.LinkedAc(a, b, acClass);
+            return Wirable(a) && Wirable(b) && wireBook.CircuitsAc(a, b, acClass) < linkAllowance;
         }
 
         /// <summary>Runs an AC line between two neighbouring tiles at 33 kV or 500 kV; the sea limit applies (an AC link under water is refused beyond 100 km). False: see <see cref="WireProblem"/>.</summary>
@@ -216,15 +216,21 @@ namespace KardashevAscent.Simulation.Game
                 lineParent[kv.Key.Item1] = kv.Value.Parent;
                 tileConvEff[kv.Key.Item1] = kv.Value.Eff;
             }
+            // parallel circuits of one kind add up (rule B, director 2026-12-09); of different kinds on one link the strongest set carries the flow
+            var circuitsOfKind = new Dictionary<((int, int), LineKind), int>();
+            edgeCircuits.Clear();
             foreach (var l in linkList)
             {
                 if (!seen.ContainsKey((l.A, l.M)) || !seen.ContainsKey((l.B, l.M))) continue;
                 var edge = (Math.Min(l.A, l.B), Math.Max(l.A, l.B));
-                double cap = KindCapacityW(l.Kind);
+                int n = (circuitsOfKind.TryGetValue((edge, l.Kind), out int had) ? had : 0) + 1;
+                circuitsOfKind[(edge, l.Kind)] = n;
+                double cap = KindCapacityW(l.Kind) * n;
                 if (!edgeCapacity.TryGetValue(edge, out double have) || cap > have)
                 {
                     edgeCapacity[edge] = cap;
                     edgeKind[edge] = l.Kind;
+                    edgeCircuits[edge] = n;
                 }
             }
         }
