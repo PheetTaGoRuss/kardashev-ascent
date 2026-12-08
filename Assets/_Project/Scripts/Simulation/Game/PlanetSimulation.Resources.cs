@@ -134,6 +134,7 @@ namespace KardashevAscent.Simulation.Game
                 WorkTask t = r.Task.Value;
                 if (MovementEnabled && (r.IsTravelling || r.Tile != t.Tile))
                     continue;   // still driving there
+                CountProgress(r.Id);
                 if (!crews.TryGetValue(t, out List<double> crew))
                     crews[t] = crew = new List<double>();
                 crew.Add(RobotCatalog.Productivity(r, t.Kind, UnlockLevel));

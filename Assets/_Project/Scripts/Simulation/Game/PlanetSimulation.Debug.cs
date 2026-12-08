@@ -22,6 +22,14 @@ namespace KardashevAscent.Simulation.Game
                 Grid.Battery.SetStored(Grid.Battery.CapacityWh);
         }
 
+        /// <summary>
+        /// Debug (not saved): how many times each robot made progress, meaning it delivered a haul or worked at its task's site for a step. The bot's travel check
+        /// (2026-12-08) counts a robot as travelling on and on only while this does not change: a charge alone or a task switch alone is not progress.
+        /// </summary>
+        public int ProgressCount(int robotId) => robotProgress.TryGetValue(robotId, out int n) ? n : 0;
+        readonly System.Collections.Generic.Dictionary<int, int> robotProgress = new System.Collections.Generic.Dictionary<int, int>();
+        void CountProgress(int robotId) => robotProgress[robotId] = ProgressCount(robotId) + 1;
+
         /// <summary>Tests: set a tile's depot stock of a material (as if delivered, or rusted away).</summary>
         internal void SetDepotKgForTests(int tileId, Material material, double kg)
         {

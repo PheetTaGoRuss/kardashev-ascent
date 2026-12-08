@@ -372,7 +372,7 @@ namespace KardashevAscent.Simulation.Tests.Game
             var outpostNotes = new List<string>();
             int nearChargers = 0, nearWires = 0; var nearNotes = new List<string>();
             var nearSites = new List<(int Tile, int Slot, int Placed)>(); var nearBuiltHours = new List<int>();   // placement to built, for each charger the line causes
-            var stuckNotes = new List<string>(); var travelHours = new Dictionary<int, double>(); double longestTravel = 0.0;
+            var stuckNotes = new List<string>(); var travelHours = new Dictionary<int, double>(); var progressSeen = new Dictionary<int, int>(); double longestTravel = 0.0;
             int hvPlaced = 0; double peakSolar = 0.0; string peakNote = ""; int accN = 0; double accBase = 0, accTop = 0, accDock = 0, accPri = 0, accServed = 0, accChg = 0, accGen = 0, accCurt = 0, accDemand = 0, accKard = 0, accBattChg = 0, accRobot = 0, accShop = 0; var dawnSoc = new List<double>(); bool wasDay = false;
             double generatedWh = 0.0; var lostNotes = new List<string>();
             int firstShortDay = -1; int milestone2Day = -1; int milestone1Day = -1;
@@ -468,7 +468,9 @@ namespace KardashevAscent.Simulation.Tests.Game
                         peakNote = $"peak solar {gl.SolarW / 1e6:0.0} MW at day {sim.TimeHours / 24.0:0}: {all} panels ({on} on powered tiles); a new panel at the base would make {one:0} W, so {on} such panels = {on * one / 1e6:0.0} MW expected before wiring; delivered to the grid {gl.SolarW / 1e6:0.0} MW (line loss {sim.TransmissionLossW / 1e6:0.00} MW, lines too thin {sim.OverloadLossW / 1e6:0.00} MW, wind {sim.WindPowerW() / 1e6:0.00} MW, RTG {gl.RtgW / 1e3:0} kW); panels per tile {string.Join(" ", perTile)}";
                     }
                 }
-                foreach (var tq in sim.Workforce.Robots) { travelHours[tq.Id] = tq.IsTravelling ? (travelHours.TryGetValue(tq.Id, out double th) ? th : 0.0) + 3.0 : 0.0; longestTravel = Math.Max(longestTravel, travelHours[tq.Id]); if (travelHours[tq.Id] == 192.0 && Workforce.DebugWatch < 0) { Workforce.DebugWatch = tq.Id; Workforce.DebugTrace = e => { if (stuckNotes.Count < 40) stuckNotes.Add("EV t=" + sim.TimeHours.ToString("0.0") + " " + e); }; }
+                foreach (var tq in sim.Workforce.Robots) { bool progressed = !progressSeen.TryGetValue(tq.Id, out int ps) || ps != sim.ProgressCount(tq.Id); progressSeen[tq.Id] = sim.ProgressCount(tq.Id);
+                    // continuous travel: travelling at every sample with no progress since the last (director 2026-12-08: a delivered haul or a step of work resets it; a charge or a task switch alone does not)
+                    travelHours[tq.Id] = tq.IsTravelling && !progressed ? (travelHours.TryGetValue(tq.Id, out double th) ? th : 0.0) + 3.0 : 0.0; longestTravel = Math.Max(longestTravel, travelHours[tq.Id]); if (travelHours[tq.Id] == 192.0 && Workforce.DebugWatch < 0) { Workforce.DebugWatch = tq.Id; Workforce.DebugTrace = e => { if (stuckNotes.Count < 40) stuckNotes.Add("EV t=" + sim.TimeHours.ToString("0.0") + " " + e); }; }
                     if (travelHours[tq.Id] == 201.0) stuckNotes.Add($"STUCK R{tq.Id} task={(tq.Task.HasValue ? tq.Task.Value.Kind + "@" + tq.Task.Value.Tile : "none")} tile={tq.Tile} act={tq.Activity} soc={tq.Battery.StateOfCharge:0.00} wh={tq.Battery.UsableWh:0} shut={tq.IsShutDown} stranded={tq.IsStranded} routeLeft={tq.Route.Count} hop={tq.HopProgress:0.00} manual={tq.ManualTarget} fac={(tq.Facility.HasValue ? tq.Facility.Value.Tile : -1)} reserve={tq.ReserveFraction:0.00} trip={tq.TripCharge:0.00} t={sim.TimeHours:0}");
                     if (travelHours[tq.Id] >= 204.0 && travelHours[tq.Id] <= 222.0 && stuckNotes.Count < 12) stuckNotes.Add($"TRACE R{tq.Id} t={sim.TimeHours:0} tile={tq.Tile} next={tq.NextTile} hop={tq.HopProgress:0.000} hopHours={(tq.NextTile.HasValue ? sim.Routes.HopHoursAt(tq.NextTile.Value) : 0.0):0.0} wh={tq.Battery.UsableWh:0} act={tq.Activity} task={(tq.Task.HasValue ? tq.Task.Value.Kind.ToString() : "none")} manual={tq.ManualTarget} paused={tq.StormHold} sheltered={tq.Sheltered} body={tq.BodyTempC:0} lastW={tq.LastChargeW:0}");
                     if (travelHours[tq.Id] == 33.0) lostNotes.Add($"LONGTRAVEL R{tq.Id} task={(tq.Task.HasValue ? tq.Task.Value.Kind + "@" + tq.Task.Value.Tile : "none")} tile={tq.Tile} act={tq.Activity} soc={tq.Battery.StateOfCharge:0.00} manual={tq.ManualTarget} fac={(tq.Facility.HasValue ? tq.Facility.Value.Tile : -1)} t={sim.TimeHours:0}"); }
@@ -680,11 +682,16 @@ namespace KardashevAscent.Simulation.Tests.Game
                 }
 
                 // robots, up to a crew of 12
-                if (robotsOrdered < 16 && Cu(sim) > 120.0)
+                // the game builds a robot with 40 kg of aluminium in place of copper when copper is under 40 kg (PlanetSimulation.Manufacturing.cs UseAluminium, line 47; director 2026-12-08):
+                // the bot orders then too, so a colony whose copper is out of reach still grows its crew; the starter copper kept for chargers is never spent this way
+                if (robotsOrdered < 16 && (Cu(sim) > 120.0 || (sim.Materials[Material.Copper] < 40.0 && sim.Materials[Material.Aluminium] >= 40.0)))
                 {
                     robotNote = sim.OrderRobot(RobotKind.General) ?? "ordered";
                     if (robotNote == "ordered") robotsOrdered++;
                 }
+                // a refusal counts only in the hour it was given (director 2026-12-08): with copper under the order line the bot cannot order a robot, so it must not keep hoarding for one
+                // (Viridia 5265 kept "Missing 348.6 kg iron" from day 1 with tonnes of iron in stock, and built no panels or batteries all year)
+                else robotNote = "";
 
                 // panels and batteries as the demand target rises
                 // robots first: while the crew is short and the last robot order is waiting on materials, keep the stock for it
@@ -748,7 +755,7 @@ namespace KardashevAscent.Simulation.Tests.Game
                     int lt = target[Material.Lithium];
                     LogLine(log, $"LI tile={lt} minedKg={sim.Deposits.MinedKg(lt, Material.Lithium):0} pileKg={sim.KgAt(lt, Material.Lithium):0} baseKg={sim.KgAt(home, Material.Lithium):0} ordered={sim.IsMiningOrdered(lt, Material.Lithium)} hauls={string.Join(" | ", sim.HaulOrders().Select(h => h.Id + ":" + h.Material + " " + h.Kg.ToString("0") + " " + h.From + ">" + h.To + " " + (sim.HaulBlockedReason(h.Id) ?? "ok")))} targets={string.Join(",", sim.StockTargets().Select(q => q.Tile + ":" + q.Material + q.Kg))}");
                 }
-                if ((hour % (24 * 100) == 0) && full) LogLine(log, $"GROW d{hour / 24} target={sim.DemandTargetW:0} demand={sim.DemandW:0} gen={sim.GenerationW:0} battCap={sim.BatteryCapacityWh:0} brown={sim.IsBrownout} queue={sim.ConstructionQueueCount} robots={sim.Workforce.Robots.Count} saveForRobot={robotNote} cuComing={copperComing}");
+                if ((hour % (24 * 100) == 0) && full) LogLine(log, $"GROW d{hour / 24} target={sim.DemandTargetW:0} demand={sim.DemandW:0} gen={sim.GenerationW:0} battCap={sim.BatteryCapacityWh:0} brown={sim.IsBrownout} queue={sim.ConstructionQueueCount} robots={sim.Workforce.Robots.Count} saveForRobot={(robotNote.Length > 0 ? robotNote : "-")} cuComing={copperComing}");
                 if (hour == 24 * 50 && full)
                 {   // braces added 2026-12-01: without them only the first line was day-50 only, and the KIT line listed every haul every hour (50 M chars by year 10)
                     foreach (int ot in chargerTiles) LogLine(log, $"ROOM tile={ot} iron={sim.RoomAt(ot, Material.Iron):0} copper={sim.RoomAt(ot, Material.Copper):0} baseIron={sim.KgAt(home, Material.Iron):0} baseCu={sim.KgAt(home, Material.Copper):0} cost={sim.HaulCostText(home, ot, 100.0)} reach={sim.WorkReachProblem(ot)}");
@@ -775,7 +782,7 @@ namespace KardashevAscent.Simulation.Tests.Game
                     last = day;
                     LogLine(log, $"d{day,3} M={sim.MilestonesReached} demand={sim.DemandW / 1e6,6:0.00}MW gen={sim.GenerationW / 1e6,6:0.0}MW batt={sim.BatteryCapacityWh / 1e6,4:0}MWh " +
                                    $"robots={sim.Workforce.Robots.Count,2}(chg {sim.Workforce.Robots.Count(r => r.Activity == RobotActivity.Charging)}, {sim.Workforce.Robots.Sum(r => r.Battery.UsableWh) / 1000.0:0.0}kWh) q={sim.ConstructionQueueCount,2} chargers+{chargerHops} " +
-                                   $"rock={sim.Materials[Material.Rock] / 1e3:0}t fe={sim.Materials[Material.Iron] / 1e3:0}t cu={sim.Materials[Material.Copper]:0} li={sim.Materials[Material.Lithium]:0} | robot: {robotNote}");
+                                   $"rock={sim.Materials[Material.Rock] / 1e3:0}t fe={sim.Materials[Material.Iron] / 1e3:0}t cu={sim.Materials[Material.Copper]:0} li={sim.Materials[Material.Lithium]:0} | robot: {(robotNote.Length > 0 ? robotNote : "-")}");
                 }
             }
             double miningWh = sim.MiningWorkHours * RobotSpecs.MinePowerW + sim.ComminutionWh;
