@@ -11,7 +11,7 @@ namespace KardashevAscent.Presentation.Stellar
         readonly StellarRunner runner;
         public readonly VisualElement Root;
         readonly Slider growth, orbit;
-        readonly Label orbitNote, readout, dysonLabel;
+        readonly Label orbitNote, readout, dysonLabel, homeLabel, minedOut, cardLead;
         readonly VisualElement dysonFill, card;
         readonly Button[] speedButtons;
         bool cardShown;
@@ -74,6 +74,12 @@ namespace KardashevAscent.Presentation.Stellar
             Root.Add(bar);
             readout = Text("", UiType.Body); readout.style.marginTop = 8;
             Root.Add(readout);
+            homeLabel = Text("", UiType.Body);
+            homeLabel.tooltip = "A swarm at or inside the home planet's orbit shades it by the captured share.";
+            Root.Add(homeLabel);
+            minedOut = Text("Source body mined out: mining and factory growth have stopped.", UiType.Body);
+            minedOut.style.color = UiPalette.Critical; minedOut.style.marginTop = 6; minedOut.style.display = DisplayStyle.None;
+            Root.Add(minedOut);
 
             card = new VisualElement();
             card.AddToClassList("panel");
@@ -83,7 +89,8 @@ namespace KardashevAscent.Presentation.Stellar
             card.style.display = DisplayStyle.None;
             var ct = Text("DYSON MILESTONE", UiType.Title); ct.style.color = UiPalette.Accent; ct.style.unityFontStyleAndWeight = FontStyle.Bold;
             card.Add(ct);
-            card.Add(Text("The swarm now catches about a quarter of the Sun's light: 1e26 W, Kardashev 2.0.", UiType.Body));
+            cardLead = Text("", UiType.Body);
+            card.Add(cardLead);
             card.Add(Text("• The light is not lost. The collectors give it off again as heat, so from far away the Sun looks dimmer and redder, with extra infrared. Astronomers search for stars like that; the candidates found so far (Project Hephaistos, 2024) are probably galaxies behind them.", UiType.Body));
             card.Add(Text("• A solid shell around a star would tear itself apart. A swarm of separate collectors, each on its own orbit, does not have that problem.", UiType.Body));
             card.Add(Text("• At 1 kg per square metre, roughly a fifth of Mercury's mass in collectors is enough to catch this share of the Sun.", UiType.Body));
@@ -143,8 +150,10 @@ namespace KardashevAscent.Presentation.Stellar
                 $"K {s.K:0.000} (absolute)\n" +
                 $"Stage milestones {System.Math.Min(10, s.StageMilestones)} / 10\n" +
                 $"Electric power {Si(s.ElectricW)}W\n" +
-                $"Source left {s.SourceLeftKg / s.System.SourceMassKg * 100.0:0.####} %\n" +
-                $"Home insolation {s.HomeInsolationFactor * 100.0:0.##} %";
+                $"Source left {s.SourceLeftKg / s.System.SourceMassKg * 100.0:0.####} %";
+            homeLabel.text = $"Home insolation {s.HomeInsolationFactor * 100.0:0.##} %  (?)";
+            minedOut.style.display = StellarControls.SourceMinedOut(s) ? DisplayStyle.Flex : DisplayStyle.None;
+            cardLead.text = $"Your swarm passed the Dyson milestone: a quarter of the Sun's light (1e26 W, K 2.0). It now captures {s.CapturedShare * 100.0:0} %.";
             if (s.DysonReached && !cardShown) { cardShown = true; card.style.display = DisplayStyle.Flex; }
         }
     }

@@ -15,6 +15,9 @@ namespace KardashevAscent.Presentation.Stellar
         /// <summary>False while a menu is open over the stage.</summary>
         public bool Running;
 
+        /// <summary>True while the stellar pause menu is open: the clock stops, the speed choice is kept.</summary>
+        public bool MenuOpen;
+
         public static string FilePath => Path.Combine(Application.persistentDataPath, "stellar.json");
 
         /// <summary>The last save or load result, for the pause menu.</summary>
@@ -24,8 +27,7 @@ namespace KardashevAscent.Presentation.Stellar
 
         void Update()
         {
-            if (!Running) return;
-            double years = StellarControls.YearsThisFrame(SpeedIndex, Time.unscaledDeltaTime);
+            double years = StellarControls.YearsThisFrame(SpeedIndex, Time.unscaledDeltaTime, !Running || MenuOpen);
             if (years > 0.0) Stage.Step(years);
         }
 

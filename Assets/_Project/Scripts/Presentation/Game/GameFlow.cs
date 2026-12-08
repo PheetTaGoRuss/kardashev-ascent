@@ -244,6 +244,7 @@ namespace KardashevAscent.Presentation.Game
             stellarPanel.SetShown(true);
             stellarPauseOpen = false;
             Show(stellarPause, false);
+            stellarRunner.MenuOpen = false;
             stellarRunner.Running = true;
         }
 
@@ -283,6 +284,7 @@ namespace KardashevAscent.Presentation.Game
             stellarPauseOpen = open;
             Show(stellarPause, open);
             if (open) { stellarLoad.SetEnabled(stellarRunner.HasSave); stellarMessage.text = ""; }
+            stellarRunner.MenuOpen = open;
             stellarRunner.Running = !open;
         }
 

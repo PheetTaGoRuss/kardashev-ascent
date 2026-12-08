@@ -112,7 +112,8 @@ namespace KardashevAscent.Presentation.Stellar
             double f = s.CapturedShare;
             // the star dims and reddens as the swarm takes its light (the infrared excess)
             Color sun = StarColor.FromTemperature(5772.0);
-            Color c = Color.Lerp(sun, new Color(1f, 0.35f, 0.15f), (float)f) * (float)(1.0 - f);
+            // never black: a fully wrapped star still shows as a dim deep-red infrared glow
+            Color c = Color.Lerp(sun, new Color(0.9f, 0.18f, 0.08f), (float)f) * (float)StellarControls.StarBrightness(f);
             c.a = 1f;
             starMat.color = c;
             homeMat.color = new Color(0.35f, 0.6f, 1f) * (float)s.HomeInsolationFactor + new Color(0f, 0f, 0f, 1f);
@@ -123,7 +124,9 @@ namespace KardashevAscent.Presentation.Stellar
             source.localPosition = new Vector3(Mathf.Cos(angle * 4.15f) * rs, 0f, Mathf.Sin(angle * 4.15f) * rs);
             home.localPosition = new Vector3(Mathf.Cos(angle) * rh, 0f, Mathf.Sin(angle) * rh);
             SetRadius(swarmRing, Radius(s.SwarmOrbitM));
-            Color ring = s.HotWarning ? new Color(1f, 0.47f, 0.41f) : new Color(1f, 0.78f, 0.36f);
+            // the collectors re-emit what they catch as heat: a faint warm glow that grows with f
+            Color ring = s.HotWarning ? new Color(1f, 0.47f, 0.41f) : Color.Lerp(new Color(1f, 0.78f, 0.36f), new Color(1f, 0.5f, 0.25f), (float)f);
+            swarmRing.widthMultiplier = 0.7f + 1.3f * (float)f;
             ring.a = Mathf.Clamp(0.08f + 0.92f * (float)f / (float)StellarStage.DysonShare, 0.08f, 1f);
             swarmRing.startColor = swarmRing.endColor = ring;
         }

@@ -41,5 +41,22 @@ namespace KardashevAscent.Simulation.Tests.Stellar
             Assert.IsNull(StellarControls.FromJson("not a save"));
             Assert.IsNull(StellarControls.FromJson(json.Replace("\"Version\": 1", "\"Version\": 2")));
         }
+
+        [Test]
+        public void PauseStopsTheClock_AndKeepsTheSpeed()
+        {
+            Assert.AreEqual(0.0, StellarControls.YearsThisFrame(3, 0.1, paused: true));
+            Assert.AreEqual(StellarControls.YearsThisFrame(3, 0.1), StellarControls.YearsThisFrame(3, 0.1, paused: false));
+            Assert.Greater(StellarControls.YearsThisFrame(3, 0.1, paused: false), 0.0);
+        }
+
+        [Test]
+        public void StarNeverGoesBlack_FloorAtAFaintGlow()
+        {
+            Assert.AreEqual(1.0, StellarControls.StarBrightness(0.0), 1e-12);
+            Assert.AreEqual(0.7, StellarControls.StarBrightness(0.3), 1e-12);
+            Assert.AreEqual(StellarControls.StarGlowFloor, StellarControls.StarBrightness(1.0), 1e-12);
+            Assert.AreEqual(StellarControls.StarGlowFloor, StellarControls.StarBrightness(1.5), 1e-12);
+        }
     }
 }

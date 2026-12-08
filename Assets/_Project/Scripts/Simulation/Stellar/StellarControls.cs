@@ -23,6 +23,20 @@ namespace KardashevAscent.Simulation.Stellar
         public static double YearsThisFrame(int speedIndex, double realSeconds) =>
             YearsPerSecond[ClampSpeed(speedIndex)] * Math.Max(0.0, Math.Min(MaxFrameSeconds, realSeconds));
 
+        /// <summary>Years to step this frame: none while paused (a menu is open), else the chosen speed. The speed choice is kept, so Resume restores it.</summary>
+        public static double YearsThisFrame(int speedIndex, double realSeconds, bool paused) =>
+            paused ? 0.0 : YearsThisFrame(speedIndex, realSeconds);
+
+        /// <summary>Lowest star brightness: even fully wrapped, the swarm re-emits the light as a dim deep-red infrared glow.</summary>
+        public const double StarGlowFloor = 0.15;
+
+        /// <summary>Star brightness as seen from outside: 1 − f, never below <see cref="StarGlowFloor"/>.</summary>
+        public static double StarBrightness(double capturedShare) =>
+            Math.Max(StarGlowFloor, 1.0 - Math.Max(0.0, Math.Min(1.0, capturedShare)));
+
+        /// <summary>True once the source body has nothing left to mine.</summary>
+        public static bool SourceMinedOut(StellarStage s) => s.SourceLeftKg <= 0.0;
+
         /// <summary>The swarm orbit slider (AU) to metres, kept in its range.</summary>
         public static double OrbitMFromAu(double au) => Math.Max(MinOrbitAu, Math.Min(MaxOrbitAu, au)) * SolarConstants.AstronomicalUnit;
         public static double AuFromOrbitM(double m) => m / SolarConstants.AstronomicalUnit;
