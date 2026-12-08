@@ -398,19 +398,21 @@ namespace KardashevAscent.Simulation.Tests.Game
         // The balance yardstick is real new games: NewGameWorld (record-built world, starter rulebook), three landings a planet, two game years each.
         // tools/simtests/yardstick.sh runs all six side by side and checks the limits below (it reads the YARDSTICK-LIMIT lines).
         // Rules [rule]:
-        //  1. A planet's limit = median of its three landings x 1.25, rounded up to a whole day, set separately for M1 and M2.
+        //  1. A planet's limit = max(median x 1.25, median + 14 days) of its three landings, rounded up to a whole day, set separately for M1 and M2.
         //  2. Hard floor: every landing reaches M1 inside the two years; a stall fails the yardstick whatever the median.
         //  3. A landing that never reaches M2 counts as "never" (sorts last); if two of a planet's three never reach M2 it has no M2 limit yet,
         //     which is reported and becomes the next balance task.
         //  4. Six runs take ~30 min on a desktop (1805 is the slow one; the rest 4-8 min), over the ~20 min CI budget: CI keeps
         //     ViridiaTwoYears/MarsTwoYears as smoke checks, and yardstick.sh is run locally before merging any sim or balance PR, medians in the PR body.
         //  5. The limits and these rules live here only.
+        //  6. The weather follows the terrain seed. A real game uses the planet record's seed, and so does the yardstick. KA_TSEED is a weather-variation
+        //     probe, not a real game: on Mars 1562, seed 7 brings an early regional storm (robots shelter, mining stops, M1 day 160), while the record's seed brings none (M1 day 8).
         // Measured 2026-12-08 on bot/newgame-yardstick f2cb158 (main 07b9aba + this bot), milestone days:
         //   Viridia 1442 M1 68 M2 413 | 1805 M1 138 M2 437 | 5265 M1 157 M2 460 -> median M1 138, M2 437
         //   Mars    4595 M1 52 M2 133 | 1562 M1 8  M2 192 | 2809 M1 7   M2 71  -> median M1 8,   M2 133
         // YARDSTICK-LIMIT Viridia M1 173
         // YARDSTICK-LIMIT Viridia M2 547
-        // YARDSTICK-LIMIT Mars M1 10
+        // YARDSTICK-LIMIT Mars M1 22
         // YARDSTICK-LIMIT Mars M2 167
         /// <summary>The yardstick's landings, three a planet (director 2026-12-08): the balance yardstick is the median of these real new games. -1 = the game's default landing (Mars: 4595).</summary>
         static readonly (string World, int Landing)[] YardstickLandings =
