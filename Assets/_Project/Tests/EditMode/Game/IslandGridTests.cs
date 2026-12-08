@@ -26,6 +26,19 @@ namespace KardashevAscent.Simulation.Tests.Game
         }
 
         [Test]
+        public void PanelsOffTheColonyGrid_ShowAsStrandedGeneration_WithAWarning()
+        {
+            var (sim, far) = Wired();
+            sim.Tick(24.0);
+            Assert.AreEqual(0.0, sim.StrandedGenerationW, 1e-9, "nothing stands off the grid yet");
+            Assert.IsNull(sim.StrandedGenerationWarning());
+            for (int s = 0; s < 6; s++) { sim.PlacePanel(far, s, 0.35, Math.PI); sim.PlaceBuildingWire(far, s); }
+            sim.Tick(24.0);
+            Assert.Greater(sim.StrandedGenerationW, 0.0, "the island's panels make power the colony never sees");
+            StringAssert.StartsWith("Not connected", sim.StrandedGenerationWarning());
+        }
+
+        [Test]
         public void AStationCannotBeBuiltOffTheGrid_UntilASourceStandsThere()
         {
             var (sim, far) = Wired();

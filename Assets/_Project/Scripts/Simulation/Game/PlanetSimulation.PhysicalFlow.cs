@@ -25,7 +25,12 @@ namespace KardashevAscent.Simulation.Game
         public const double HighLineRatingA = 3000.0;
         /// <summary>One 500 mm2 copper conductor (candidate, TBD).</summary>
         static readonly CableSpec PlainLineSpec = CableSpec.FromSquareMillimetres("Copper 500 mm2, 33 kV", ConductorMaterial.Copper, 500.0, 1, PlainLineRatingA);
-        static readonly CableSpec HighLineSpec = CableSpec.FromSquareMillimetres("Copper 500 mm2, 500 kV", ConductorMaterial.Copper, 500.0, 1, HighLineRatingA);
+        /// <summary>
+        /// A bundle of four 500 mm2 copper sub-conductors (2026-12-09; was one 500 mm2, which ran near 220 C at its 3 000 A nameplate in Earth air and failed within days).
+        /// Extra-high-voltage lines carry their current in bundles of two to four sub-conductors per phase [recalled: Kiessling et al., Overhead Power Lines, Springer 2003; TBD].
+        /// At 3 000 A the bundle makes about 99 W/m, under the 120 W/m that keeps it at 90 C in 30 C Earth air.
+        /// </summary>
+        static readonly CableSpec HighLineSpec = CableSpec.FromSquareMillimetres("Copper 4 x 500 mm2 bundle, 500 kV", ConductorMaterial.Copper, 2000.0, 1, HighLineRatingA);
 
         FlowBranch[] lastBranches = Array.Empty<FlowBranch>();
         Dictionary<int, int> lastIndex = new Dictionary<int, int>();
@@ -103,7 +108,7 @@ namespace KardashevAscent.Simulation.Game
                 double ratio = PlainLineVolts / fe.Volts;
                 // Per-unit on the plain-line base: resistance scales with (Vbase/V)^2, current with V/Vbase.
                 // n parallel circuits: resistances in parallel (R/n), ratings add (n x rating)
-                branches[e] = new FlowBranch(index[fe.A], index[fe.B], spec.ResistanceOhm(lengthM, CableCelsius(fe.A, fe.B)) * ratio * ratio / fe.Circuits, spec.RatingA * KindRatingFactor(fe.Kind) * fe.Volts / PlainLineVolts * designShare * fe.Circuits);
+                branches[e] = new FlowBranch(index[fe.A], index[fe.B], spec.ResistanceOhm(lengthM, CableCelsius(fe.A, fe.B)) * ratio * ratio / fe.Circuits, spec.RatingA * LineAmpacityShare(fe.A, fe.B, fe.Kind) * KindRatingFactor(fe.Kind) * fe.Volts / PlainLineVolts * designShare * fe.Circuits);
             }
 
             int slack = index[BaseTileId];

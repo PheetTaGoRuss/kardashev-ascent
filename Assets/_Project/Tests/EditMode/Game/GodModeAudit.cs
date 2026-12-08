@@ -98,19 +98,26 @@ namespace KardashevAscent.Simulation.Tests.Game
                     Lap("build");
                 }
                 Lap("districts");
-                // Districts once they open: one on any powered land tile no District reaches yet (4 a day), freeing its slots by taking panels down;
-                // every District grows into a Metropolis once those open
+                // Districts once they open: at the centre of each panel farm no District reaches yet (4 a day), freeing slots by taking panels down;
+                // every District grows into a Metropolis once those open (M6)
                 if (sim.KnowledgeBlocker(BuildingType.District) == null)
                 {
-                    // asked once (each placement dirties the flow, and asking again solves the whole grid): powered tiles no District reaches
-                    var open = land.Where(t => sim.IsPowered(t) && !sim.DistrictServing(t, out _, out _)).ToList();
-                    var near = new HashSet<int>();   // within a District's radius of one placed today, by tile hops
+                    // asked once (each placement dirties the flow, and asking again solves the whole grid): panel tiles on the grid no District reaches
+                    var open = new HashSet<int>(land.Where(t => sim.IsPowered(t) && HasPanel(sim, t) && !sim.DistrictServing(t, out _, out _)));
+                    var balls = new Dictionary<int, List<int>>();
+                    List<int> Ball(int c)   // the tiles within a District's radius, by tile hops
+                    {
+                        if (balls.TryGetValue(c, out var b)) return b;
+                        var seen = new HashSet<int> { c }; var frontier = new List<int> { c };
+                        for (int h = 0; h < PlanetSimulation.DistrictRadius; h++) frontier = frontier.SelectMany(x => sphere.Neighbors[x]).Where(seen.Add).ToList();
+                        return balls[c] = seen.ToList();
+                    }
                     int placedDistricts = 0;
                     using (sim.BatchPlacement())
-                    foreach (int t in open)
+                    while (placedDistricts < 4 && open.Count > 0)
                     {
-                        if (placedDistricts >= 4) break;
-                        if (near.Contains(t)) continue;
+                        // the centre of a farm: the open tile whose radius takes in the most open panel tiles
+                        int t = open.OrderByDescending(c => Ball(c).Count(open.Contains)).ThenBy(c => c).First();
                         bool ok = Enumerable.Range(0, sim.SlotCount(t)).Any(s => sim.PlaceDistrict(t, s));
                         if (!ok)
                         {
@@ -118,11 +125,9 @@ namespace KardashevAscent.Simulation.Tests.Game
                             for (int s = 0; s < sim.SlotCount(t) && freed < 8; s++) if (sim.GetBuilding(t, s) == BuildingType.SolarPanel && sim.RemovePanel(t, s)) freed++;
                             ok = Enumerable.Range(0, sim.SlotCount(t)).Any(s => sim.PlaceDistrict(t, s));
                         }
-                        if (!ok) continue;
+                        if (!ok) { open.Remove(t); continue; }
                         placedDistricts++;
-                        var frontier = new List<int> { t }; near.Add(t);
-                        for (int h = 0; h < PlanetSimulation.DistrictRadius; h++)
-                            frontier = frontier.SelectMany(x => sphere.Neighbors[x]).Where(near.Add).ToList();
+                        foreach (int x in Ball(t)) open.Remove(x);
                     }
                     if (placedDistricts > 0) sim.WireAllBuildings();
                 }
@@ -142,8 +147,10 @@ namespace KardashevAscent.Simulation.Tests.Game
                         if (sim.PlaceBattery(t, s)) placedBatteries++;
                     }
                 }
+                Trace(sim, day, "wire");
                 Lap("wire");
                 sim.WireAllBuildings();   // in the wired grid a building works once it is wired to its tile (what Skip does at landing)
+                Trace(sim, day, "hv");
                 Lap("hv");
                 // thin lines: once high voltage is open, upgrade every plain link between powered tiles (a god's grid: 400 a day at most), freeing a slot
                 // by taking a panel down where the tile is full
@@ -169,6 +176,7 @@ namespace KardashevAscent.Simulation.Tests.Game
                     }
                     if (upgraded == 0 && failed > 0) issues.Add($"d{day}: {failed} plain links could not take a high-voltage line");
                 }
+                Trace(sim, day, "circuits");
                 Lap("circuits");
                 // still too thin: a second, third and fourth high-voltage circuit on every overloaded high-voltage link (rule B; 200 a day at most)
                 if (sim.KnowledgeBlocker(BuildingType.HighVoltageLine) == null && sim.LinesTooThinWarning() != null)
@@ -191,14 +199,25 @@ namespace KardashevAscent.Simulation.Tests.Game
                     }
                     if (added == 0 && refused > 0) issues.Add($"d{day}: {refused} overloaded links could not take another circuit");
                 }
+                Trace(sim, day, "tick");
                 Lap("tick");
                 sim.Tick(24.0);
+                Trace(sim, day, "check");
                 Lap("check");
                 Check(sim, day, issues);
                 for (int m = 1; m <= sim.MilestonesReached && m <= 10; m++)
                     if (reached[m] < 0) { reached[m] = day; at[m] = $"{Snapshot(sim)}, {sim.WireLinks().Count()} links, {(wall.Elapsed.TotalSeconds - dayStartS):F1} s for that day"; issues.AddRange(SaveRoundTrip(sim, world, m)); }
                 if (wall.Elapsed.TotalMinutes > double.Parse(Environment.GetEnvironmentVariable("KA_AUDITMIN") ?? "12")) { stuck = $"wall-clock cap at day {day}"; break; }
             }
+            // one game tick as the runner steps it (0.25 h chunks inside a 25 ms frame budget), on the colony as it stands at the end
+            var whole = SimProfile.Seconds().ToList();
+            SimProfile.Reset();
+            var tickWatch = System.Diagnostics.Stopwatch.StartNew();
+            for (int i = 0; i < 8; i++) sim.Tick(0.25);
+            report.Add($"{world}: one 0.25 h tick at day {day} costs {tickWatch.Elapsed.TotalMilliseconds / 8.0:F1} ms (runner budget 25 ms per frame)"
+                + (SimProfile.On ? "; per tick: " + string.Join(", ", SimProfile.Seconds().OrderByDescending(kv => kv.Value).Take(8).Select(kv => $"{kv.Key} {kv.Value * 1000.0 / 8.0:0.0} ms")) : ""));
+            SimProfile.Reset();
+            foreach (var kv in whole) SimProfile.Stop(kv.Key, System.Diagnostics.Stopwatch.GetTimestamp() - (long)(kv.Value * System.Diagnostics.Stopwatch.Frequency));
             int next = sim.MilestonesReached + 1;
             if (sim.MilestonesReached < 10)
                 stuck ??= $"day cap {maxDays}";
@@ -231,6 +250,8 @@ namespace KardashevAscent.Simulation.Tests.Game
             return $"{ds.Count} districts ({ds.Count(d => d.Metropolis)} metro), {CountPanels(sim)} panels, {(built == 0 ? 0.0 : 100.0 * covered / built):0}% of {built} built tiles in a radius, district use {sim.DistrictServedW:0.###e0} W";
         }
 
+        static bool HasPanel(PlanetSimulation sim, int t) => Enumerable.Range(0, sim.SlotCount(t)).Any(s => sim.GetBuilding(t, s) == BuildingType.SolarPanel);
+
         static int CountPanels(PlanetSimulation sim)
         {
             int n = 0;
@@ -240,7 +261,33 @@ namespace KardashevAscent.Simulation.Tests.Game
 
         static string Why(PlanetSimulation sim) =>
             $"thin lines: {sim.LinesTooThinWarning() ?? "none"}; generation {sim.GenerationW:0.###e0} W, demand {sim.DemandW:0.###e0} W, panel tier {PanelTiers.All[sim.PanelTier].Name}; "
-            + $"links {sim.WireLinks().Count(l => !l.HighVoltage)} plain / {sim.WireLinks().Count(l => l.HighVoltage)} HV, worst tile {sim.ThinLinesTile} carries {sim.LineFlowW(sim.ThinLinesTile):0.###e0} of {sim.LineCapacityW(sim.ThinLinesTile):0.###e0} W";
+            + $"links {sim.WireLinks().Count(l => !l.HighVoltage)} plain / {sim.WireLinks().Count(l => l.HighVoltage)} HV, worst tile {sim.ThinLinesTile} carries {sim.LineFlowW(sim.ThinLinesTile):0.###e0} of {sim.LineCapacityW(sim.ThinLinesTile):0.###e0} W; "
+            + Stranded(sim);
+
+        static readonly bool tracing = Environment.GetEnvironmentVariable("KA_AUDITTRACE") == "1";
+        static int lastIsland = -1;
+        /// <summary>KA_AUDITTRACE=1: print the step after which panels first end up off the lander grid.</summary>
+        static void Trace(PlanetSimulation sim, int day, string before)
+        {
+            if (!tracing) return;
+            int n = 0;
+            for (int t = 0; t < sim.TileCount; t++)
+                if (sim.IsOnElectricalIsland(t)) n += Enumerable.Range(0, sim.SlotCount(t)).Count(s => sim.GetBuilding(t, s) == BuildingType.SolarPanel);
+            if (n != lastIsland) TestContext.Progress.WriteLine($"trace d{day} before {before}: {n} island panels, {sim.ElectricalNetworkCount} networks, {sim.WireLinks().Count(l => l.HighVoltage)} HV");
+            lastIsland = n;
+        }
+
+        /// <summary>Where generation that never counts goes: panel tiles off the lander grid, curtailed power, and what the colony's demand chases.</summary>
+        static string Stranded(PlanetSimulation sim)
+        {
+            int islandTiles = 0, islandPanels = 0;
+            for (int t = 0; t < sim.TileCount; t++)
+            {
+                int p = Enumerable.Range(0, sim.SlotCount(t)).Count(s => sim.GetBuilding(t, s) == BuildingType.SolarPanel);
+                if (p > 0 && sim.IsOnElectricalIsland(t)) { islandTiles++; islandPanels += p; }
+            }
+            return $"stranded: {islandPanels} panels on {islandTiles} island tiles ({sim.StrandedGenerationW:0.###e0} W, warning: {sim.StrandedGenerationWarning() ?? "none"}), curtailed {sim.CurtailedW:0.###e0} W, colony day-average generation {sim.Colony.AverageGenerationW:0.###e0} W, demand target {sim.Colony.TargetW:0.###e0} W, {sim.ElectricalNetworkCount} networks";
+        }
 
         static void Check(PlanetSimulation sim, int day, List<string> issues)
         {

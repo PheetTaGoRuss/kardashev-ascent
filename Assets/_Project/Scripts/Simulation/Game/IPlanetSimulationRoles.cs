@@ -623,6 +623,10 @@ namespace KardashevAscent.Simulation.Game
         double CableThermalShare { get; }
         /// <summary>"Lines too thin" text when over the last whole day more than 5 % of what the generators make could not get through the lines, else null.</summary>
         string LinesTooThinWarning();
+        /// <summary>Generation off the colony grid (on islands, which no District serves), W: the peak of the last whole day and of today.</summary>
+        double StrandedGenerationW { get; }
+        /// <summary>"Not connected" text when more than 5 % of the generation stands off the colony grid, else null.</summary>
+        string StrandedGenerationWarning();
         /// <summary>Share of their real output solar panels deliver while values are unknown (a safety margin).</summary>
         double SolarDesignShare { get; }
         /// <summary>Share of battery capacity in use until the surface temperature is known.</summary>

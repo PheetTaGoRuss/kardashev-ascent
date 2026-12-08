@@ -171,6 +171,7 @@ namespace KardashevAscent.Simulation.Game
             Grid.Battery.UsableShare = BatteryUsableShare;   // a margin until the surface temperature is known
             // Chargers on an island are served from the island's own sources, before the lander grid is stepped.
             long pti = SimProfile.Start(); var islandOffers = ServeIslands(dt, out double islandGenW, out double islandServedW, out double islandCurtailedW); SimProfile.Stop("ServeIslands", pti);
+            TrackStranded(islandGenW);   // the warning for generation off the colony grid
             Upkeep.SplitDockOverflow(Workforce, Grid.RtgPowerW(TimeHours / Rtg.HoursPerYear));   // what the RTGs cannot give the landing-tile dock is asked of the grid (D6 split)
             long ptg = SimProfile.Start();
             double generated = ComputeGeneration();
@@ -297,6 +298,34 @@ namespace KardashevAscent.Simulation.Game
             return $"Lines too thin: about {mw:0.#} MW of power can't reach the colony." + (worst >= 0 ? $" Build a high-voltage line on tile {worst}" + (HasFreeSlotFor(BuildingType.HighVoltageLine, worst) ? "." : " (free one slot there first).") : " Build high-voltage lines on the trunk.");
         }
 
+
+        /// <summary>
+        /// Generation off the colony grid (2026-12-09, the Mars strand): the sources on islands, which no District serves either (Districts sit on the lander grid).
+        /// The colony's demand chases only what reaches it, so this power never even shows up as demand. Taken as the peak of the last whole day and of today,
+        /// so the night does not hide it. A readout only: not saved (it is back within a day of loading).
+        /// </summary>
+        public double StrandedGenerationW => Math.Max(strandedPeakToday, strandedPeakYesterday);
+        double strandedPeakToday, strandedPeakYesterday;
+        long strandedDay = -1;
+
+        void TrackStranded(double islandGenerationW)
+        {
+            long dayIndex = (long)Math.Floor(TimeHours / Math.Max(1.0, Colony.DayHours));
+            if (dayIndex != strandedDay) { if (strandedDay >= 0) strandedPeakYesterday = strandedPeakToday; strandedPeakToday = 0.0; strandedDay = dayIndex; }
+            strandedPeakToday = Math.Max(strandedPeakToday, WiredGrid ? islandGenerationW : 0.0);
+        }
+
+        /// <summary>Share of the generation off the colony grid above which the warning shows. Game rule, TBD.</summary>
+        public const double StrandedWarnShare = 0.05;
+
+        /// <summary>"Not connected" text when more than 5 % of the generation stands off the colony grid, else null.</summary>
+        public string StrandedGenerationWarning()
+        {
+            double w = StrandedGenerationW;
+            if (!WiredGrid || w <= 1000.0 || w <= StrandedWarnShare * (w + GenerationW)) return null;
+            string power = w >= 1e9 ? $"{w / 1e9:0.#} GW" : w >= 1e6 ? $"{w / 1e6:0.#} MW" : $"{w / 1e3:0} kW";
+            return $"Not connected: about {power} of generation reaches neither the colony nor any District. Wire those farms to the colony grid.";
+        }
 
         /// <summary>Highest milestone reached so far (0–10; 10 is this planet's Type I target).</summary>
         public int MilestonesReached { get; private set; }

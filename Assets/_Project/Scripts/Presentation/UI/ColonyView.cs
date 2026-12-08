@@ -190,17 +190,21 @@ namespace KardashevAscent.Presentation.UI
                 Refresh(sim);
         }
 
+        /// <summary>The grid warnings shown together, one per line (null when there are none).</summary>
+        internal static string JoinWarnings(string a, string b) => a == null ? b : b == null ? a : a + System.Environment.NewLine + b;
+
         void Refresh(IPlanetSimulation sim)
         {
             double dayHours = sim.DayLengthHours > 0.0 ? sim.DayLengthHours : 24.0;
             int day = (int)(sim.TimeHours / dayHours) + 1;
             subtitle.text = $"Day {day} since landing · {toggleKey}: close";
 
-            string thin = sim.LinesTooThinWarning();
+            string thin = JoinWarnings(sim.LinesTooThinWarning(), sim.StrandedGenerationWarning());
             if (thinLinesText != null) { thinLinesText.text = thin ?? ""; thinLinesText.style.display = thin != null ? DisplayStyle.Flex : DisplayStyle.None; }
 
             demand.text = Format.Power(sim.DemandW);
-            demandCaption.text = $"target {Format.Power(sim.DemandTargetW)}";
+            // demand chases only the power that reaches the colony: show what stands off the grid, so the player sees power that never becomes demand
+            demandCaption.text = $"target {Format.Power(sim.DemandTargetW)}" + (sim.StrandedGenerationW > 1000.0 ? $" · {Format.Power(sim.StrandedGenerationW)} made off the grid" : "");
 
             if (sim.IsColonyGrowing)
             {

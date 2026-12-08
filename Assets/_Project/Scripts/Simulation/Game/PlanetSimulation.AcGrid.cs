@@ -225,7 +225,7 @@ namespace KardashevAscent.Simulation.Game
                 var edge = (Math.Min(l.A, l.B), Math.Max(l.A, l.B));
                 int n = (circuitsOfKind.TryGetValue((edge, l.Kind), out int had) ? had : 0) + 1;
                 circuitsOfKind[(edge, l.Kind)] = n;
-                double cap = KindCapacityW(l.Kind) * n;
+                double cap = KindCapacityW(l.Kind) * LineAmpacityShare(l.A, l.B, l.Kind) * n;   // thermal ampacity in the link's own air
                 if (!edgeCapacity.TryGetValue(edge, out double have) || cap > have)
                 {
                     edgeCapacity[edge] = cap;

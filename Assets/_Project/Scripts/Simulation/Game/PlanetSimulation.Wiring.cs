@@ -168,8 +168,9 @@ namespace KardashevAscent.Simulation.Game
             highEdges.Clear();
             var adjacent = new Dictionary<int, List<int>>();
             var circuitsOfKind = new Dictionary<((int, int), bool), int>();
+            var capacityOfKind = new Dictionary<((int, int), bool), double>();
             edgeCircuits.Clear();
-            void AddLink(int a, int b, double capacity)
+            void AddLink(int a, int b, double capacity, bool high)
             {
                 if (!adjacent.TryGetValue(a, out List<int> la)) adjacent[a] = la = new List<int>();
                 if (!adjacent.TryGetValue(b, out List<int> lb)) adjacent[b] = lb = new List<int>();
@@ -177,14 +178,17 @@ namespace KardashevAscent.Simulation.Game
                 if (!lb.Contains(a)) lb.Add(a);
                 var edge = (Math.Min(a, b), Math.Max(a, b));
                 // parallel circuits of one kind add up (rule B); of two kinds on one link the stronger set carries the flow, as before
-                var kindKey = (edge, capacity >= LineCapacityHighW);
+                var kindKey = (edge, high);
                 int n = (circuitsOfKind.TryGetValue(kindKey, out int had) ? had : 0) + 1;
                 circuitsOfKind[kindKey] = n;
-                if (!edgeCapacity.TryGetValue(edge, out double c) || capacity * n > c) { edgeCapacity[edge] = capacity * n; edgeCircuits[edge] = n; }
+                double total = (capacityOfKind.TryGetValue(kindKey, out double sum) ? sum : 0.0) + capacity;
+                capacityOfKind[kindKey] = total;
+                if (!edgeCapacity.TryGetValue(edge, out double c) || total > c) { edgeCapacity[edge] = total; edgeCircuits[edge] = n; }
             }
-            foreach (var key in powerLines) if (HasFinishedLine(key) && LineWorks(key) && linkTargets.TryGetValue(key, out int to)) AddLink(key.Tile, to, LineCapacityPlainW);
-            foreach (var key in highVoltageLines) if (HasFinishedLine(key) && LineWorks(key) && linkTargets.TryGetValue(key, out int to)) AddLink(key.Tile, to, LineCapacityHighW);
-            foreach (var kv in circuitsOfKind) if (kv.Key.Item2 && edgeCapacity[kv.Key.Item1] <= LineCapacityHighW * kv.Value + 1e-6) highEdges.Add(kv.Key.Item1);
+            // each line carries what it may in its own air (thermal ampacity), never more than its nameplate
+            foreach (var key in powerLines) if (HasFinishedLine(key) && LineWorks(key) && linkTargets.TryGetValue(key, out int to)) AddLink(key.Tile, to, LineCapacityPlainW * LineAmpacityShare(key.Tile, to, LineKind.Plain), false);
+            foreach (var key in highVoltageLines) if (HasFinishedLine(key) && LineWorks(key) && linkTargets.TryGetValue(key, out int to)) AddLink(key.Tile, to, LineCapacityHighW * LineAmpacityShare(key.Tile, to, LineKind.High), true);
+            foreach (var kv in circuitsOfKind) if (kv.Key.Item2 && edgeCapacity[kv.Key.Item1] <= capacityOfKind[kv.Key] + 1e-6) highEdges.Add(kv.Key.Item1);
             if (AcActive)
             {
                 // AC in the colony: the reach goes through the media (DC, AC 33 kV, AC 500 kV) and the converters between them.
