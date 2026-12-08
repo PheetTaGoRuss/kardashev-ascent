@@ -161,6 +161,38 @@ namespace KardashevAscent.Tests.Electrical
             StringAssert.Contains("slack", res.Diagnostics[0]);
         }
         [Test]
+        public void EnvelopeCholesky_SolvesAMeshLikeTheDenseOne_AndRefusesADisconnectedPart()
+        {
+            // a 12 x 9 grid of nodes with a few long cross links, tied to ground at the corner: a conductance matrix like the planet grid's
+            int w = 12, h = 9, n = w * h;
+            var diag = new double[n];
+            var off = new Dictionary<(int, int), double>();
+            var dense = new double[n, n];
+            var rng = new Random(3);
+            void Link(int a, int b, double g)
+            {
+                diag[a] += g; diag[b] += g; dense[a, a] += g; dense[b, b] += g;
+                var key = a > b ? (a, b) : (b, a);
+                off[key] = (off.TryGetValue(key, out double o) ? o : 0.0) - g; dense[a, b] -= g; dense[b, a] -= g;
+            }
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    int i = y * w + x;
+                    if (x + 1 < w) Link(i, i + 1, 0.5 + rng.NextDouble());
+                    if (y + 1 < h) Link(i, i + w, 0.5 + rng.NextDouble());
+                }
+            Link(3, 90, 0.2); Link(17, 101, 0.3);
+            diag[0] += 2.0; dense[0, 0] += 2.0;
+            var b = new double[n];
+            for (int i = 0; i < n; i++) b[i] = rng.NextDouble() - 0.3;
+            double[] got = EnvelopeSpd.Factor(n, diag, off).Solve(b), want = DenseSpd.Solve(DenseSpd.Factor(dense, n), b, n);
+            for (int i = 0; i < n; i++) Assert.AreEqual(want[i], got[i], 1e-9 * Math.Max(1.0, Math.Abs(want[i])), $"node {i}");
+            diag[0] -= 2.0;   // nothing ties it to ground: singular
+            Assert.IsNull(EnvelopeSpd.Factor(n, diag, off));
+        }
+
+        [Test]
         public void SolveSingle_MatchesTheIterativeSolve_ForOneGeneratorOnAMesh()
         {
             // a 6-node mesh with a loop and a spur, slack at node 0; each node alone at small and large power

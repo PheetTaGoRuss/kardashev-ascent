@@ -113,7 +113,7 @@ namespace KardashevAscent.Presentation.UI
                 hint.text = "This colony does not use the wired grid, so there is nothing to wire.";
                 return;
             }
-            string thin = s.LinesTooThinWarning();
+            string thin = ColonyView.JoinWarnings(s.LinesTooThinWarning(), s.StrandedGenerationWarning());
             thinWarning.text = thin ?? "";
             thinWarning.style.display = thin != null ? DisplayStyle.Flex : DisplayStyle.None;
             Layout();
