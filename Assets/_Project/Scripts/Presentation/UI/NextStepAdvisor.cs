@@ -13,7 +13,7 @@ namespace KardashevAscent.Presentation.UI
     /// that runs an action the game already has (the tile panel's Survey and Mine buttons, the Guide, selecting the base tile). It sends
     /// no new commands. Presentation only; it reads the public simulation API. The hint box asks it at most once per game hour or when
     /// the selection changes (see <see cref="HintsView"/>), never every frame.
-    /// Rules, in order: (S0) a brownout now (storage or panels), (S1) buildings not wired, (S2) orders that can't start, (S3) a building site no load can reach, (S3b) sites short of a material (see <see cref="SitesShortAdvice"/>; it silences S4 and the panel and battery advice while it applies), (S4) a day of mostly wasted solar before the milestone is met; then (a) robots idle and the home ground not surveyed, (b) robots idle and an ore there to mine, (c) a solar panel
+    /// Rules, in order: (S0) a brownout now (storage or panels; while 2+ battery yards wait for lithium or sodium, never another yard: the supply step that pays them), (S1) buildings not wired, (S2) orders that can't start, (S3) a building site no load can reach, (S3b) sites short of a material (see <see cref="SitesShortAdvice"/>; it silences S4 and the panel and battery advice while it applies), (S4) a day of mostly wasted solar before the milestone is met; then (a) robots idle and the home ground not surveyed, (b) robots idle and an ore there to mine, (c) a solar panel
     /// can't be afforded, (d) panels stand but the latitude is not measured, (e) build more panels toward the next milestone.
     /// </summary>
     public static class NextStepAdvisor
@@ -78,6 +78,7 @@ namespace KardashevAscent.Presentation.UI
             // a button only where it can succeed
             if (!FreeSpot(sim, BuildingType.SolarPanel, out _, out _)) buildPanels = allPanels = null;
             if (!FreeSpot(sim, BuildingType.Battery, out _, out _)) showStorage = null;
+            if (YardsCapped(sim)) showStorage = null;   // r24: no new battery yard while 2+ yards wait for lithium or sodium
             Advice a = EvaluateRules(sim, selectedTile, select, showStorage, showSolar, measureLatitude, buildPanels, showWorkshop, showBuild, out bool afterStall);
             if (!BrownoutNow(sim) && sim.MilestonesReached >= 1 && sim.MilestonesReached < 10)
                 return UnwiredAdvice(sim) is Advice wireFirst && wireFirst.ButtonLabel != "Grid" ? WithLineCancel(sim, wireFirst) : WithLineCancel(sim, MilestoneCard(sim, a, showStorage, allPanels, select));
@@ -410,7 +411,7 @@ namespace KardashevAscent.Presentation.UI
                                     Action buildPanels, Action showWorkshop, Action<BuildingType> showBuild, out bool afterStall)
         {
             afterStall = false;
-            Advice dark = BrownoutAdvice(sim, showStorage, showSolar);
+            Advice dark = BrownoutAdvice(sim, showStorage, showSolar, select);
             if (dark != null)
                 return dark;
             int home = sim.BaseTileId;
@@ -1039,11 +1040,33 @@ namespace KardashevAscent.Presentation.UI
                 : "Brownout: the colony needs more power than it makes. Build solar panels.";
         }
 
-        static Advice BrownoutAdvice(IPlanetSimulation sim, Action showStorage, Action showSolar)
+        /// <summary>Battery yard sites unfinished and still owing lithium (or its sodium) at or above which no new yard is advised (r24).</summary>
+        public const int YardCap = 2;
+
+        /// <summary>Battery yard sites that are unfinished and still owe lithium (paid with lithium or its sodium stand-in).</summary>
+        public static int YardsWaitingForLithium(IPlanetSimulation sim)
+        {
+            int n = 0;
+            foreach (BuildingRecord r in sim.CaptureState().Buildings)
+                if (r.Type == BuildingType.Battery && r.UnderConstruction && sim.ConstructionRemainingAt(r.Tile, r.Slot)[Material.Lithium] > 1e-9) n++;
+            return n;
+        }
+
+        /// <summary>True while <see cref="YardCap"/> or more yards wait for lithium or sodium: no card or button asks for another battery yard; the waiting ones get paid first.</summary>
+        public static bool YardsCapped(IPlanetSimulation sim) => YardsWaitingForLithium(sim) >= YardCap;
+
+        static Advice BrownoutAdvice(IPlanetSimulation sim, Action showStorage, Action showSolar, Action<int> select = null)
         {
             if (!BrownoutNow(sim))
                 return null;
             string text = BrownoutText(sim, out bool storage);
+            if (storage && YardsCapped(sim))
+            {
+                // the yards already ordered wait for lithium or sodium: the step is the supply that pays them, not another yard
+                YardPayableSoon(sim, out double shortLi, out double days);
+                Advice supply = YardSupply(sim, shortLi, days, select);
+                return new Advice { Text = text.Replace(" Build battery yards.", "") + "\n" + $"{YardsWaitingForLithium(sim)} battery yards already wait: " + supply.Text, ButtonLabel = supply.ButtonLabel, ButtonAction = supply.ButtonAction };
+            }
             Action act = storage ? showStorage : showSolar;
             return new Advice { Text = text, ButtonLabel = act != null ? (storage ? "Storage" : "Solar") : null, ButtonAction = act };
         }

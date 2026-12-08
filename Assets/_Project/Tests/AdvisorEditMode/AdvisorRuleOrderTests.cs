@@ -391,5 +391,51 @@ namespace KardashevAscent.AdvisorTests
         }
 
         static HexSphere Sphere(PlanetSimulation sim) => sim.Sphere;
+
+        /// <summary>r24: a storage brownout (a day that made more than it used, battery now empty) with this many battery yard sites owing lithium.</summary>
+        static PlanetSimulation StorageBrownout(int yards, double sodiumKg = 0.0)
+        {
+            var sim = NewMars();
+            BuildWorkshop(sim);
+            Empty(sim, Material.Lithium, Material.Sodium);
+            for (int i = 0; i < yards; i++) Place(sim, BuildingType.Battery, s => sim.PlaceBattery(sim.BaseTileId, s));
+            sim.Materials.Set(Material.Sodium, sodiumKg);
+            Assert.AreEqual(yards, NextStepAdvisor.YardsWaitingForLithium(sim));
+            double day = sim.DayLengthHours;
+            sim.History.Add(day, sim.TimeHours, 5e6, 1e6, 1e6, 0.0, 0.0, true);
+            sim.Grid.DemandW = 1e9;
+            sim.Grid.Step(0.0, 10.0, 0.0);
+            Assert.IsTrue(NextStepAdvisor.BrownoutNow(sim));
+            NextStepAdvisor.BrownoutText(sim, out bool storage);
+            Assert.IsTrue(storage, "a storage brownout");
+            return sim;
+        }
+
+        [Test]
+        public void TwoYardsWaitingForLithium_InABrownout_GetTheSupplyStep_NotAnotherYard()
+        {
+            var a = Card(StorageBrownout(2));
+            TestContext.WriteLine($"{a?.Text} [{a?.ButtonLabel}]");
+            Assert.AreNotEqual("Storage", a?.ButtonLabel, a?.Text);
+            StringAssert.Contains("battery yards already wait", a.Text);
+            StringAssert.Contains("sodium", a.Text);
+            StringAssert.DoesNotContain("Build battery yards", a.Text);
+        }
+
+        [Test]
+        public void OneYardWaiting_InABrownout_StillOffersStorage()
+        {
+            var a = Card(StorageBrownout(1));
+            Assert.AreEqual("Storage", a?.ButtonLabel, a?.Text);
+        }
+
+        [Test]
+        public void TwoYardsWaiting_WithSodiumForOne_StillNoNewYard()
+        {
+            var sim = StorageBrownout(2, 1000.0);
+            var a = Card(sim);
+            TestContext.WriteLine($"{a?.Text} [{a?.ButtonLabel}]");
+            Assert.AreNotEqual("Storage", a?.ButtonLabel, a?.Text);
+        }
     }
 }

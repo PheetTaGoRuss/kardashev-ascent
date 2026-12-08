@@ -305,10 +305,11 @@ namespace KardashevAscent.Presentation.UI
             if (NextStepAdvisor.BrownoutNow(sim))
             {
                 string text = NextStepAdvisor.BrownoutText(sim, out bool storage);
+                bool capped = storage && NextStepAdvisor.YardsCapped(sim);   // r24: no new yard while 2+ wait for lithium or sodium (the NEXT STEP card names the supply)
                 list.Add(new Problem
                 {
-                    Text = text, ButtonLabel = storage ? "Storage" : "Solar",
-                    Go = () => { PanelPlacer placer = FindFirstObjectByType<PanelPlacer>(); if (placer != null) placer.Mode = storage ? BuildMode.Battery : BuildMode.SolarPanel; },
+                    Text = text, ButtonLabel = capped ? null : storage ? "Storage" : "Solar",
+                    Go = capped ? (Action)null : () => { PanelPlacer placer = FindFirstObjectByType<PanelPlacer>(); if (placer != null) placer.Mode = storage ? BuildMode.Battery : BuildMode.SolarPanel; },
                 });
             }
             var unwired = new List<(int Tile, int Slot, BuildingType Type)>(sim.UnwiredBuildings());
