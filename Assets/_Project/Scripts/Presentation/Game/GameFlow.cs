@@ -274,7 +274,8 @@ namespace KardashevAscent.Presentation.Game
                 stellarBanner = new VisualElement();
                 stellarBanner.AddToClassList("panel");
                 stellarBanner.style.position = Position.Absolute;
-                stellarBanner.style.top = 120;   // below the tab bar stellarBanner.style.left = Length.Percent(50); stellarBanner.style.translate = new Translate(Length.Percent(-50), 0);
+                stellarBanner.style.top = 160;   // below the tab bar (its lower edge is at about y 155)
+                stellarBanner.style.left = Length.Percent(50); stellarBanner.style.translate = new Translate(Length.Percent(-50), 0);
                 stellarBanner.style.paddingLeft = stellarBanner.style.paddingRight = 18; stellarBanner.style.paddingTop = stellarBanner.style.paddingBottom = 12;
                 stellarBanner.style.flexDirection = FlexDirection.Row; stellarBanner.style.alignItems = Align.Center;
                 var t = new Label("Stellar stage unlocked");
