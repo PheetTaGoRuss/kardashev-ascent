@@ -219,6 +219,12 @@ namespace KardashevAscent.Tests.Electrical
             for (int i = 0; i < n; i++) b[i] = rng.NextDouble() - 0.3;
             double[] got = EnvelopeSpd.Factor(n, diag, off).Solve(b), want = DenseSpd.Solve(DenseSpd.Factor(dense, n), b, n);
             for (int i = 0; i < n; i++) Assert.AreEqual(want[i], got[i], 1e-9 * Math.Max(1.0, Math.Abs(want[i])), $"node {i}");
+            var factored = EnvelopeSpd.Factor(n, diag, off);
+            for (int node = 0; node < n; node++)
+            {
+                var e = new double[n]; e[node] = 1.0;
+                CollectionAssert.AreEqual(factored.Solve(e), factored.SolveUnit(node), $"column {node}: the same to the bit");
+            }
             diag[0] -= 2.0;   // nothing ties it to ground: singular
             Assert.IsNull(EnvelopeSpd.Factor(n, diag, off));
         }

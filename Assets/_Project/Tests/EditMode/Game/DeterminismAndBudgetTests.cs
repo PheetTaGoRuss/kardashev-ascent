@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Text;
@@ -22,6 +23,139 @@ namespace KardashevAscent.Simulation.Tests.Game
         static readonly PlanetSolarParams Earthlike = new PlanetSolarParams(
             SolarConstants.SolarLuminosity, SolarConstants.AstronomicalUnit, 0.0167, 23.44 * Math.PI / 180.0,
             282.94 * Math.PI / 180.0, 24.0, 365.256 * 24.0, 0.32, 0.3, 25.0);
+
+        /// <summary>
+        /// A wired mesh around the lander, plain lines out to three rings with full panel tiles beyond the first, so the lines overload at noon and the
+        /// curtailment loop runs many rounds. Per tick: which lines overload (exact) and the flow's numbers.
+        /// </summary>
+        static (List<string> Discrete, List<double> Values, int OverloadTicks) FlowRun(bool legacy)
+        {
+            PlanetSimulation.LegacyPathsForTests = legacy;
+            try
+            {
+                var sim = new PlanetSimulation(Sphere, Surface, Earthlike) { WiredGrid = true };
+                sim.Debug.FreeBuilding = true;
+                bool Open(int t) => !sim.GetTile(t).IsWater && sim.IsOpenGround(t);
+                var ring = new Dictionary<int, int> { [sim.BaseTileId] = 0 };
+                var frontier = new List<int> { sim.BaseTileId };
+                for (int r = 1; r <= 3; r++)
+                {
+                    var next = new List<int>();
+                    foreach (int t in frontier)
+                        foreach (int n in Sphere.Neighbors[t])
+                            if (!ring.ContainsKey(n) && Open(n) && sim.PlaceWire(n, t, false)) { ring[n] = r; next.Add(n); }
+                    frontier = next;
+                }
+                // cross links inside each ring make it a mesh, not a tree
+                foreach (var kv in ring.ToList())
+                    foreach (int n in Sphere.Neighbors[kv.Key])
+                        if (n > kv.Key && ring.TryGetValue(n, out int rn) && rn == kv.Value && kv.Value > 0 && sim.CircuitCount(kv.Key, n, 0) == 0) sim.PlaceWire(n, kv.Key, false);
+                foreach (var kv in ring) if (kv.Value >= 2) for (int s = 0; s < sim.SlotCount(kv.Key); s++) sim.PlacePanel(kv.Key, s, 0.35, Math.PI);
+                sim.WireAllBuildings();
+                var discrete = new List<string>(); var values = new List<double>(); int overloadTicks = 0;
+                var tiles = ring.Keys.OrderBy(t => t).ToList();
+                for (int i = 0; i < 96 * 2; i++)
+                {
+                    sim.Tick(0.25);
+                    string over = string.Join(",", tiles.Where(sim.IsLineOverloaded));
+                    if (over.Length > 0) overloadTicks++;
+                    discrete.Add(over);
+                    values.Add(sim.GenerationW); values.Add(sim.TransmissionLossW); values.Add(sim.CurtailedW); values.Add(sim.KardashevPowerW);
+                }
+                return (discrete, values, overloadTicks);
+            }
+            finally { PlanetSimulation.LegacyPathsForTests = false; }
+        }
+
+        [Test]
+        public void TheAcceleratedFlow_OverloadsTheSameLines_AndGivesThePowerThePlainSolveSettlesAt()
+        {
+            // the old plain fixed point, given the steps to settle (with 100 it often stopped short and the flow cut every generator by 20 %)
+            PlanetSimulation.LegacyFlowIterationsForTests = 5000;
+            (List<string> Discrete, List<double> Values, int OverloadTicks) old;
+            try { old = FlowRun(true); } finally { PlanetSimulation.LegacyFlowIterationsForTests = 100; }
+            var now = FlowRun(false);
+            Assert.Greater(old.OverloadTicks, 10, "the lines must overload for the curtailment rounds to run");
+            CollectionAssert.AreEqual(old.Discrete, now.Discrete, "which lines overload, tick by tick");
+            Assert.AreEqual(old.Values.Count, now.Values.Count);
+            for (int i = 0; i < old.Values.Count; i++)
+            {
+                // on the scale of the tick's flow (its generation): curtailment and loss are small differences of large numbers
+                double scale = Math.Max(1.0, Math.Max(Math.Abs(old.Values[i - i % 4]), Math.Abs(old.Values[i])));
+                Assert.AreEqual(old.Values[i], now.Values[i], 1e-9 * scale, $"value {i % 4} at tick {i / 4}: within the solver's own 1e-10 tolerance");
+            }
+        }
+
+        [Test]
+        public void ThePlainSolveStoppedShort_NearTheLimits_AndCutEveryGenerator()
+        {
+            // what the accelerated solve fixes: with the old 100-step limit the same colony delivers less at some ticks
+            var shortOld = FlowRun(true);
+            var now = FlowRun(false);
+            int lower = 0;
+            for (int i = 0; i < now.Values.Count; i += 4) if (shortOld.Values[i] < now.Values[i] * (1.0 - 1e-6)) lower++;
+            Assert.Greater(lower, 0, "the old limit cut generation at some ticks");
+        }
+
+        static List<double> SolarRun(bool legacy)
+        {
+            PlanetSimulation.LegacyPathsForTests = legacy;
+            try
+            {
+                var sim = new PlanetSimulation(Sphere, Surface, Earthlike);
+                int b = sim.BaseTileId;
+                // two tilts and two facings sharing tiles, so the per-pass cache sees both hits and misses
+                for (int s = 0; s < sim.SlotCount(b); s++) sim.PlacePanel(b, s, s % 2 == 0 ? 0.35 : 0.6, s % 3 == 0 ? 0.0 : Math.PI);
+                foreach (int n in Sphere.Neighbors[b].Where(t => !sim.GetTile(t).IsWater && sim.IsOpenGround(t)))
+                    for (int s = 0; s < sim.SlotCount(n); s++) sim.PlacePanel(n, s, 0.35, Math.PI);
+                var power = new List<double>();
+                for (int i = 0; i < 96 * 3; i++) { sim.Tick(0.25); power.Add(sim.GenerationW); power.Add(sim.KardashevPowerW); }
+                return power;
+            }
+            finally { PlanetSimulation.LegacyPathsForTests = false; }
+        }
+
+        [Test]
+        public void TheCachedPanelPower_IsTheSameToTheBit()
+        {
+            var old = SolarRun(true);
+            Assert.Greater(old.Max(), 0.0);
+            CollectionAssert.AreEqual(old, SolarRun(false));
+        }
+
+        static string LineReadingsRun(bool legacy)
+        {
+            PlanetSimulation.LegacyPathsForTests = legacy;
+            try
+            {
+                var sim = new PlanetSimulation(Sphere, Surface, Earthlike) { WiredGrid = true };
+                sim.Debug.FreeBuilding = true;
+                foreach (Material m in Materials.All) sim.Materials.Add(m, 1000.0);
+                var chain = new List<int> { sim.BaseTileId };
+                for (int i = 0; i < 3; i++)
+                {
+                    int next = Sphere.Neighbors[chain[chain.Count - 1]].First(n => !chain.Contains(n) && !chain.Any(c => c != chain[chain.Count - 1] && Sphere.Neighbors[c].Contains(n)) && !sim.GetTile(n).IsWater && sim.IsOpenGround(n));
+                    Assert.IsTrue(sim.PlaceWire(next, chain[chain.Count - 1], false));
+                    chain.Add(next);
+                }
+                for (int s = 1; s < 6; s++) sim.PlacePanel(chain[3], s, 0.35, Math.PI);
+                sim.WireAllBuildings();
+                sim.Tick(1.0);
+                Assert.IsTrue(sim.InstallLineMeter(chain[3]), "a metered line");
+                Assert.IsTrue(sim.InspectLine(chain[2]), "an inspected line; chain[1]'s line has neither");
+                for (int d = 0; d < 5; d++) sim.Tick(24.0);
+                return string.Join(",", sim.KnowledgeStore.All().Select(o => $"{o.Subject}{o.Quantity}{o.Value:R}@{o.ObservedAt:R}"));
+            }
+            finally { PlanetSimulation.LegacyPathsForTests = false; }
+        }
+
+        [Test]
+        public void TheDailyLineReadings_FromMeteredAndInspectedLinesOnly_AreTheSameRecords()
+        {
+            string old = LineReadingsRun(true);
+            StringAssert.Contains("LineFlow", old);
+            Assert.AreEqual(old, LineReadingsRun(false));
+        }
 
         /// <summary>A small colony with some of everything: panels, a battery, a Workshop with a robot order, a survey and a mine.</summary>
         static PlanetSimulation Colony()
