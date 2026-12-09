@@ -65,7 +65,25 @@ namespace KardashevAscent.Simulation.Game
         public double DistrictCapW(bool metropolis) => TypeITargetW * (metropolis ? MetropolisCapShare : DistrictCapShare);
 
         bool DistrictWorks((int Tile, int Slot) key) =>
-            WiredGrid && !(Build.QueueCount > 0 && Build.IsQueued(key.Tile, key.Slot) && !districts[key].Metropolis) && WiredOrOff(key) && IsPowered(key.Tile);
+            WiredGrid && !(Build.QueueCount > 0 && Build.IsQueued(key.Tile, key.Slot) && !districts[key].Metropolis) && WiredOrOff(key)
+            && (IsPowered(key.Tile) || OnIslandWithSource(key.Tile));
+
+        // A District is served by whatever grid it is on (director 2026-12-09): an island grid with its own source runs its Districts, and what they use counts
+        // in K like any other use. Only DC island grids for now: with AC in the colony the island networks are not traced (EN-58).
+        readonly Dictionary<int, bool> islandSourceMemo = new Dictionary<int, bool>();
+        readonly Dictionary<int, double> islandDistrictTakeW = new Dictionary<int, double>();
+
+        /// <summary>Raw island generation the island's Districts took this step, W (it no longer reaches the island's chargers).</summary>
+        public double IslandDistrictTakenW { get; private set; }
+
+        bool OnIslandWithSource(int tile)
+        {
+            if (AcActive) return false;
+            int id = IslandIdOf(tile);
+            if (id < 0) return false;
+            if (!islandSourceMemo.TryGetValue(id, out bool has)) islandSourceMemo[id] = has = IslandHasSource(tile);
+            return has;
+        }
 
         /// <summary>A Metropolis counts once its upgrade is finished; while the upgrade is a site the District goes on working as a District.</summary>
         bool IsMetropolisNow((int Tile, int Slot) key) => districts[key].Metropolis && !(Build.QueueCount > 0 && Build.IsQueued(key.Tile, key.Slot));
@@ -152,6 +170,8 @@ namespace KardashevAscent.Simulation.Game
         {
             districtOfTile.Clear();
             DistrictTakenW = 0.0;
+            IslandDistrictTakenW = 0.0;
+            islandDistrictTakeW.Clear();
             foreach (var d in districts.Values) { d.AvailableW = d.TakeW = d.LossW = 0.0; }
             if (districts.Count == 0 || !WiredGrid) return;
 
@@ -164,6 +184,18 @@ namespace KardashevAscent.Simulation.Game
                 if (!adj.TryGetValue(e.Item2, out var b)) adj[e.Item2] = b = new List<int>();
                 a.Add(e.Item2); b.Add(e.Item1);
             }
+            // island grids: their own links, and their own generation to take from (the lander flow never sees it)
+            var islandRaw = new Dictionary<int, double>();
+            if (!AcActive)
+            {
+                foreach (var kv in islandAdjacent)
+                    if (!poweredTiles.Contains(kv.Key)) adj[kv.Key] = kv.Value;
+                foreach (TileSource source in TileSources)
+                    foreach (var kv in source.Raw)
+                        if (kv.Value > 0.0 && !poweredTiles.Contains(kv.Key) && IslandIdOf(kv.Key) >= 0)
+                            islandRaw[kv.Key] = (islandRaw.TryGetValue(kv.Key, out double r) ? r : 0.0) + kv.Value;
+            }
+            bool PoolAt(int t, out double p) => own.TryGetValue(t, out p) || islandRaw.TryGetValue(t, out p);
 
             // each working District's breadth-first search to its radius; a tile goes to the nearest one (ties: the lower tile, then the lower slot)
             var best = new Dictionary<int, (int Hops, (int Tile, int Slot) Key)>();
@@ -192,7 +224,7 @@ namespace KardashevAscent.Simulation.Game
             foreach (var kv in best)
             {
                 districtOfTile[kv.Key] = kv.Value.Key;
-                if (own.TryGetValue(kv.Key, out double p) && p > 0.0)
+                if (PoolAt(kv.Key, out double p) && p > 0.0)
                     districts[kv.Value.Key].AvailableW += p * Math.Max(0.0, 1.0 - LineLossPerHop * kv.Value.Hops);
             }
             // what each District takes: its demand, plus its store's charge rate while the store has room
@@ -209,9 +241,15 @@ namespace KardashevAscent.Simulation.Game
             // take it from the generators, each in proportion (the loss on the way is the generators' power too)
             foreach (var kv in best)
             {
-                if (!own.TryGetValue(kv.Key, out double p) || p <= 0.0 || !share.TryGetValue(kv.Value.Key, out double f)) continue;
+                if (!PoolAt(kv.Key, out double p) || p <= 0.0 || !share.TryGetValue(kv.Value.Key, out double f)) continue;
                 double raw = p * f;
-                own[kv.Key] = p - raw;
+                if (own.ContainsKey(kv.Key)) own[kv.Key] = p - raw;
+                else
+                {
+                    int id = IslandIdOf(kv.Key);
+                    islandDistrictTakeW[id] = (islandDistrictTakeW.TryGetValue(id, out double had) ? had : 0.0) + raw;
+                    IslandDistrictTakenW += raw;
+                }
                 DistrictTakenW += raw;
                 districts[kv.Value.Key].LossW += raw * Math.Min(1.0, LineLossPerHop * kv.Value.Hops);
             }

@@ -24,7 +24,8 @@ The god-mode audit (PR #389) showed that every watt K counts had to reach the la
 - **Losses.** 2% per hop (`LineLossPerHop`), and no line limit inside the radius.
 - **Everything else goes to the lander.** Whatever no District takes flows there through the DC solver, which is unchanged.
 - **Demand.** Each District has its own `ColonyDemand`. It starts at 1 MW and grows toward 85% of what its radius offers in a day, only after a full day without a brownout, and never past its cap.
-- **Off the grid or not wired:** it gets nothing.
+- **Any grid it is on (director 2026-12-09):** a District on an island grid, one that never reaches the lander but has its own wired source, is fed by that island's generation within its radius, before the island's chargers get the rest. What it uses counts in K like any other use. The reason: islands beyond deep ocean can't be wired to the lander (no deep-sea cable; real HVDC submarine cables stop at about 1.6 km depth, SAPEI [src: Terna, SAPEI link]), but Type I counts all energy used, so an island colony adds to K on its own. Only DC island grids for now; with AC in the colony, island networks are not traced (EN-58).
+- **Off every grid, or on an island with no source, or not wired:** it gets nothing. It can't be placed there either.
 - **What counts toward K.** K counts what the Districts are served. The heat of that use, the hop losses and the store losses goes to the District's tile.
 
 ## Abstractions, stated plainly [rule]

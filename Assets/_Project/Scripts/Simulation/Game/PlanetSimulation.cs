@@ -186,7 +186,7 @@ namespace KardashevAscent.Simulation.Game
             SimProfile.Stop("GridStep (generation + grid)", ptg);
             StepDistricts(dt);   // Districts are served from what they took in the flow, and from their stores (rule A)
             double driverW = StepMassDrivers(dt, grid.CurtailedW);   // Mass Drivers run on what would be curtailed (M8)
-            GenerationW = grid.GenerationW + islandGenW;
+            GenerationW = grid.GenerationW + islandGenW + IslandDistrictTakenW;
             RtgW = grid.RtgW;
             DemandW = grid.DemandW;
             BatteryPowerW = grid.ChargeW - grid.DischargeW;
