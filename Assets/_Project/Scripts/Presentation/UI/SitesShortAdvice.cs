@@ -4,6 +4,7 @@ using KardashevAscent.Presentation.Planet;
 using KardashevAscent.Simulation.Game;
 using KardashevAscent.Simulation.Planet;
 using KardashevAscent.Simulation.Resources;
+using KardashevAscent.Simulation.Robots;
 
 namespace KardashevAscent.Presentation.UI
 {
@@ -1159,7 +1160,7 @@ namespace KardashevAscent.Presentation.UI
                         step += $" {sod}; salt is being mined on tile {saltTile}: wait.";
                     saltSaid = true;
                 }
-                else if (b.Days > BacklogDays && !(left < 0.0 && !queued && queueable == RefineProcess.SodiumFromSalt))   // an idle cell with salt in stock is queued first
+                else if (b.Days > BacklogDays && b.Cells - 1 < PlanExtraCells && !(left < 0.0 && !queued && queueable == RefineProcess.SodiumFromSalt))   // an idle cell with salt in stock is queued first
                 {
                     // the backlog wins over "batch running / queued", and says both
                     string status = left >= 0.0 ? $"{sod}; batch running, {DaysLeft(left)}. " : queued ? $"{sod}; batch queued. " : "";
@@ -1206,6 +1207,114 @@ namespace KardashevAscent.Presentation.UI
             advice.Tooltip = tip;
             advice.ButtonLabel = label; advice.ButtonAction = action;
             advice.SecondaryLabel = null; advice.SecondaryAction = null;
+        }
+
+
+        // ---- the sodium plan (r25: copy the replay bot's SodiumRule) ----
+
+        /// <summary>Sodium kept in stock by the first cell, kg (BalanceBot SodiumRule: <c>SetAutoRefine(SodiumFromSalt, 200)</c>).</summary>
+        public const double PlanSodiumKg = 200.0;
+        /// <summary>Salt kept at the base by the first cell, kg (BalanceBot: <c>SetStockTarget(home, Salt, 600)</c>).</summary>
+        public const double PlanSaltKg = 600.0;
+        /// <summary>Extra cells (beyond the first) the backlog rule may ask for (BalanceBot: <c>naExtra &lt; 6</c>), and the sodium target's cap, kg.</summary>
+        public const int PlanExtraCells = 6;
+        public const double PlanSodiumMaxKg = 2000.0;
+
+        /// <summary>
+        /// Lithium is out of reach: under 50 kg in stock, no lithium mine ordered, and either the world has none or the nearest known deposit cannot be reached
+        /// (BalanceBot SodiumRule: <c>liStuck</c>, there after 10 days; an unsurveyed world is not "stuck").
+        /// </summary>
+        public static bool LithiumOutOfReach(IPlanetSimulation sim, int home)
+        {
+            if (sim.Materials[Material.Lithium] >= 50.0 || NextStepAdvisor.MiningTile(sim, home, Material.Lithium) >= 0) return false;
+            if (!WorldHas(sim, Material.Lithium)) return true;
+            var near = Nearest(sim, home, Material.Lithium);
+            return near.Tile >= 0 && Unreachable(ReachAdviceCache.For(sim, near.Tile));
+        }
+
+        /// <summary>
+        /// The sodium plan where batteries need the stand-in (lithium out of reach), as the replay bot plays it (BalanceBot.cs SodiumRule, lines ~631-674): a Workshop and electrolysis cell at home
+        /// as soon as sodium is unlocked; then auto-refine sodium from salt to keep <see cref="PlanSodiumKg"/>, and a salt stock of <see cref="PlanSaltKg"/> at the base; then, while the backlog
+        /// tops <see cref="BacklogDays"/> and fewer than <see cref="PlanExtraCells"/> extras stand, one more Workshop and cell, each extra raising the sodium target by 200 kg (to 2,000) and the salt
+        /// target to 600 x (1 + extras). One card, one button. Null when none applies.
+        /// </summary>
+        public static NextStepAdvisor.Advice SodiumPlan(IPlanetSimulation sim, int home, Action<int> select, Action<BuildingType> showBuild)
+        {
+            if (home < 0 || sim.MilestonesReached < RobotTech.UnlockMilestone(Material.Sodium) || sim.WorkshopCount == 0) return null;
+            if (!LithiumOutOfReach(sim, home)) return null;
+            BuildingType cellType = BuildingType.Electrolyser;
+            int cells = sim.RefineryCount(PlanetSimulation.KindOf(cellType));
+            NextStepAdvisor.Advice card = null;
+            if (cells == 0)
+            {
+                NextStepAdvisor.Advice standing = Standing(sim, cellType);
+                if (standing != null)
+                {
+                    if (standing.ButtonAction == null) return null;   // being built: wait
+                    standing.Text = " No lithium in reach: batteries run on sodium." + standing.Text;
+                    card = standing;
+                }
+                else if (showBuild != null)
+                    card = new NextStepAdvisor.Advice
+                    {
+                        Text = "No lithium in reach: batteries run on sodium. Build an electrolysis cell next to the Workshop to make it.",
+                        ButtonLabel = "Build electrolysis cell", ButtonAction = () => showBuild(cellType)
+                    };
+            }
+            else
+            {
+                int extras = Math.Min(cells - 1, PlanExtraCells);
+                double wantNa = Math.Min(PlanSodiumMaxKg, PlanSodiumKg * (1 + extras)), wantSalt = PlanSaltKg * (1 + extras);
+                if (sim.AutoRefineTarget(RefineProcess.SodiumFromSalt) < wantNa - 1e-9)
+                    card = new NextStepAdvisor.Advice
+                    {
+                        Text = $"No lithium in reach: keep {NextStepAdvisor.MassText(wantNa)} of sodium in stock so the cell{(cells == 1 ? "" : "s")} run{(cells == 1 ? "s" : "")} on their own.",
+                        ButtonLabel = "Keep sodium", ButtonAction = () => sim.SetAutoRefine(RefineProcess.SodiumFromSalt, wantNa)
+                    };
+                else if (sim.StockTarget(home, Material.Salt) < wantSalt - 1e-9)
+                {
+                    SaltState salt = SaltSource(sim, home, out int saltTile, out _);
+                    if (salt == SaltState.Ordered || salt == SaltState.Minable)
+                        card = new NextStepAdvisor.Advice
+                        {
+                            Text = $"No lithium in reach: keep {NextStepAdvisor.MassText(wantSalt)} of salt at the base for the cell{(cells == 1 ? "" : "s")}.",
+                            ButtonLabel = "Keep salt",
+                            ButtonAction = () =>
+                            {
+                                sim.SetStockTarget(home, Material.Salt, wantSalt);
+                                if (saltTile >= 0 && !sim.IsMiningOrdered(saltTile, Material.Salt)) sim.OrderMining(saltTile, Material.Salt);
+                            }
+                        };
+                    else if (salt == SaltState.Unsurveyed && SaltSurvey(sim, home, select) is NextStepAdvisor.Advice look && look.ButtonAction != null)
+                        card = new NextStepAdvisor.Advice { Text = "No lithium in reach: batteries run on sodium." + look.Text, ButtonLabel = look.ButtonLabel, ButtonAction = look.ButtonAction };
+                }
+                else if (cells - 1 < PlanExtraCells && SodiumBacklog(sim) is BacklogInfo b && b.Days > BacklogDays)
+                {
+                    string days = b.Days > 999.0 ? ">999" : b.Days.ToString("0");
+                    string head = $"Sodium backlog: {days} days with {cells} cell{(cells == 1 ? "" : "s")}.";
+                    var more = new NextStepAdvisor.Advice { Text = head };
+                    if (WorkshopWithoutCell(sim, out int wt, out int ws) && CellSlotNextTo(sim, wt, ws) >= 0)
+                    {
+                        more.Text += " Build an electrolysis cell touching the new Workshop.";
+                        more.ButtonLabel = "Build " + BuildingCatalog.NameOf(cellType).ToLowerInvariant(); more.ButtonAction = () => PlaceCellNextTo(sim, wt, ws, more);
+                    }
+                    else if (FindWorkshopSpot(sim, home, out int shopTile, out int shopSlot))
+                    {
+                        more.Text += " Build another Robot Workshop and an electrolysis cell touching it.";
+                        more.ButtonLabel = "Build Workshop"; more.ButtonAction = () => PresetAt(sim, BuildMode.Workshop, shopTile, shopSlot);
+                    }
+                    else
+                    {
+                        ReachAdviceCache.WirePlan wire = WireForWorkshop(sim, home);
+                        if (wire == null) return null;
+                        more.Text += " No powered tile has room for another Workshop and cell. " + wire.Line;
+                        more.ButtonLabel = wire.Label; more.ButtonAction = wire.Action;
+                    }
+                    card = more;
+                }
+            }
+            if (card != null) card.PlanCard = true;
+            return card;
         }
 
         /// <summary>

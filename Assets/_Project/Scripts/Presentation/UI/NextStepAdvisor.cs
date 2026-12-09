@@ -13,7 +13,7 @@ namespace KardashevAscent.Presentation.UI
     /// that runs an action the game already has (the tile panel's Survey and Mine buttons, the Guide, selecting the base tile). It sends
     /// no new commands. Presentation only; it reads the public simulation API. The hint box asks it at most once per game hour or when
     /// the selection changes (see <see cref="HintsView"/>), never every frame.
-    /// Rules, in order: (S0) a brownout now (storage or panels), (S1) buildings not wired, (S2) orders that can't start, (S3) a building site no load can reach, (S3b) sites short of a material (see <see cref="SitesShortAdvice"/>; it silences S4 and the panel and battery advice while it applies), (S4) a day of mostly wasted solar before the milestone is met; then (a) robots idle and the home ground not surveyed, (b) robots idle and an ore there to mine, (c) a solar panel
+    /// Rules, in order: (S0) a brownout now (storage or panels), (S1) buildings not wired, (S2) orders that can't start, (S3) a building site no load can reach, (S3d) the sodium plan where lithium is out of reach (a cell at home, then 200 kg sodium and 600 kg salt targets, more cells while the backlog tops 60 days; see <see cref="SitesShortAdvice.SodiumPlan"/>; ahead of S3b and the panel advice, but with panels first before M1 when a panel can be built now), (S3b) sites short of a material (see <see cref="SitesShortAdvice"/>; it silences S4 and the panel and battery advice while it applies), (S4) a day of mostly wasted solar before the milestone is met; then (a) robots idle and the home ground not surveyed, (b) robots idle and an ore there to mine, (c) a solar panel
     /// can't be afforded, (d) panels stand but the latitude is not measured, (e) build more panels toward the next milestone.
     /// </summary>
     public static class NextStepAdvisor
@@ -32,6 +32,8 @@ namespace KardashevAscent.Presentation.UI
             /// <summary>Optional longer detail for the card's hover tooltip (the short line stays on the card).</summary>
             public string Tooltip;
             /// <summary>Rule 11 (more panels toward the milestone): it applies whenever the milestone is not met, so a lower line may take its place under the card.</summary>
+            /// <summary>The sodium-plan card (S3d): it leads the milestone card's own steps, like the other stall cards.</summary>
+            internal bool PlanCard;
             internal bool MorePanels;
         }
 
@@ -79,6 +81,8 @@ namespace KardashevAscent.Presentation.UI
             if (!FreeSpot(sim, BuildingType.SolarPanel, out _, out _)) buildPanels = allPanels = null;
             if (!FreeSpot(sim, BuildingType.Battery, out _, out _)) showStorage = null;
             Advice a = EvaluateRules(sim, selectedTile, select, showStorage, showSolar, measureLatitude, buildPanels, showWorkshop, showBuild, out bool afterStall);
+            if (a != null && a.PlanCard)
+                return WithLineCancel(sim, a);   // S3d leads; only S0-S3 come before it, and they returned first
             if (!BrownoutNow(sim) && sim.MilestonesReached >= 1 && sim.MilestonesReached < 10)
                 return UnwiredAdvice(sim) is Advice wireFirst && wireFirst.ButtonLabel != "Grid" ? WithLineCancel(sim, wireFirst) : WithLineCancel(sim, MilestoneCard(sim, a, showStorage, allPanels, select));
             if (!afterStall)
@@ -387,22 +391,45 @@ namespace KardashevAscent.Presentation.UI
         }
 
         /// <summary>A free slot for this building where it gets power: the base tile first; a solar panel may also go on another powered line tile.</summary>
+        /// <summary>Free home-tile slots kept for refinery buildings on a cold world: panel and battery advice leaves the last ones alone (BalanceBot refSlots: Take(8) when the air is below 0 °C).</summary>
+        public const int HomeReserveSlots = 8;
+
+        static int EmptySlots(IPlanetSimulation sim, int tile)
+        {
+            int n = 0;
+            for (int s = 0; s < sim.SlotCount(tile); s++)
+                if (sim.GetBuilding(tile, s) == BuildingType.None) n++;
+            return n;
+        }
+
+        /// <summary>The sodium-plan card, ranked after S0-S2: once milestone 1 is met it leads; before it, panels lead when one can be built now.</summary>
+        static Advice PlanAdvice(IPlanetSimulation sim, int home, Action<int> select, Action<BuildingType> showBuild)
+        {
+            if (sim.MilestonesReached < 1 && FreeSpot(sim, BuildingType.SolarPanel, out _, out _) && CanBuildNow(sim, BuildingType.SolarPanel))
+                return null;
+            return SitesShortAdvice.SodiumPlan(sim, home, select, showBuild);
+        }
+
         public static bool FreeSpot(IPlanetSimulation sim, BuildingType type, out int tile, out int slot)
         {
             tile = slot = -1;
             int home = sim.BaseTileId;
             if (home < 0) return false;
+            bool reserve = (type == BuildingType.SolarPanel || type == BuildingType.Battery) && sim.PlanetAirTemperatureC < 0.0;
             var tiles = new System.Collections.Generic.List<int> { home };
             if (type == BuildingType.SolarPanel || type == BuildingType.Battery)
                 foreach (int t in sim.LineTiles())
                     if (t != home && sim.IsPowered(t)) tiles.Add(t);
             foreach (int t in tiles)
+            {
+                if (reserve && t == home && EmptySlots(sim, t) <= HomeReserveSlots) continue;   // the last free home slots are for refinery buildings
                 for (int s = 0; s < sim.SlotCount(t); s++)
                     if (sim.GetBuilding(t, s) == BuildingType.None && sim.CanPlace(type, t, s) && sim.RefineryBlocker(type, t, s) == null)
                     {
                         tile = t; slot = s;
                         return true;
                     }
+            }
             return false;
         }
 
@@ -415,7 +442,7 @@ namespace KardashevAscent.Presentation.UI
                 return dark;
             int home = sim.BaseTileId;
             DepositMap map = sim.Deposits;
-            Advice stall = StallAdvice(sim, select, showStorage, showBuild);
+            Advice stall = StallAdvice(sim, select, showStorage, showBuild, () => PlanAdvice(sim, home, select, showBuild));
             if (stall != null)
             {
                 // Orders that can't start for want of a robot (all busy: "short of workers") are best answered by one more robot, when it can be built now.
@@ -846,7 +873,7 @@ namespace KardashevAscent.Presentation.UI
         /// The stall rules, before the idle-robot rules: (S1) buildings that are not wired and so do nothing, (S2) orders that cannot start,
         /// (S3) a waiting building site no robot can supply. Null when none applies.
         /// </summary>
-        static Advice StallAdvice(IPlanetSimulation sim, Action<int> select, Action showStorage, Action<BuildingType> showBuild)
+        static Advice StallAdvice(IPlanetSimulation sim, Action<int> select, Action showStorage, Action<BuildingType> showBuild, Func<Advice> plan = null)
         {
             // S1
             Advice unwiredStep = UnwiredAdvice(sim);
@@ -937,6 +964,10 @@ namespace KardashevAscent.Presentation.UI
                     };
                 }
             }
+
+            // S3d: the sodium plan (a cell early, its targets, more cells), where lithium is out of reach
+            if (plan?.Invoke() is Advice sodium)
+                return sodium;
 
             // S3b: sites wait for a material the colony lacks. Before S4 and the panel and battery advice, which stay silent meanwhile (day 306: "build 1 more battery yard" 545 times with 20 sites short of lithium)
             Advice sites = SitesShortAdvice.For(sim, sim.BaseTileId, select, showBuild);

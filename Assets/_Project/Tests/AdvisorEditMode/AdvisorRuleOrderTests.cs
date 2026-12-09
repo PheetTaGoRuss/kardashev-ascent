@@ -342,7 +342,9 @@ namespace KardashevAscent.AdvisorTests
             HasRealButton(a);
             Assert.AreNotEqual("Storage", a.ButtonLabel);
             StringAssert.DoesNotContain("a night at the target", a.Text);
-            StringAssert.Contains("Battery yards wait for supply", a.Text);
+            // r26: with no lithium in reach and milestone 1 met, the sodium plan leads (S3d) and names the supply step itself: build the cell
+            StringAssert.Contains("batteries run on sodium", a.Text);
+            Assert.AreEqual("Build electrolysis cell", a.ButtonLabel);
         }
 
         [Test]
@@ -391,5 +393,104 @@ namespace KardashevAscent.AdvisorTests
         }
 
         static HexSphere Sphere(PlanetSimulation sim) => sim.Sphere;
+
+        // ---- the sodium plan (r26) ----
+
+        /// <summary>Lithium used up everywhere and out of stock (so batteries need the sodium stand-in), a workshop at home, milestone 1.</summary>
+        static PlanetSimulation NoLithium()
+        {
+            var sim = NewMars();
+            BuildWorkshop(sim);
+            var map = sim.Deposits;
+            var used = new System.Collections.Generic.List<(int, Material, double)>();
+            for (int t = 0; t < map.TileCount; t++)
+                if (map.GradeOf(t, Material.Lithium) > 0.0) used.Add((t, Material.Lithium, map.ReserveKg(t, Material.Lithium) + 1.0));
+            map.SetMined(used);
+            Assert.IsFalse(SitesShortAdviceWorldHasLithium(sim), "no lithium left in the world");
+            Empty(sim, Material.Lithium, Material.Sodium, Material.Salt);
+            return sim;
+        }
+
+        static bool SitesShortAdviceWorldHasLithium(PlanetSimulation sim) => SitesShortAdvice.WorldHas(sim, Material.Lithium);
+
+        static void BuildCell(PlanetSimulation sim)
+        {
+            int cell = Place(sim, BuildingType.Electrolyser, s => sim.PlaceRefinery(BuildingType.Electrolyser, sim.BaseTileId, s));
+            Run(sim, () => !sim.IsUnderConstruction(sim.BaseTileId, cell));
+            sim.PlaceBuildingWire(sim.BaseTileId, cell);
+        }
+
+        [Test]
+        public void NoLithiumInReach_AsksForASodiumCell_AheadOfMorePanels()
+        {
+            var sim = NoLithium();
+            var a = Card(sim);
+            HasRealButton(a);
+            Assert.AreEqual("Build electrolysis cell", a.ButtonLabel, a.Text);
+            StringAssert.Contains("No lithium in reach", a.Text);
+        }
+
+        [Test]
+        public void ASodiumCellWithNoTargets_IsToldToKeep200KgSodium_ThenSalt()
+        {
+            var sim = NoLithium();
+            BuildCell(sim);
+            var a = Card(sim);
+            HasRealButton(a);
+            Assert.AreEqual("Keep sodium", a.ButtonLabel, a.Text);
+            StringAssert.Contains("200 kg", a.Text);
+            a.ButtonAction();
+            Assert.AreEqual(200.0, sim.AutoRefineTarget(RefineProcess.SodiumFromSalt), 1e-6);
+            var b = Card(sim);
+            TestContext.WriteLine($"{b?.Text} [{b?.ButtonLabel}]");
+            Assert.AreNotEqual("Keep sodium", b?.ButtonLabel, b?.Text);
+        }
+
+        [Test]
+        public void ASodiumBacklogOver60Days_WithOneCell_AsksForAnotherCell()
+        {
+            var sim = NoLithium();
+            BuildCell(sim);
+            sim.SetAutoRefine(RefineProcess.SodiumFromSalt, 200.0);
+            sim.SetStockTarget(sim.BaseTileId, Material.Salt, 600.0);
+            for (int i = 0; i < 14 && SitesShortAdvice.SodiumBacklog(sim).Days <= SitesShortAdvice.BacklogDays; i++)
+            {
+                int yard = Place(sim, BuildingType.Battery, s => sim.PlaceBattery(sim.BaseTileId, s));
+                sim.PlaceBuildingWire(sim.BaseTileId, yard);
+            }
+            Assert.Greater(SitesShortAdvice.SodiumBacklog(sim).Days, SitesShortAdvice.BacklogDays, "a backlog over 60 days");
+            var a = Card(sim);
+            TestContext.WriteLine($"{a?.Text} [{a?.ButtonLabel}]");
+            StringAssert.Contains("Sodium backlog", a.Text);
+            Assert.IsNotNull(a.ButtonAction, a.Text);
+        }
+
+        [Test]
+        public void OnAColdWorld_PanelAdviceLeavesTheLast8HomeSlotsForRefineries()
+        {
+            var sim = NewMars();
+            Assert.Less(sim.PlanetAirTemperatureC, 0.0, "Mars is cold");
+            int home = sim.BaseTileId;
+            int Empty8() => Enumerable.Range(0, sim.SlotCount(home)).Count(sl => sim.GetBuilding(home, sl) == BuildingType.None);
+            sim.DebugAddMaterials(5000.0);
+            for (int sl = 0; sl < sim.SlotCount(home) && Empty8() > NextStepAdvisor.HomeReserveSlots; sl++)
+                if (sim.GetBuilding(home, sl) == BuildingType.None) sim.PlacePanel(home, sl, 0.35, Math.PI);
+            Assert.LessOrEqual(Empty8(), NextStepAdvisor.HomeReserveSlots + 1);
+            bool spot = NextStepAdvisor.FreeSpot(sim, BuildingType.SolarPanel, out int tile, out _);
+            Assert.IsFalse(spot && tile == home, "no panel is placed on a home tile with 8 or fewer free slots");
+        }
+
+        [Test]
+        public void ABrownout_StillRanksAheadOfTheSodiumPlan()
+        {
+            var sim = NoLithium();
+            sim.Grid.DemandW = 1e9;
+            sim.Grid.Step(0.0, 10.0, 0.0);
+            Assert.IsTrue(NextStepAdvisor.BrownoutNow(sim));
+            var a = Card(sim);
+            Assert.IsNotNull(a);
+            Assert.AreNotEqual("Build electrolysis cell", a.ButtonLabel, a.Text);
+            StringAssert.StartsWith(NextStepAdvisor.BrownoutText(sim, out _).Substring(0, 12), a.Text);
+        }
     }
 }

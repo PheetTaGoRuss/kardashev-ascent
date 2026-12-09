@@ -24,6 +24,9 @@ namespace KardashevAscent.Simulation.Game
         /// <summary>The tile where the colony starts; day/night events follow this tile.</summary>
         int BaseTileId { get; }
 
+        /// <summary>The planet's mean air temperature, °C (read-only; what the replay bot's cold-world rules read). Below 0 the world is cold.</summary>
+        double PlanetAirTemperatureC { get; }
+
         /// <summary>Hours since landing.</summary>
         double TimeHours { get; }
 
