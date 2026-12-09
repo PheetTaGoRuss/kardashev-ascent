@@ -94,17 +94,42 @@ namespace KardashevAscent.Simulation.Tests.Game
         }
 
         [Test]
-        public void ItUsesOnlyWhatWouldBeCurtailed()
+        public void TheLastLoad_TakesLiveGenerationBeforeTheBatteryCharges_AndNeverTheBattery()
+        {
+            var grid = new KardashevAscent.Simulation.Energy.PowerGrid(new KardashevAscent.Simulation.Energy.Battery(1e9, startFraction: 0.5), 50.0);
+            var s = grid.Step(100.0, 1.0, 0.0, lastLoadW: 30.0);
+            Assert.AreEqual(30.0, s.LastServedW, 1e-9, "spare generation: the driver gets its request");
+            Assert.AreEqual(20.0, s.ChargeW, 1e-9, "before the battery charges");
+            Assert.AreEqual(0.0, s.CurtailedW, 1e-9);
+            s = grid.Step(60.0, 1.0, 0.0, lastLoadW: 30.0);
+            Assert.AreEqual(10.0, s.LastServedW, 1e-9, "only what the colony leaves");
+            Assert.AreEqual(0.0, s.DischargeW, 1e-9);
+            s = grid.Step(40.0, 1.0, 0.0, lastLoadW: 30.0);
+            Assert.AreEqual(0.0, s.LastServedW, "short of the colony's own load: nothing");
+            Assert.AreEqual(10.0, s.DischargeW, 1e-9, "the battery covers the colony only");
+            Assert.AreEqual(50.0, s.ServedW, 1e-9);
+        }
+
+        [Test]
+        public void ItTakesWhatTheColonyLeaves_BeforeTheBatteryAndCurtailment_AndNeverInABrownout()
         {
             var sim = Wired();
             var d = Driver(sim);
             Panels(sim, d.Tile);
             sim.PutMaterials(d.Tile, Material.Aluminium, 1e9);
+            double max = 0.0;
             for (int i = 0; i < 48; i++)
             {
                 sim.Tick(1.0);
+                max = Math.Max(max, sim.MassDriverUsedW);
                 if (sim.MassDriverUsedW > 0.0) Assert.IsFalse(sim.IsBrownout, "a driver never runs while the colony is short");
+                if (sim.MassDriverUsedW < PlanetSimulation.MassDriverRatingW * (1 - 1e-9))
+                {   // below its rating it took everything the colony left: nothing curtailed, nothing into the battery
+                    Assert.AreEqual(0.0, sim.CurtailedW, 1e-6 * sim.GenerationW + 1e-6, $"hour {i}");
+                    Assert.LessOrEqual(sim.BatteryPowerW, 1e-6 * sim.GenerationW + 1e-6, $"hour {i}");
+                }
             }
+            Assert.Greater(max, 0.0);
         }
 
         [Test]

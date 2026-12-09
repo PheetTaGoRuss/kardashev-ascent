@@ -176,6 +176,8 @@ namespace KardashevAscent.Simulation.Game
 
         /// <summary>Ground the panel in a slot covers, m², or 0. Built panels keep the size they were built at.</summary>
         double PanelAreaAt(int tileId, int slot);
+        /// <summary>Cell efficiency of the panel in a slot relative to the base cells (0 if there is none).</summary>
+        double PanelEfficiencyFactorAt(int tileId, int slot);
 
         /// <summary>
         /// Rings of building slots on every tile, laid out by <see cref="TileSite.Create"/> to cover the whole tile

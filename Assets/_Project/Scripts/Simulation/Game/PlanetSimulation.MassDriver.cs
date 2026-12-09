@@ -10,7 +10,10 @@ namespace KardashevAscent.Simulation.Game
     /// What it launches waits in space and starts the stellar stage: aluminium as collector film, the rest as factories.
     /// Rules [rule, TBD]:
     /// <list type="bullet">
-    /// <item>It runs only on spare power, what the grid would otherwise curtail, so a brownout stops it first. What it uses counts in K.</item>
+    /// <item>It is a normal load (director 2026-12-09, version 85; before: spare power only): it draws its rating whenever it has cargo in
+    /// stock, as the last load in the grid's order: live generation the colony's loads leave, before the battery charges. It never draws the
+    /// stores, so a brownout sheds it first, and Districts, served in the flow, always come before it. Launch energy is real energy use: what
+    /// it uses counts in K.</item>
     /// <item>Energy per kg = ½ v_esc² / η × (1 + transfer), the same form and constants as the stellar stage (StellarStage.EnergyPerKgJ).
     /// v_esc = √(2 g R) [src: Newtonian escape velocity]. Drag in the air is not modelled.</item>
     /// <item>It launches the materials the player picked, from the stock on its tile, in equal shares.</item>
@@ -18,8 +21,8 @@ namespace KardashevAscent.Simulation.Game
     /// </summary>
     public sealed partial class PlanetSimulation
     {
-        /// <summary>Most power one Mass Driver uses, W [rule, TBD].</summary>
-        public const double MassDriverRatingW = 1e9;
+        /// <summary>Most power one Mass Driver uses, W [rule, director 2026-12-09; was 1 GW].</summary>
+        public const double MassDriverRatingW = 1e10;
 
         sealed class MassDriverLoad
         {
@@ -94,7 +97,24 @@ namespace KardashevAscent.Simulation.Game
             return true;
         }
 
-        /// <summary>The step's part, after the grid: the drivers share the spare power and launch what it lifts. Returns the power used, W.</summary>
+        /// <summary>What the working drivers ask of the grid this step, W: each its rating, or less when its stock would run out.</summary>
+        double MassDriverRequestW(double dt)
+        {
+            if (massDrivers.Count == 0) return 0.0;
+            double perKgJ = MassDriverEnergyPerKgJ, sum = 0.0, seconds = dt * 3600.0;
+            if (perKgJ <= 0.0 || seconds <= 0.0) return 0.0;
+            foreach (var kv in massDrivers)
+            {
+                if (kv.Value.Cargo.Count == 0 || !MassDriverWorks(kv.Key)) continue;
+                MaterialStock stock = StockAt(kv.Key.Tile);
+                double wantKg = MassDriverRatingW * seconds / perKgJ, share = wantKg / kv.Value.Cargo.Count, kg = 0.0;
+                foreach (Material m in kv.Value.Cargo) kg += Math.Min(share, stock[m]);
+                sum += kg * perKgJ / seconds;
+            }
+            return sum;
+        }
+
+        /// <summary>The step's part, after the grid: the drivers share what the grid served them and launch what it lifts. Returns the power used, W.</summary>
         double StepMassDrivers(double dt, double spareW)
         {
             MassDriverUsedW = 0.0;

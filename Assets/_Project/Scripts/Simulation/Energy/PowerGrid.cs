@@ -28,11 +28,15 @@ namespace KardashevAscent.Simulation.Energy
         public readonly double BackupChargeW;
         /// <summary>Power the second store gave after the battery, W.</summary>
         public readonly double BackupDischargeW;
+        /// <summary>Power that reached the last load in the order (Mass Drivers, version 85), W: live generation left after the colony's
+        /// loads, taken before the battery charges; it never draws the stores.</summary>
+        public readonly double LastServedW;
 
         public GridStep(double solarW, double rtgW, double demandW, double servedW,
                         double chargeW, double dischargeW, double curtailedW, double priorityServedW = 0.0, double dockServedW = 0.0, double topUpServedW = 0.0, double baselineServedW = 0.0,
-                        double backupChargeW = 0.0, double backupDischargeW = 0.0)
+                        double backupChargeW = 0.0, double backupDischargeW = 0.0, double lastServedW = 0.0)
         {
+            LastServedW = lastServedW;
             BackupChargeW = backupChargeW;
             BackupDischargeW = backupDischargeW;
             TopUpServedW = topUpServedW;
@@ -97,7 +101,7 @@ namespace KardashevAscent.Simulation.Energy
         /// <summary>A second store behind the battery (hydrogen), or null: it charges from what the battery leaves and covers what the battery cannot.</summary>
         public IGridStore Backup { get; set; }
 
-        public GridStep Step(double solarW, double hours, double yearsSinceLanding, double priorityLoadW = 0.0, double dockLoadW = 0.0, double topUpLoadW = 0.0)
+        public GridStep Step(double solarW, double hours, double yearsSinceLanding, double priorityLoadW = 0.0, double dockLoadW = 0.0, double topUpLoadW = 0.0, double lastLoadW = 0.0)
         {
             if (hours <= 0.0)
                 return Last;
@@ -110,9 +114,13 @@ namespace KardashevAscent.Simulation.Energy
             double topUp = Math.Max(0.0, topUpLoadW);
             double baseline = Math.Min(demand, Math.Max(0.0, BaselineW));
             double total = demand + priority + topUp;
+            // The last load (Mass Drivers) takes live generation the colony's loads leave, before the stores charge, and never draws the
+            // stores: a 10 GW driver would otherwise empty a young colony's battery every night (rule, version 85).
+            double lastServed = Math.Max(0.0, Math.Min(Math.Max(0.0, lastLoadW), generation - total));
+            generation -= lastServed;
 
             // Load order (rule, director's delegate 2026-11-25): the baseline, robots charging below 20 % and the colony's other priority loads,
-            // the other robot charging, then the colony's growth above its baseline. A brownout sheds from the bottom up.
+            // the other robot charging, then the colony's growth above its baseline, then the last load (above). A brownout sheds from the bottom up.
             double served, priorityServed, topUpServed, baselineServed, charge = 0.0, discharge = 0.0, curtailed = 0.0, backupCharge = 0.0, backupDischarge = 0.0;
             if (generation >= total)
             {
@@ -140,7 +148,7 @@ namespace KardashevAscent.Simulation.Energy
                 served = baselineServed + growthServed;
             }
 
-            Last = new GridStep(solarW, rtgW, demand, served, charge, discharge, curtailed, priorityServed, dock, topUpServed, baselineServed, backupCharge, backupDischarge);
+            Last = new GridStep(solarW, rtgW, demand, served, charge, discharge, curtailed, priorityServed, dock, topUpServed, baselineServed, backupCharge, backupDischarge, lastServed);
             if (Last.IsBrownout != IsBrownout)
             {
                 IsBrownout = Last.IsBrownout;

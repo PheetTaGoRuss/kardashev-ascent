@@ -88,7 +88,8 @@ namespace KardashevAscent.Simulation.Game
             new Unlock(UnlockGroup.PanelTier, "3", 7, "Solar arrays", "Each slot's panels cover 1,000 km²."),
 
             // milestone 8
-            new Unlock(UnlockGroup.Building, nameof(BuildingType.MassDriver), 8, "The Mass Driver", "Launches material on spare power; it starts the stellar stage."),
+            new Unlock(UnlockGroup.Building, nameof(BuildingType.MassDriver), 8, "The Mass Driver", "Launches material to orbit (up to 10 GW each); it starts the stellar stage."),
+            new Unlock(UnlockGroup.PanelTier, "4", 8, "Solar regions", "Tandem cells (30 %) covering half the ground under them."),
 
             // milestone 9
             new Unlock(UnlockGroup.Building, nameof(BuildingType.Rectenna), 9, "Orbital solar power", "Launched aluminium becomes collectors in orbit, beaming to a rectenna day and night."),

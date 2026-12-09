@@ -205,7 +205,9 @@ namespace KardashevAscent.Presentation.UI
                 foreach (var u in Unlocks.At(m)) if (!opened.Contains(u.Name)) opened.Add(u.Name);
                 if (opened.Count > 0) milestoneMessage += $"\nUnlocked: {string.Join(", ", opened)}.";
                 int unlocked = PanelTiers.UnlockedAt(m);
-                if (unlocked > 0)
+                if (unlocked > 0 && PanelTiers.All[unlocked].EfficiencyFactor != 1.0)
+                    milestoneMessage += $" New panels use {PanelTiers.All[unlocked].EfficiencyFactor * 20:0} % cells and cover half the ground under them: rebuild old panels to upgrade them.";
+                else if (unlocked > 0)
                     milestoneMessage += $" Panels now cover {PanelTiers.All[unlocked].Scale:#,0}× the ground per slot: rebuild old panels to grow them.";
             }
             milestoneTime = Time.unscaledTime;

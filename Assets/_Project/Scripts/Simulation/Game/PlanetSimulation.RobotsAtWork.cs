@@ -179,12 +179,12 @@ namespace KardashevAscent.Simulation.Game
         /// applied to the panel's light as a whole. Longitude is measured from the sub-stellar point, which only
         /// matters on a tidally locked planet.
         /// </summary>
-        PanelParams MakePanel(int tileId, double tilt, double azimuth, double cloudFactor, double area)
+        PanelParams MakePanel(int tileId, double tilt, double azimuth, double cloudFactor, double area, double efficiencyFactor = 1.0)
         {
             float elevation = Math.Max(0f, surface.Elevation[tileId]);
             double pressureRatio = Math.Exp(-elevation * 4000.0 / 8400.0); // elevation 1 ≈ 4 km, scale height 8.4 km
             double albedo = Terrains.Albedo(surface.Terrain[tileId]);
-            return new PanelParams(Sphere.Latitude(tileId), tilt, azimuth, area, PanelEfficiency,
+            return new PanelParams(Sphere.Latitude(tileId), tilt, azimuth, area, PanelEfficiency * efficiencyFactor,
                                    45.0, -0.004, albedo, pressureRatio, SpectralFactor, 1.0 - cloudFactor, 1.0,
                                    Sphere.Longitude(tileId) - subStellarLongitudeAtStart);
         }

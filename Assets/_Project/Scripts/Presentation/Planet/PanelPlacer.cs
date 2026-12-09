@@ -486,6 +486,8 @@ namespace KardashevAscent.Presentation.Planet
         int TierAt(int t, int s)
         {
             double area = simulation != null ? simulation.PanelAreaAt(t, s) : 0.0;
+            if (simulation != null && simulation.PanelEfficiencyFactorAt(t, s) > 1.0)   // tandem cells: a solar region, whatever its area
+                return System.Array.FindIndex(PanelTiers.All, x => x.EfficiencyFactor > 1.0);
             double baseArea = simulation != null ? simulation.NewPanelAreaM2(-1) / PanelTiers.All[simulation.PanelTier].Scale : 0.0;
             return area > 0.0 && baseArea > 0.0 ? PanelTiers.OfScale(area / baseArea) : 0;
         }

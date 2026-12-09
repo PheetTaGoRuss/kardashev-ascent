@@ -40,9 +40,9 @@ namespace KardashevAscent.Simulation.Game
         {
             switch (type)
             {
-                case BuildingType.SolarPanel: return PanelCost(PanelAreaM2 * PanelTiers.All[PanelTier].Scale);
+                case BuildingType.SolarPanel: return PanelCost(NewPanelAreaM2(BaseTileId));   // at the lander's tile (version 85: the coverage limit)
                 case BuildingType.Battery: return BuildCosts.Battery(BatteryUnitWh);
-                case BuildingType.FloatingSolar: return PanelCost(PanelAreaM2 * PanelTiers.All[PanelTier].Scale).Times(FloatingCostFactor);
+                case BuildingType.FloatingSolar: return PanelCost(NewPanelAreaM2(BaseTileId)).Times(FloatingCostFactor);
                 default: return BuildingCatalog.Get(type)?.FixedBill ?? new MaterialBill();
             }
         }

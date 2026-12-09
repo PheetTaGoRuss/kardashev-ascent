@@ -563,14 +563,14 @@ namespace KardashevAscent.Simulation.Game
             double meanAnomaly = CurrentMeanAnomaly();
             double designShare = SolarDesignShare;   // the same for every panel in this pass
             // panels on one tile with the same tilt, facing and area make the same power: worked out once per pass (perf 2026-12-09; same arithmetic, same sum order)
-            var same = LegacyPathsForTests ? null : new Dictionary<(int, double, double, double), double>();
+            var same = LegacyPathsForTests ? null : new Dictionary<(int, double, double, double, double), double>();
             foreach (var pair in panels)
             {
                 if (Build.QueueCount > 0 && Build.IsQueued(pair.Key.Tile, pair.Key.Slot))
                     continue;   // a site makes nothing until it is finished
                 if (!WiredOrOff(pair.Key))
                     continue;   // not wired: it makes nothing
-                var panelKey = (pair.Key.Tile, pair.Value.Tilt, pair.Value.Azimuth, pair.Value.Area);
+                var panelKey = (pair.Key.Tile, pair.Value.Tilt, pair.Value.Azimuth, pair.Value.Area, pair.Value.Eff);
                 double power;
                 if (same != null && same.TryGetValue(panelKey, out double known)) power = known;
                 else
@@ -580,7 +580,7 @@ namespace KardashevAscent.Simulation.Game
                 // the day's weather: cloud, air temperature and dust on top of the climatology (Weather, PL-07)
                 WeatherSample w = WeatherAt(pair.Key.Tile);
                 PanelParams p = InSeason(MakePanel(pair.Key.Tile, pair.Value.Tilt, pair.Value.Azimuth,
-                                                   w.CloudFactor, pair.Value.Area), pair.Key.Tile, meanAnomaly);
+                                                   w.CloudFactor, pair.Value.Area, pair.Value.Eff), pair.Key.Tile, meanAnomaly);
                 power = PanelPowerNow(p, sun, w.AirC, w.DustTau,
                                       out _, out _, out _, out _);
                 same?.Add(panelKey, power);

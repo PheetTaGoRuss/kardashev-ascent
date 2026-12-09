@@ -6,8 +6,8 @@ namespace KardashevAscent.Simulation.Game
     /// </summary>
     public static class BuildingFootprints
     {
-        /// <summary>Slots a solar installation covers at each tier: field, farm, park, array.</summary>
-        public static readonly int[] SolarByTier = { 1, 1, 3, 7 };
+        /// <summary>Slots a solar installation covers at each tier: field, farm, park, array, region.</summary>
+        public static readonly int[] SolarByTier = { 1, 1, 3, 7, 7 };
 
         public const int BatteryYard = 2;
         public const int Workshop = 3;

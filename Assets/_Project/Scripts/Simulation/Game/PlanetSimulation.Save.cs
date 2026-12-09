@@ -94,7 +94,7 @@ namespace KardashevAscent.Simulation.Game
             foreach (var adjust in adjustOrders)
                 state.AdjustOrders.Add(new AdjustOrderRecord { Tile = adjust.Tile, Slot = adjust.Slot, Tilt = adjust.Tilt, Azimuth = adjust.Azimuth });
             foreach (var kv in panels)
-                state.Buildings.Add(new BuildingRecord { Tile = kv.Key.Tile, Slot = kv.Key.Slot, Type = floatingPanels.Contains(kv.Key) ? BuildingType.FloatingSolar : BuildingType.SolarPanel, Tilt = kv.Value.Tilt, Azimuth = kv.Value.Azimuth, AreaM2 = kv.Value.Area });
+                state.Buildings.Add(new BuildingRecord { Tile = kv.Key.Tile, Slot = kv.Key.Slot, Type = floatingPanels.Contains(kv.Key) ? BuildingType.FloatingSolar : BuildingType.SolarPanel, Tilt = kv.Value.Tilt, Azimuth = kv.Value.Azimuth, AreaM2 = kv.Value.Area, PanelEfficiencyFactor = kv.Value.Eff });
             foreach (var b in batteries)
                 state.Buildings.Add(new BuildingRecord { Tile = b.Tile, Slot = b.Slot, Type = BuildingType.Battery });
             foreach (var w in workshops)
@@ -476,7 +476,8 @@ namespace KardashevAscent.Simulation.Game
                 double area = r.AreaM2 > 0.0 ? r.AreaM2 : PanelAreaM2;
                 if (site) Build.RestoreSite(r.Tile, r.Slot, WithStandIns(PanelCost(area).Times(floating ? FloatingCostFactor : 1.0), r.Tile, r.Slot), PaidShareOf(r, area), WorkOf(r),
                                            BuildTimes.Hours(floating ? BuildingType.FloatingSolar : BuildingType.SolarPanel, area));
-                AddPanel(r.Tile, r.Slot, r.Tilt, r.Azimuth, area);
+                // Saves before version 85 have no cell efficiency: every tier had the base cells.
+                AddPanel(r.Tile, r.Slot, r.Tilt, r.Azimuth, area, r.PanelEfficiencyFactor > 0.0 ? r.PanelEfficiencyFactor : 1.0);
             }
             else if (r.Type == BuildingType.ChargingStation)
             {

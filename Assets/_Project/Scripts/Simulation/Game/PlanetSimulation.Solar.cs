@@ -53,7 +53,7 @@ namespace KardashevAscent.Simulation.Game
             if (blocked != null)
                 return new PanelPreview(false, blocked, 0, 0, 0, 0);
             double area = NewPanelAreaM2(tileId);
-            PanelParams panel = MakePanel(tileId, tilt, azimuth, 1.0, area);
+            PanelParams panel = MakePanel(tileId, tilt, azimuth, 1.0, area, NewPanelEfficiencyFactor);
             AnnualYieldResult year = AnnualYield.Calculate(PlanetAt(tileId), panel);
             double energy = year.EnergyWh, capacityFactor = year.CapacityFactor;
             if (Clouds == CloudModel.EarthClimatology && energy > 0.0)
@@ -86,7 +86,7 @@ namespace KardashevAscent.Simulation.Game
         {
             if (tileId < 0 || tileId >= TileCount || GetTile(tileId).IsWater)
                 return null;
-            double[] months = MonthlyYield.Calculate(PlanetAt(tileId), MakePanel(tileId, tilt, azimuth, 1.0, NewPanelAreaM2(tileId)));
+            double[] months = MonthlyYield.Calculate(PlanetAt(tileId), MakePanel(tileId, tilt, azimuth, 1.0, NewPanelAreaM2(tileId), NewPanelEfficiencyFactor));
             if (Clouds == CloudModel.EarthClimatology)
                 for (int m = 0; m < months.Length; m++)
                     months[m] *= CloudFactor(tileId, MonthMeanAnomaly(m, months.Length));
@@ -137,7 +137,7 @@ namespace KardashevAscent.Simulation.Game
             Double3 sun = SunAt(tileId);
             WeatherSample weather = WeatherAt(tileId);   // the sky right now includes the day's weather
             double cloud = weather.CloudFactor;
-            PanelParams p = InSeason(MakePanel(tileId, tilt, azimuth, cloud, NewPanelAreaM2(tileId)), tileId, meanAnomaly);
+            PanelParams p = InSeason(MakePanel(tileId, tilt, azimuth, cloud, NewPanelAreaM2(tileId), NewPanelEfficiencyFactor), tileId, meanAnomaly);
             double air = weather.AirC;
             double dni = 0.0, dhi = 0.0, poa = 0.0, cellT = air, power = 0.0;
             if (sun.Up > 0.0)
