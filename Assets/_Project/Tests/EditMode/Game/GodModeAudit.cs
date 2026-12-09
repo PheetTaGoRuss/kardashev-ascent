@@ -63,6 +63,9 @@ namespace KardashevAscent.Simulation.Tests.Game
             List<int> sites = SitesByDistance(sim, sphere, home);
             // a player runs the two experiments floating solar needs early (water stays liquid here); the bot knows them from the start
             sim.LearnExperimentForTests(ExperimentKind.BoilingPoint); sim.LearnExperimentForTests(ExperimentKind.SurfaceTemperature);
+            // a player measures the light at the base (Knowledge: every solar parameter, and the base latitude from the noon shadow), so their design
+            // share rises toward 0.95; the bot knows them from the start (director 2026-12-09)
+            MeasureTheLight(sim);
             var seaBuilt = new HashSet<int>();
             string floatBlocked = null;
             int cursor = 0;
@@ -170,7 +173,10 @@ namespace KardashevAscent.Simulation.Tests.Game
                 if (sim.KnowledgeBlocker(BuildingType.Metropolis) == null)
                     foreach (var d in sim.Districts().Where(d => !d.Metropolis).ToList()) sim.UpgradeToMetropolis(d.Tile, d.Slot);
                 Lap("space");
-                LaunchAndBeam(sim, land, drivers, issues, day);
+                // the ground is nearly full when 90 % of the sites the bot can build are built (sites it found no wire to and didn't build as islands don't count)
+                int buildable = sites.Count - unpowerable.Count(x => !islandTiles.Contains(x));
+                drivers.GroundShare = buildable > 0 ? (double)builtTier.Count / buildable : 0.0;
+                LaunchAndBeam(sim, land, drivers, issues, day, groundNearlyFull: builtTier.Count >= 0.9 * buildable);
                 Lap("batteries");
                 // batteries: the full-battery switch tops the store up at the start of each step (an hour at god speed), so the store must hold an
                 // hour of what the colony is heading for, or every night browns out and demand never grows (the lander's 2 MWh caps it near 1.9 MW)
@@ -381,16 +387,39 @@ namespace KardashevAscent.Simulation.Tests.Game
         { IncludeFields = true, NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals };
 #endif
 
-        sealed class DriverState { public int Refused; public double AluminiumGivenKg; public int RectennasRefused; }
+        sealed class DriverState { public int Refused; public double AluminiumGivenKg; public int RectennasRefused; public double GroundShare; }
 
         /// <summary>
-        /// M8 and M9 like a god (late-milestones.md §4): Mass Drivers once they open, two a day up to 40, each on a powered tile with its ring cleared of panels
+        /// M8 and M9 like a god (late-milestones.md §4): Mass Drivers once they open, up to 20 a day until they draw about 1 % of the colony's power, each on a powered tile with its ring cleared of panels
         /// and a day's aluminium in its depot (they run on spare power only); Rectennas once those open, one a day while the free launched aluminium would
-        /// fill more than the ones standing, each given all the collector film it can take.
+        /// fill more than the ones standing, each given all the collector film it can take. New Rectennas go up only once the ground is nearly full
+        /// (90 % of the panel sites built), on the lowest-yield powered land tiles first: a rectenna takes ~4 × a region's power per m², so the
+        /// cloudiest panel ground is what it should replace (director 2026-12-09, the late route on Viridia).
         /// </summary>
-        static void LaunchAndBeam(PlanetSimulation sim, List<int> land, DriverState st, List<string> issues, int day)
+        /// <summary>Every solar parameter measured, and the base latitude recorded, as a player who ran the measurements would have them.</summary>
+        internal static void MeasureTheLight(PlanetSimulation sim)
         {
-            const int MaxDrivers = 40;
+            foreach (KardashevAscent.Simulation.Solar.SolarParameter p in Enum.GetValues(typeof(KardashevAscent.Simulation.Solar.SolarParameter)))
+                if (p != KardashevAscent.Simulation.Solar.SolarParameter.Latitude) sim.Parameters.MarkMeasured(p);
+            if (!sim.IsParameterKnown(KardashevAscent.Simulation.Solar.SolarParameter.Latitude, sim.BaseTileId))
+                sim.Notebook.RecordLatitude(sim.BaseTileId, sim.Sphere.Latitude(sim.BaseTileId) * 180.0 / Math.PI, "noon shadow (audit bot)");
+        }
+
+        /// <summary>
+        /// How much light a tile's panels get over a year, for ranking only: the yearly mean of the cloud factor (12 points) × the cosine of the
+        /// latitude, floored at 0.3 (equator-facing tilted panels lose less than the cosine toward the poles).
+        /// </summary>
+        static double YieldIndex(PlanetSimulation sim, int t)
+        {
+            double clouds = 0.0;
+            for (int i = 0; i < 12; i++) clouds += sim.CloudFactor(t, 2.0 * Math.PI * i / 12.0) / 12.0;
+            return clouds * Math.Max(0.3, Math.Cos(sim.Sphere.Latitude(t)));
+        }
+
+        static void LaunchAndBeam(PlanetSimulation sim, List<int> land, DriverState st, List<string> issues, int day, bool groundNearlyFull)
+        {
+            // drivers sized to about 1 % of the colony's power [rule, bot only; director 2026-12-09], up to 20 new a day
+            int maxDrivers = Math.Max(40, (int)Math.Ceiling(0.01 * sim.DayAveragePowerW / PlanetSimulation.MassDriverRatingW));
             double perDayKg = PlanetSimulation.MassDriverRatingW * 86400.0 / sim.MassDriverEnergyPerKgJ;
             if (sim.KnowledgeBlocker(BuildingType.MassDriver) == null)
             {
@@ -398,7 +427,7 @@ namespace KardashevAscent.Simulation.Tests.Game
                 using (sim.BatchPlacement())
                 foreach (int t in land.Where(sim.IsPowered).Skip(7).ToList())
                 {
-                    if (placed >= 2 || sim.MassDrivers().Count() >= MaxDrivers) break;
+                    if (placed >= 20 || sim.MassDrivers().Count() >= maxDrivers) break;
                     if (sim.MassDrivers().Any(d => d.Tile == t) || sim.Districts().Any(d => d.Tile == t) || sim.Rectennas().Any(r => r.Tile == t)) continue;
                     if (TryPlaceClearing(sim, t, BuildingType.MassDriver, sim.PlaceMassDriver)) placed++; else st.Refused++;
                 }
@@ -418,12 +447,12 @@ namespace KardashevAscent.Simulation.Tests.Game
                     var info = sim.RectennaInfo(r.Tile, r.Slot);
                     if (collectorW > 0.0 && info.CollectorM2 * collectorW < info.CapW) sim.AssignCollectors(r.Tile, r.Slot, info.CapW / collectorW - info.CollectorM2);
                 }
-                bool more = sim.FreeLaunchedAluminiumKg * collectorW > 0.0 && standing.All(r => { var i = sim.RectennaInfo(r.Tile, r.Slot); return i.OutputW >= 0.999 * i.CapW; });
+                bool more = groundNearlyFull && sim.FreeLaunchedAluminiumKg * collectorW > 0.0 && standing.All(r => { var i = sim.RectennaInfo(r.Tile, r.Slot); return i.OutputW >= 0.999 * i.CapW; });
                 if (more)
                 {
                     bool ok = false;
                     using (sim.BatchPlacement())
-                    foreach (int t in land.Where(sim.IsPowered).Skip(7).ToList())
+                    foreach (int t in land.Where(sim.IsPowered).Skip(7).OrderBy(x => YieldIndex(sim, x)).ThenBy(x => x).ToList())
                     {
                         if (sim.MassDrivers().Any(d => d.Tile == t) || sim.Districts().Any(d => d.Tile == t) || sim.Rectennas().Any(r => r.Tile == t)) continue;
                         if (ok = TryPlaceClearing(sim, t, BuildingType.Rectenna, sim.PlaceRectenna)) break;
@@ -447,7 +476,7 @@ namespace KardashevAscent.Simulation.Tests.Game
             var rect = sim.Rectennas().Select(r => sim.RectennaInfo(r.Tile, r.Slot)).ToList();
             double al = sim.LaunchedKg(Material.Aluminium), all = Materials.All.Sum(m => sim.LaunchedKg(m));
             return $"{sim.MassDrivers().Count()} Mass Drivers using {sim.MassDriverUsedW:0.###e0} W now ({st.Refused} placements refused), launched {all:0.###e0} kg ({al:0.###e0} kg aluminium, "
-                + $"{st.AluminiumGivenKg:0.###e0} kg put in their depots); {rect.Count} Rectennas ({st.RectennasRefused} placements refused) with {rect.Sum(r => r.CollectorM2):0.###e0} m² of collectors giving {rect.Sum(r => r.OutputW):0.###e0} W "
+                + $"{st.AluminiumGivenKg:0.###e0} kg put in their depots); {rect.Count} Rectennas ({st.RectennasRefused} placements refused; ground {st.GroundShare * 100.0:0} % built, they start at 90 %) with {rect.Sum(r => r.CollectorM2):0.###e0} m² of collectors giving {rect.Sum(r => r.OutputW):0.###e0} W "
                 + $"(cap {rect.Sum(r => r.CapW):0.###e0} W), of it reaching the lander {sim.OrbitalPowerW():0.###e0} W (a District in range uses it first; that counts in K too), free launched aluminium {sim.FreeLaunchedAluminiumKg:0.###e0} kg";
         }
 
