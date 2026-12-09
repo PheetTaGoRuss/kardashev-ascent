@@ -132,8 +132,19 @@ requirement. Reason: with the §2–§3 numbers, closing the M10 gap from orbit 
   2023, NREL Best Research-Cell Efficiency Chart]; 30 % for a module is [assumption]. Built panels keep their cells and size (saved).
 - The object count doesn't grow: a region has the same seven-slot footprint as an array.
 
-**Sizing check** [assumption: estimates; the audit gives the real numbers]: a tile fully built with regions covers about 46 % of its
-ground (8 regions × 7 of 61 slots × 0.5). On Mars at about 33 W/m² of panel (130 W/m² plane-of-array × 0.30 × 0.85 losses) that is
+**The tile-level rule** [rule, version 87, director 2026-12-09]: the cap is on the tile, not the slot. All the panels on a tile together
+cover at most half of it. A new panel's ground = 0.5 × tile area × its footprint ÷ the tile's fillable slots for that footprint (how many
+footprints fit on the empty tile, laid centre-out or edge-in, the better, × the footprint), and never more than the ground the tile has
+left. A tile filled with one tier is covered exactly half. Before, the share was over all 61 slots, and only 5 to 7 seven-slot regions fit
+(35 to 49 slots), so a tile of regions reached 29 to 40 %. A tile already half covered refuses new panels; turning built ones still works.
+
+**Design share** [rule, version 87]: panels deliver `SolarDesignShare` of their physics: 1 − the combined spread of the unknown light
+values, at least 0.5. Measuring the values (the Research window) raises it toward **0.95**, never to 1: a design margin always stays, like a
+real plant's performance ratio [assumption: real PV plants report 0.75 to 0.9 including losses the game models separately]. The panel
+estimate line shows it ("designed for N %"). Before version 87 it reached 1 when every value was measured.
+
+**Sizing check** [assumption: estimates; the audit gives the real numbers]: a tile fully built with regions covers 50 % of its ground
+(version 87; 36 to 40 % in the version 85 audit). On Mars at about 33 W/m² of panel (130 W/m² plane-of-array × 0.30 × 0.85 losses) that is
 about 380 GW a tile; 80 % of 5,762 tiles then give about 1.75e15 W, 1.4 × M10. On Viridia the same estimate gives about 1.8e12 W a tile,
 so even every land and shallow-sea tile falls short of 1.1 × M10 (1.1e16 W); the audit reports the real numbers.
 

@@ -135,6 +135,45 @@ namespace KardashevAscent.Simulation.Tests.Game
         }
 
         [Test]
+        public void ATileFilledWithRegions_IsCoveredExactlyHalf_AndTakesNoMorePanels()
+        {
+            var sim = Create();
+            sim.Debug.FreeBuilding = true;
+            sim.SetMilestonesForTests(8);
+            int t = sim.BaseTileId;
+            double tileArea = 4.0 * Math.PI * Math.Pow(6.371e6, 2) / Sphere.TileCount;
+            int fits = sim.FillableSlots(t, 7) / 7;
+            Assert.GreaterOrEqual(fits, 5, "a 61-slot tile holds several seven-slot regions");
+            Assert.Less(fits * 7, sim.SlotCount(t), "and leaves slots no region can use");
+            int built = 0;
+            for (int pass = 0; pass < 2 && built < fits; pass++)
+                for (int k = 0; k < sim.SlotCount(t) && built < fits; k++)
+                {
+                    int s = pass == 0 ? k : sim.SlotCount(t) - 1 - k;
+                    if (sim.CanPlace(BuildingType.SolarPanel, t, s) && sim.PlacePanel(t, s, 0.35, Math.PI)) built++;
+                }
+            if (built < fits) Assert.Inconclusive($"the lander's own buildings left room for {built} of {fits} regions here");
+            Assert.AreEqual(0.5 * tileArea, sim.PanelGroundM2(t), tileArea * 1e-9, "every fillable slot built: exactly half the tile");
+            Assert.AreEqual(0.0, sim.NewPanelAreaM2(t), "nothing is left for another panel");
+            for (int s = 0; s < sim.SlotCount(t); s++)
+                Assert.IsFalse(sim.PlacePanel(t, s, 0.35, Math.PI), "a tile half covered takes no more panels");
+        }
+
+        [Test]
+        public void TheLastPanelOnATile_GetsOnlyTheGroundLeft()
+        {
+            var sim = Create();
+            sim.Debug.FreeBuilding = true;
+            sim.SetMilestonesForTests(8);
+            int t = sim.BaseTileId;
+            double tileArea = 4.0 * Math.PI * Math.Pow(6.371e6, 2) / Sphere.TileCount;
+            double share = 0.5 * tileArea * 7 / sim.FillableSlots(t, 7);
+            Assert.AreEqual(share, sim.NewPanelAreaM2(t), tileArea * 1e-9);
+            sim.PanelAreaM2 = 1e15;   // absurd tiers: the share still caps each one
+            Assert.AreEqual(share, sim.NewPanelAreaM2(t), tileArea * 1e-9);
+        }
+
+        [Test]
         public void Save_KeepsEachPanelsArea()
         {
             var a = WithFarms();
@@ -170,7 +209,7 @@ namespace KardashevAscent.Simulation.Tests.Game
             Assert.AreEqual(1.0, a7.PanelEfficiencyFactorAt(t, 0));
             Assert.AreEqual(1.5, a8.PanelEfficiencyFactorAt(t, 0), 1e-12);
             double tileArea = 4.0 * Math.PI * Math.Pow(6.371e6, 2) / Sphere.TileCount;
-            Assert.AreEqual(0.5 * 7 * tileArea / a8.SlotCount(t), a8.PanelAreaAt(t, 0), tileArea * 1e-9, "a region covers half its seven slots' ground");
+            Assert.AreEqual(0.5 * 7 * tileArea / a8.FillableSlots(t, 7), a8.PanelAreaAt(t, 0), tileArea * 1e-9, "a region covers half its seven slots' share of the ground regions can fill");
 
             SimulationState state = a8.CaptureState();
             var b = Create();
