@@ -256,7 +256,19 @@ namespace KardashevAscent.Simulation.Tests.Game
                             State = sim.CaptureState(),
                         });
                     }
-                if (wall.Elapsed.TotalMinutes > double.Parse(Environment.GetEnvironmentVariable("KA_AUDITMIN") ?? "12")) { stuck = $"wall-clock cap at day {day}"; break; }
+                if (wall.Elapsed.TotalMinutes > double.Parse(Environment.GetEnvironmentVariable("KA_AUDITMIN") ?? "12"))
+                {
+                    stuck = $"wall-clock cap at day {day}";
+                    // where it stopped, to go on from (or to profile that day) next time
+                    SaveSnap(Environment.GetEnvironmentVariable("KA_SNAPDIR"), world, -1, new AuditSnap
+                    {
+                        Home = home, Day = day, Cursor = cursor, Reached = reached, At = at, Issues = issues.ToList(), DistrictAvailableAvgW = districtAvailableAvgW,
+                        BuiltTier = builtTier.Select(kv => new[] { kv.Key, kv.Value }).ToList(), Islands = islandTiles.ToArray(), Unpowerable = unpowerable.ToArray(),
+                        SeaBuilt = seaBuilt.ToArray(), DriverRefused = drivers.Refused, DriverAluminiumKg = drivers.AluminiumGivenKg, RectennasRefused = drivers.RectennasRefused,
+                        State = sim.CaptureState(),
+                    });
+                    break;
+                }
             }
             // one game tick as the runner steps it (0.25 h chunks inside a 25 ms frame budget), on the colony as it stands at the end
             var whole = SimProfile.Seconds().ToList();
@@ -329,7 +341,7 @@ namespace KardashevAscent.Simulation.Tests.Game
         }
 
         /// <summary>Where the game lets a DC wire end: buildable land or shallow sea (never deep ocean or wetland; PlanetSimulation.CanLink).</summary>
-        /// <summary>What the audit needs to go on from a milestone: the game's own save and the bot's state.</summary>
+        /// <summary>What the audit needs to go on from a milestone (or from where a capped run stopped, <c>-day&lt;n&gt;</c>): the game's own save and the bot's state.</summary>
         sealed class AuditSnap
         {
             public int Home, Day, Cursor, DriverRefused, RectennasRefused;
@@ -347,7 +359,7 @@ namespace KardashevAscent.Simulation.Tests.Game
 #if !UNITY_2017_1_OR_NEWER
             if (string.IsNullOrEmpty(dir)) return;
             System.IO.Directory.CreateDirectory(dir);
-            string path = System.IO.Path.Combine(dir, $"{world.Replace(' ', '_')}-M{m}.json");
+            string path = System.IO.Path.Combine(dir, m < 0 ? $"{world.Replace(' ', '_')}-day{snap.Day}.json" : $"{world.Replace(' ', '_')}-M{m}.json");
             using (var f = System.IO.File.Create(path)) System.Text.Json.JsonSerializer.Serialize(f, snap, SnapJson);
             TestContext.Progress.WriteLine($"snapshot: {path}");
 #endif
