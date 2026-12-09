@@ -63,7 +63,8 @@ namespace KardashevAscent.Simulation.Game
         readonly double planetRadiusM;
         readonly double tileAreaM2;
         readonly double subStellarLongitudeAtStart;
-        readonly Dictionary<(int Tile, int Slot), (double Tilt, double Azimuth, double Area)> panels = new Dictionary<(int, int), (double, double, double)>();
+        // Eff: cell efficiency relative to PanelEfficiency (the tier's when it was built; version 85)
+        readonly Dictionary<(int Tile, int Slot), (double Tilt, double Azimuth, double Area, double Eff)> panels = new Dictionary<(int, int), (double, double, double, double)>();
         readonly Dictionary<int, int> panelsPerTile = new Dictionary<int, int>();
         bool targetReached;
 
@@ -182,10 +183,10 @@ namespace KardashevAscent.Simulation.Game
             loadDockW = Upkeep.DockRequestW; loadTopUpW = Upkeep.TopUpRequestW;
             Grid.Backup = HydrogenBackup();   // hydrogen stores behind the battery (W1)
             GridStep grid = Grid.Step(generated, dt, TimeHours / Rtg.HoursPerYear,
-                                      loadCriticalW + loadNetworkW + loadComputingW + loadWorkshopW + loadCircuitW, loadDockW, loadTopUpW);
+                                      loadCriticalW + loadNetworkW + loadComputingW + loadWorkshopW + loadCircuitW, loadDockW, loadTopUpW, MassDriverRequestW(dt));
             SimProfile.Stop("GridStep (generation + grid)", ptg);
             StepDistricts(dt);   // Districts are served from what they took in the flow, and from their stores (rule A)
-            double driverW = StepMassDrivers(dt, grid.CurtailedW);   // Mass Drivers run on what would be curtailed (M8)
+            double driverW = StepMassDrivers(dt, grid.LastServedW);   // Mass Drivers: the last load in the order (M8, version 85)
             GenerationW = grid.GenerationW + islandGenW + IslandDistrictTakenW;
             RtgW = grid.RtgW;
             DemandW = grid.DemandW;
@@ -193,7 +194,7 @@ namespace KardashevAscent.Simulation.Game
             // Spare power (battery full or at its limit) tops up robots; the rest is curtailed. Buildings are made from
             // materials, not power (director, 2026-11-14).
             double topUpW = grid.TopUpServedW;   // served before the battery charges and before the colony grows (load order)
-            CurtailedW = grid.CurtailedW - driverW + islandCurtailedW;
+            CurtailedW = grid.CurtailedW + islandCurtailedW;
             // The network's hub and relays are served first from the priority power; robots' critical charging gets the rest.
             double networkServedW = Math.Min(Network.PowerW, grid.PriorityServedW);
             double meanAnomaly = CurrentMeanAnomaly();

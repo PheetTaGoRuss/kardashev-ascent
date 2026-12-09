@@ -67,7 +67,7 @@ namespace KardashevAscent.Simulation.Tests.Game
             Assert.AreEqual(int.MaxValue, RobotTech.UnlockMilestone(RobotModule.None));
             Assert.AreEqual(0, RobotTech.UnlockMilestone(Material.Aluminium));
             Assert.AreEqual(int.MaxValue, RobotTech.UnlockMilestone(Material.Iron));
-            Assert.AreEqual(new[] { 0, 3, 5, 7 }, PanelTiers.All.Select(t => t.Milestone).ToArray());
+            Assert.AreEqual(new[] { 0, 3, 5, 7, 8 }, PanelTiers.All.Select(t => t.Milestone).ToArray());
             int baseCap = RobotTech.GroupCapacity(0);
             Assert.AreEqual(new[] { 0, 0, 2, 2, 4, 4, 6, 6 }, Enumerable.Range(0, 8).Select(m => RobotTech.GroupCapacity(m) - baseCap).ToArray());
         }

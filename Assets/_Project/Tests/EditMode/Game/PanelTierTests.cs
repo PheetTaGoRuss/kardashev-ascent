@@ -39,7 +39,8 @@ namespace KardashevAscent.Simulation.Tests.Game
         [TestCase(4, 1)]
         [TestCase(5, 2)]
         [TestCase(7, 3)]
-        [TestCase(10, 3)]
+        [TestCase(8, 4)]
+        [TestCase(10, 4)]
         public void Tier_FollowsMilestones(int milestones, int tier)
         {
             Assert.AreEqual(tier, PanelTiers.For(milestones));
@@ -124,13 +125,13 @@ namespace KardashevAscent.Simulation.Tests.Game
         }
 
         [Test]
-        public void SlotArea_IsCappedAtTheSlotsShareOfTheTile()
+        public void SlotArea_IsCappedAtHalfTheSlotsShareOfTheTile()
         {
             var sim = Create();
             sim.PanelAreaM2 = 1e15;   // absurd: bigger than the tile
             int t = sim.BaseTileId;
             double tileArea = 4.0 * Math.PI * Math.Pow(6.371e6, 2) / Sphere.TileCount;
-            Assert.AreEqual(tileArea / sim.SlotCount(t), sim.NewPanelAreaM2(t), tileArea * 1e-9);
+            Assert.AreEqual(PanelTiers.CoverageLimit * tileArea / sim.SlotCount(t), sim.NewPanelAreaM2(t), tileArea * 1e-9, "panels cover at most half their ground (version 85)");
         }
 
         [Test]
@@ -146,6 +147,39 @@ namespace KardashevAscent.Simulation.Tests.Game
             Assert.IsTrue(b.RestoreState(state));
             Assert.AreEqual(1e6, b.PanelAreaAt(t, 0), 1e-6);
             Assert.AreEqual(a.MilestonesReached, b.MilestonesReached);
+        }
+
+        static double WattsPerM2(int milestones, out PlanetSimulation sim)
+        {
+            sim = Create();
+            sim.Debug.FreeBuilding = true;
+            sim.SetMilestonesForTests(milestones);
+            int t = sim.BaseTileId;
+            double before = sim.GenerationW;
+            Assert.IsTrue(sim.PlacePanel(t, 0, Tilt(sim), Math.PI));
+            return (sim.GenerationW - before) / sim.PanelAreaAt(t, 0);
+        }
+
+        [Test]
+        public void SolarRegions_HaveTandemCells_HalfTheGround_AndTheSaveKeepsThem()
+        {
+            double array = WattsPerM2(7, out var a7), region = WattsPerM2(8, out var a8);
+            int t = a8.BaseTileId;
+            Assert.Greater(array, 0.0, "mid-morning at the lander");
+            Assert.AreEqual(PanelTiers.TandemEfficiencyFactor, region / array, 1e-9, "the same sun on 30 % cells instead of 20 %");
+            Assert.AreEqual(1.0, a7.PanelEfficiencyFactorAt(t, 0));
+            Assert.AreEqual(1.5, a8.PanelEfficiencyFactorAt(t, 0), 1e-12);
+            double tileArea = 4.0 * Math.PI * Math.Pow(6.371e6, 2) / Sphere.TileCount;
+            Assert.AreEqual(0.5 * 7 * tileArea / a8.SlotCount(t), a8.PanelAreaAt(t, 0), tileArea * 1e-9, "a region covers half its seven slots' ground");
+
+            SimulationState state = a8.CaptureState();
+            var b = Create();
+            Assert.IsTrue(b.RestoreState(state));
+            Assert.AreEqual(1.5, b.PanelEfficiencyFactorAt(t, 0), 1e-12, "built panels keep their cells");
+            foreach (BuildingRecord r in state.Buildings) r.PanelEfficiencyFactor = 0.0;   // a save before version 85
+            var c = Create();
+            Assert.IsTrue(c.RestoreState(state));
+            Assert.AreEqual(1.0, c.PanelEfficiencyFactorAt(t, 0), "older saves had the base cells");
         }
 
         [Test]

@@ -15,14 +15,21 @@ namespace KardashevAscent.Simulation.Game
         /// <summary>Index into <see cref="PanelTiers.All"/> of what new panels are built as.</summary>
         public int PanelTier => PanelTiers.For(UnlockLevel);
 
-        /// <summary>Ground one new panel covers on a tile, m²: the tier's size, capped at its footprint's share of the tile.</summary>
+        /// <summary>Ground one new panel covers on a tile, m²: the tier's size, capped at <see cref="PanelTiers.CoverageLimit"/> of its
+        /// footprint's share of the tile (version 85; before: the whole share).</summary>
         public double NewPanelAreaM2(int tileId)
         {
             double area = PanelAreaM2 * PanelTiers.All[PanelTier].Scale;
             if (tileId >= 0 && tileId < TileCount)
-                area = Math.Min(area, FootprintSize(BuildingType.SolarPanel) * tileAreaM2 / SlotCount(tileId));
+                area = Math.Min(area, PanelTiers.CoverageLimit * FootprintSize(BuildingType.SolarPanel) * tileAreaM2 / SlotCount(tileId));
             return area;
         }
+
+        /// <summary>Cell efficiency of new panels relative to <see cref="PanelEfficiency"/> (the current tier's).</summary>
+        public double NewPanelEfficiencyFactor => PanelTiers.All[PanelTier].EfficiencyFactor;
+
+        /// <summary>Cell efficiency of the panel in a slot relative to <see cref="PanelEfficiency"/> (0 if there is none).</summary>
+        public double PanelEfficiencyFactorAt(int tileId, int slot) => panels.TryGetValue((tileId, A(tileId, slot)), out var p) ? p.Eff : 0.0;
 
         /// <summary>Ground the panel in a slot covers, m² (0 if there is none).</summary>
         public double PanelAreaAt(int tileId, int slot) => panels.TryGetValue((tileId, A(tileId, slot)), out var p) ? p.Area : 0.0;
@@ -37,9 +44,9 @@ namespace KardashevAscent.Simulation.Game
             tileId >= 0 && tileId < TileCount && slot >= 0 && slot < SlotCount(tileId) && GetBuilding(tileId, slot) == BuildingType.None
             && PanelBlocker(tileId, floating) == null;
 
-        void AddPanel(int tileId, int slot, double tilt, double azimuth, double area)
+        void AddPanel(int tileId, int slot, double tilt, double azimuth, double area, double efficiencyFactor)
         {
-            panels[(tileId, slot)] = (tilt, azimuth, area);
+            panels[(tileId, slot)] = (tilt, azimuth, area, efficiencyFactor);
             panelsPerTile[tileId] = PanelCount(tileId) + 1;
             if (Build.QueueCount > 0 && Build.IsQueued(tileId, slot)) return;   // a site makes nothing; Finish counts it (perf 2026-12-09: one flow solve a panel, not two)
             if (placementBatchDepth > 0) batchNeedsGeneration = true;          // a batch recomputes it once at its end
@@ -51,7 +58,8 @@ namespace KardashevAscent.Simulation.Game
             slot = A(tileId, slot);
             if (!panels.ContainsKey((tileId, slot)) || PanelBlocker(tileId, floatingPanels.Contains((tileId, slot))) != null)
                 return false;
-            panels[(tileId, slot)] = (tilt, azimuth, panels[(tileId, slot)].Area);
+            var was = panels[(tileId, slot)];
+            panels[(tileId, slot)] = (tilt, azimuth, was.Area, was.Eff);
             GenerationW = ComputeGeneration() + RtgW;
             return true;
         }

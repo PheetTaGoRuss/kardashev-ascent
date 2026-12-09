@@ -21,7 +21,7 @@ namespace KardashevAscent.Simulation.Game
             double area = NewPanelAreaM2(tileId);
             // It waits as a site until a robot works on it; an idle robot takes it now (design D2).
             StartSite(tileId, slot, PanelCost(area), BuildTimes.Hours(BuildingType.SolarPanel, area));
-            AddPanel(tileId, slot, tilt, azimuth, area);
+            AddPanel(tileId, slot, tilt, azimuth, area, NewPanelEfficiencyFactor);
             Occupy(tileId, FootprintFor(BuildingType.SolarPanel, tileId, slot));
             if (placementBatchDepth > 0) batchNeedsSettle = true;
             else Settle((tileId, slot));
@@ -88,7 +88,7 @@ namespace KardashevAscent.Simulation.Game
                 return false;
             double area = NewPanelAreaM2(tileId);
             StartSite(tileId, slot, PanelCost(area).Times(FloatingCostFactor), BuildTimes.Hours(BuildingType.FloatingSolar, area));
-            AddPanel(tileId, slot, tilt, azimuth, area);
+            AddPanel(tileId, slot, tilt, azimuth, area, NewPanelEfficiencyFactor);
             floatingPanels.Add((tileId, slot));
             Occupy(tileId, FootprintFor(BuildingType.FloatingSolar, tileId, slot));
             Settle((tileId, slot));

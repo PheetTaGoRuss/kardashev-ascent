@@ -40,14 +40,17 @@ space when the stellar stage starts.
 | Energy per kg | ½ v_esc² / η_launch × (1 + 0.20 transfer) | [code: StellarStage.EnergyPerKgJ uses the same form] |
 | η_launch | 0.5, the same constant as `StellarStage.LaunchEfficiency` | [code], [rule] |
 | Drag in the air | not modelled; the capsule is assumed to survive it, and the 0.5 covers it | [rule] |
-| Power rating | 1 GW per driver; it draws from the grid like a load | [rule] |
+| Power rating | 10 GW per driver (version 85; was 1 GW) | [rule, director 2026-12-09] |
+| When it runs | whenever it has cargo in stock: the last load in the grid's order, on live generation the colony's loads leave, before the battery charges; it never draws the stores | [rule, director 2026-12-09; version 85, before: spare (curtailed) power only] |
 | What it launches | refined materials from the stock on its tile, picked by the player (toggles) | [rule] |
 
 Worked example [assumption: an Earth-sized planet]: v_esc ≈ 11.2 km/s, so ½v² = 6.3e7 J/kg. Divided by 0.5 and × 1.2 that is 1.5e8 J/kg.
-1 GW then throws about 6.6 kg/s, about 570 t a day.
+10 GW then throws about 66 kg/s, about 5,700 t a day.
 
 How it plays:
-- The driver is a load. What it uses counts toward K like industrial load (`industrialServedW` path) [code]. A brownout stops it first.
+- The driver is a load. What it uses counts toward K [code: `KardashevPowerW` adds `driverW`]: launch energy is real energy use. A brownout
+  stops it first, and Districts (served in the flow) always come before it. It doesn't draw the batteries: a 10 GW driver would empty a
+  young colony's battery every night [rule].
 - Launched mass is kept per material (`LaunchedKg[Material]`) and saved (save version +1).
 - **Carry-over into stellar S1** [rule]:
   - launched aluminium becomes starting `CollectorMassKg` (the collectors are aluminium film, 1 kg/m² [code: StellarStage.ArealDensityKgPerM2]);
@@ -71,10 +74,10 @@ its tile.
 | Collector efficiency (PV) | 0.20, the same as `StellarStage.Efficiency` | [code], [rule] |
 | Link efficiency (DC→microwave→DC) | 0.50 | [rule]: placeholder; the reference report's chain figure has not been read |
 | Sunlight | star flux at the planet's orbit, no atmosphere, no night; eclipse loss ignored | [rule] |
-| Collector mass | 1 kg/m², the same as `StellarStage.ArealDensityKgPerM2` | [code], [rule] |
+| Collector mass | 1 kg/m², the same as `StellarStage.ArealDensityKgPerM2` | [code]; about the reference system's own figure (a silicon satellite of roughly 50,000 t for some 50 km² of array, ≈ 1 kg/m²) [src: DOE/ER-0023, 1978; recalled, to be checked against its mass statement] |
 | How collectors are made | launched by a Mass Driver: the player assigns launched aluminium to "orbital collectors" instead of keeping it for S1 | [rule] |
 | Rectenna footprint | 7 slots, land only, on the grid | [rule] |
-| Rectenna limit | power density at most 230 W/m² over the rectenna's slots' ground | [rule]: placeholder; the reference report's peak beam density has not been read |
+| Rectenna limit | at most 230 W/m² over half the rectenna's slots' ground (version 85: the coverage rule of §6) | 23 mW/cm² is the reference beam's peak density at the rectenna centre, its safety limit [src: DOE/ER-0023, 1978]; the half is [rule] |
 | Rectenna build bill | Aluminium 1,000 t, Iron 1,000 t, Copper 100 t, Rock 2,000 t, × OnSiteShare | [rule] |
 
 Power at the rectenna = collector area × flux × 0.20 × 0.50, capped by the rectenna limit. At 1 AU from a Sun-like star that is
@@ -104,5 +107,32 @@ area comes only from launched aluminium; refused before M9.
 
 ## 5. Open numbers (all [rule], none blocks building)
 
-- The link efficiency of 0.50 and the 230 W/m² rectenna limit are placeholders until the DOE/NASA reference figures are read and cited.
-- The 1 GW driver rating and all build bills are game rules.
+- The link efficiency of 0.50 is a placeholder until the DOE/NASA reference chain figure is read and cited.
+- The 10 GW driver rating and all build bills are game rules.
+
+## 6. The ground ceiling: M10 is reached on the ground; orbit speeds it up (director 2026-12-09)
+
+**Decision.** M10 (Type I for the planet) must be reachable with ground power alone. Orbital power (§3) is an accelerator, not a
+requirement. Reason: with the §2–§3 numbers, closing the M10 gap from orbit takes 378 years of launching on Mars and 8,555 on Viridia
+(god-mode audit, 40 drivers at 1 GW). Space-built collectors are the stellar stage's job; putting them inside the planet game doesn't work.
+
+**Why the ground could not reach M10 before.** The ceiling was not physics but how little of a tile the panels covered.
+- Mars: about 89 GW per built tile [code: audit] against about 3e12 W of sunlight on a tile (2.5e10 m² × ≈118 W/m² surface mean
+  [assumption: 590/4 × 0.8]): about 3 % captured.
+- Viridia: about 105 GW per built tile against about 1.5e13 W: about 0.7 %. Solar arrays are 1,000 km² a slot whatever the tile's size, so
+  on a big planet's 88,000 km² tiles they cover under a tenth of the ground.
+
+**The rule** [rule, version 85]:
+- **Coverage limit** (`PanelTiers.CoverageLimit` = 0.5): a solar installation covers at most half of its footprint's share of the tile
+  (ground coverage ratio; rows are spaced so they don't shade each other, and 0.5 is the upper end for fixed-tilt farms [assumption]). With
+  every slot built, panels cover at most half the tile, so a tile's panel power ≤ η × its insolation × its area × 0.5. Panels tilted
+  toward the sun collect the plane-of-array light, a little above the flat insolation. Rectennas follow the same rule.
+- **Solar region** (milestone 8): a new top tier. Each covers half its seven slots' ground (the coverage limit sets its size, so it scales
+  with the tile) and uses tandem cells at 30 % instead of 20 %: perovskite/silicon tandem cells have a certified 33.9 % record [src: LONGi
+  2023, NREL Best Research-Cell Efficiency Chart]; 30 % for a module is [assumption]. Built panels keep their cells and size (saved).
+- The object count doesn't grow: a region has the same seven-slot footprint as an array.
+
+**Sizing check** [assumption: estimates; the audit gives the real numbers]: a tile fully built with regions covers about 46 % of its
+ground (8 regions × 7 of 61 slots × 0.5). On Mars at about 33 W/m² of panel (130 W/m² plane-of-array × 0.30 × 0.85 losses) that is
+about 380 GW a tile; 80 % of 5,762 tiles then give about 1.75e15 W, 1.4 × M10. On Viridia the same estimate gives about 1.8e12 W a tile,
+so even every land and shallow-sea tile falls short of 1.1 × M10 (1.1e16 W); the audit reports the real numbers.

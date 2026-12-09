@@ -13,7 +13,9 @@ namespace KardashevAscent.Simulation.Game
     /// <item>Collectors are made of launched aluminium film, 1 kg/m² (the stellar stage's areal density), assigned to a rectenna.</item>
     /// <item>Output = collector area × the star's flux at the planet's mean distance × 0.20 (PV, the stellar stage's efficiency) × 0.50 (the
     /// microwave link, a placeholder until the reference report's chain figure is read). No eclipses, no night.</item>
-    /// <item>A rectenna takes at most 230 W/m² over its own ground (a placeholder for the reference beam's peak density).</item>
+    /// <item>A rectenna takes at most 230 W/m² over half its own ground (version 85): 23 mW/cm² is the reference system's peak beam density at
+    /// the rectenna centre, its safety limit [src: DOE/ER-0023, 1978], and half the ground is the same coverage rule as panels
+    /// (<see cref="PanelTiers.CoverageLimit"/>).</item>
     /// <item>Assigned collectors stay with the planet; only unassigned launched aluminium goes on to the stellar stage.</item>
     /// </list>
     /// </summary>
@@ -21,7 +23,7 @@ namespace KardashevAscent.Simulation.Game
     {
         /// <summary>DC → microwave → DC, whole link [rule, TBD].</summary>
         public const double BeamLinkEfficiency = 0.50;
-        /// <summary>Most beam power a rectenna takes per m² of its ground, W/m² [rule, TBD].</summary>
+        /// <summary>Most beam power a rectenna takes per m² of what it covers, W/m²: the reference beam's peak, its safety limit [src: DOE/ER-0023, 1978].</summary>
         public const double RectennaMaxWm2 = 230.0;
 
         readonly Dictionary<(int Tile, int Slot), double> rectennas = new Dictionary<(int Tile, int Slot), double>();   // collector area, m²
@@ -33,8 +35,8 @@ namespace KardashevAscent.Simulation.Game
         /// <summary>Beam power one m² of collector gives the ground, W.</summary>
         public double CollectorWPerM2 => OrbitalFluxWm2 * SpaceIndustry.CollectorEfficiency * BeamLinkEfficiency;
 
-        /// <summary>The most one rectenna takes, W: its ground (its slots' share of the tile) times the density limit.</summary>
-        public double RectennaCapW(int tileId) => RectennaMaxWm2 * FootprintSize(BuildingType.Rectenna) * tileAreaM2 / Math.Max(1, SlotCount(tileId));
+        /// <summary>The most one rectenna takes, W: half its ground (its slots' share of the tile × the coverage limit) times the density limit.</summary>
+        public double RectennaCapW(int tileId) => RectennaMaxWm2 * PanelTiers.CoverageLimit * FootprintSize(BuildingType.Rectenna) * tileAreaM2 / Math.Max(1, SlotCount(tileId));
 
         double AssignedCollectorKg()
         {

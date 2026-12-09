@@ -252,7 +252,7 @@ namespace KardashevAscent.Simulation.Game
             var list = new List<ParameterEffect>();
             if (tileId < 0 || tileId >= TileCount || GetTile(tileId).IsWater)
                 return list;
-            PanelParams panel = MakePanel(tileId, tilt, azimuth, 1.0, NewPanelAreaM2(tileId));
+            PanelParams panel = MakePanel(tileId, tilt, azimuth, 1.0, NewPanelAreaM2(tileId), NewPanelEfficiencyFactor);
             double baseWh = YearEnergyWh(tileId, PlanetAt(tileId), panel);
             const double Deg = Math.PI / 180.0;
             foreach (SolarParameter p in (SolarParameter[])Enum.GetValues(typeof(SolarParameter)))
