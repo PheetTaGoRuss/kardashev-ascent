@@ -60,6 +60,7 @@ namespace KardashevAscent.Simulation.Game
 
         readonly PlanetSurface surface;
         readonly PlanetSolarParams planet;
+        public double PlanetAirTemperatureC => planet.AirTemperatureC;
         readonly double planetRadiusM;
         readonly double tileAreaM2;
         readonly double subStellarLongitudeAtStart;

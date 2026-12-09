@@ -213,7 +213,7 @@ namespace KardashevAscent.Simulation.Tests.Game
                         foreach (var (end, to) in new[] { (link.From, link.To), (link.To, link.From) })
                         {
                             if (ok) break;
-                            int ps = Enumerable.Range(0, sim.SlotCount(end)).FirstOrDefault(i => sim.GetBuilding(end, i) == BuildingType.SolarPanel, -1);
+                            int ps = Enumerable.Range(0, sim.SlotCount(end)).Where(i => sim.GetBuilding(end, i) == BuildingType.SolarPanel).DefaultIfEmpty(-1).First();
                             if (ps >= 0) { sim.RemovePanel(end, ps); ok = sim.PlaceHighVoltageLine(end, ps, to); }
                         }
                         if (ok) { upgraded++; highLinks.Add((Math.Min(link.From, link.To), Math.Max(link.From, link.To))); } else failed++;
@@ -236,7 +236,7 @@ namespace KardashevAscent.Simulation.Tests.Game
                         foreach (var (end, to) in new[] { (link.From, link.To), (link.To, link.From) })
                         {
                             if (ok) break;
-                            int ps = Enumerable.Range(0, sim.SlotCount(end)).FirstOrDefault(i => sim.GetBuilding(end, i) == BuildingType.SolarPanel, -1);
+                            int ps = Enumerable.Range(0, sim.SlotCount(end)).Where(i => sim.GetBuilding(end, i) == BuildingType.SolarPanel).DefaultIfEmpty(-1).First();
                             if (ps >= 0) { sim.RemovePanel(end, ps); ok = sim.PlaceParallelCircuit(end, to, 1); }
                         }
                         if (ok) added++; else refused++;
