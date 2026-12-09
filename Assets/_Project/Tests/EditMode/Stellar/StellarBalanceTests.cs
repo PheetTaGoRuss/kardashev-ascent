@@ -44,7 +44,7 @@ namespace KardashevAscent.Simulation.Tests.Stellar
             ("fixed 70 %", _ => 0.7),
             ("fixed 90 %", _ => 0.9),
             ("90 % then 10 % at yr 30", s => s.Years < 30.0 ? 0.9 : 0.1),
-            ("grow until energy-bound", s => s.Factories * StellarStage.FactoryKgPerYear < Math.Min(8.5e22 / 40.0, s.AvailableW * StellarStage.SecondsPerYear / s.EnergyPerKgJ) ? 1.0 : 0.0),
+            ("grow until energy-bound", s => s.Factories * StellarStage.FactoryKgPerYear < Math.Min(8.5e22 * StellarStage.ArealDensityKgPerM2 / 40.0, s.AvailableW * StellarStage.SecondsPerYear / s.EnergyPerKgJ) ? 1.0 : 0.0),
         };
 
         static readonly double[] Orbits = { 0.7, 1.0, 1.3 };
@@ -63,7 +63,7 @@ namespace KardashevAscent.Simulation.Tests.Stellar
                 TestContext.Out.WriteLine($"{r.Policy,-25} | {r.OrbitAu:0.0} | {Yr(r.DysonYear),8} | {r.KAt100,6:0.000} | {Yr(r.MinedOutYear),11} | {r.FactoryShare * 100.0,6:0.0} %");
 
             double best = rows.Min(r => r.DysonYear);
-            Assert.That(best, Is.InRange(50.0, 150.0), "the best policy reaches Dyson in 50-150 years");
+            Assert.That(best, Is.InRange(35.0, 150.0), "the best policy reaches Dyson in 35-150 years (35: collectors 0.16 kg/m², director 2026-12-09)");
             Assert.That(rows.Where(r => r.Policy == "all collectors").All(r => double.IsPositiveInfinity(r.DysonYear)), "all collectors never gets there");
 
             var finiteAt1 = rows.Where(r => r.OrbitAu == 1.0 && !double.IsPositiveInfinity(r.DysonYear)).Select(r => r.DysonYear).ToList();

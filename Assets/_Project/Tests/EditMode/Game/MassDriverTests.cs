@@ -200,6 +200,18 @@ namespace KardashevAscent.Simulation.Tests.Game
             Assert.AreEqual(stage.Factories, back.Factories, 1e-9, "a save keeps the seeded factories");
         }
 
+        [Test]
+        public void AnOldStellarSave_KeepsItsCollectorArea_AtTheNewDensity()
+        {
+            var stage = new StellarStage(StarSystem.Sun()) { CollectorMassKg = 1e12 };
+            StellarState old = stage.Capture();
+            old.Version = 2;   // film was 1 kg/m² then: 1e12 m²
+            StellarStage back = StellarStage.FromState(old);
+            Assert.AreEqual(1e12, back.CollectorAreaM2, 1e3, "the swarm's area, and so its captured share, is kept");
+            Assert.AreEqual(1e12 * 0.16, back.CollectorMassKg, 1e3);
+            Assert.AreEqual(1e12, StellarStage.FromState(stage.Capture()).CollectorMassKg, 1e3, "a new save is kept as it is");
+        }
+
         static double DysonYear(double seedKg)
         {
             var stage = new StellarStage(StarSystem.Sun());

@@ -3,8 +3,9 @@ namespace KardashevAscent.Simulation.Stellar
     /// <summary>What a save keeps of the stellar stage.</summary>
     public sealed class StellarState
     {
-        /// <summary>2: the star system is saved too (a stage started from a planet keeps that planet's star). 1: the Sun.</summary>
-        public const int CurrentVersion = 2;
+        /// <summary>3: collectors are 0.16 kg/m² (older film mass is scaled to keep its area). 2: the star system is saved too (a stage started from a
+        /// planet keeps that planet's star). 1: the Sun.</summary>
+        public const int CurrentVersion = 3;
         public int Version = CurrentVersion;
         public double Factories, CollectorMassKg, SwarmOrbitM, GrowthShare, SourceMinedKg, Years, EnergyUsedJ, EnergyAvailableJ;
 

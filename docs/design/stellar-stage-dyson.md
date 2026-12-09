@@ -22,7 +22,7 @@ The campaign runs past one planet (roadmap phase 10, "orbits, megastructures, st
 | Star luminosity L | per system; the Sun 3.828e26 W | [code: `SolarConstants.SolarLuminosity`] (IAU 2015 B3) |
 | Flux at orbit a | F = L / (4π a²) | inverse-square law |
 | Collector area A | grows with the collector mass built: A = m / σ | — |
-| Areal density σ | 1 kg/m² | [src: physics notes Q4, Armstrong & Sandberg 2013] `[rule]` |
+| Areal density σ | 0.16 kg/m² (stellar save version 3; was 1 kg/m²) | [src: Abiri et al. 2022, Caltech SSPP, arXiv:2206.08373: 160 g/m² for a whole space-solar satellite]; shared with the orbital collectors |
 | Captured share f | f = 1 − exp(−A / (4π a²)) for every A: collectors overlap at random, and f is smooth | geometry; random-overlap model `[rule]` (2026-12-08 fix: the earlier switch at 0.5 made f drop backwards) |
 | Captured power (counts for K) | P = f · L | physics notes Q2: 1e26 W = 26.12 % of L☉ → K 2.000 |
 | Electric power for industry | P_e = η · P, with η = 0.20 | `[rule]` thin-film PV class |
@@ -55,7 +55,7 @@ The campaign runs past one planet (roadmap phase 10, "orbits, megastructures, st
 
 - Captured light is re-radiated as heat: a Dyson swarm makes its star look dimmer and redder (an infrared excess). Searches for this (Project Hephaistos 2024) found candidates that are probably background galaxies.
 - A solid shell is mechanically impossible; a swarm of independent collectors is not.
-- About 8.5e22 kg of collectors at 1 kg/m² (26 % of Mercury) captures 26 % of the Sun's light, once the random overlap is counted (A/(4πa²) = 0.303).
+- About 1.4e22 kg of collectors at 0.16 kg/m² (4 % of Mercury; 8.5e22 kg at the earlier 1 kg/m²) captures 26 % of the Sun's light, once the random overlap is counted (A/(4πa²) = 0.303).
 
 ## Build order (each step merges once its tests pass)
 

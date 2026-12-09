@@ -56,9 +56,10 @@ How it plays:
   - all launched mass, aluminium included, becomes starting factories: `Factories += kg / FactoryMassKg` (1e6 kg each [code]).
     Aluminium that rectennas' collectors use stays with the planet.
   - Why: the stage is bound by its factories from the start (they grow 0.5 a year: half of output, a factory makes its own mass a year
-    [rule]), never by energy, so launched film only added power it couldn't use and the Dyson year stayed at y78.95 whatever was launched.
-    Seeded factories bring it ln(1 + N) / 0.5 years sooner: each tenfold seed is about 4.6 years (1e8 kg: y69.95; 1e10 kg: y61.0; 1e12 kg:
-    y51.9 [code: test]). A colony's M9 launches (about 8e9 kg in 100 days) give about y64. This is the reason to build drivers before M10.
+    [rule]), never by energy, so launched film only added power it couldn't use and the Dyson year stayed put whatever was launched.
+    Seeded factories bring it ln(1 + N) / 0.5 years sooner: each tenfold seed is about 4.6 years. At 0.16 kg/m² collectors: no seed y75.25;
+    1e8 kg y65.95; 1e10 kg y56.75; 1e12 kg y47.5 [code: test]. A colony's M9 launches (about 8e9 kg in 100 days) give y57.2. This is the
+    reason to build drivers before M10.
   - The stellar banner says it: "Your launches seed N factories, about Y years sooner to the Dyson milestone", from the same formula.
 - UI: a Mass Driver panel with material toggles, the rate in t/day, the energy per kg and the launched totals. The stellar intro screen says
   what was carried over.
@@ -78,7 +79,7 @@ its tile.
 | Collector efficiency (PV) | 0.20, the same as `StellarStage.Efficiency` | [code], [rule] |
 | Link efficiency (DC→microwave→DC) | 0.50 | [rule]: placeholder; the reference report's chain figure has not been read |
 | Sunlight | star flux at the planet's orbit, no atmosphere, no night; eclipse loss ignored | [rule] |
-| Collector mass | 1 kg/m², the same as `StellarStage.ArealDensityKgPerM2` | [code]; about the reference system's own figure (a silicon satellite of roughly 50,000 t for some 50 km² of array, ≈ 1 kg/m²) [src: DOE/ER-0023, 1978; recalled, to be checked against its mass statement] |
+| Collector mass | 0.16 kg/m², the same as `StellarStage.ArealDensityKgPerM2` (director 2026-12-09) | 160 g/m² for a whole space-solar satellite, 7–14 % end to end [src: Abiri et al. 2022, Caltech SSPP, arXiv:2206.08373, abstract]; our chain is 10 %. Was 1 kg/m²: (a silicon satellite of roughly 50,000 t for some 50 km² of array, ≈ 1 kg/m²) [src: DOE/ER-0023, 1978; recalled, to be checked against its mass statement] |
 | How collectors are made | launched by a Mass Driver: the player assigns launched aluminium to "orbital collectors" instead of keeping it for S1 | [rule] |
 | Rectenna footprint | 7 slots, land only, on the grid | [rule] |
 | Rectenna limit | at most 230 W/m² over half the rectenna's slots' ground (version 85: the coverage rule of §6) | 23 mW/cm² is the reference beam's peak density at the rectenna centre, its safety limit [src: DOE/ER-0023, 1978]; the half is [rule] |
@@ -157,10 +158,11 @@ planet reaches it (Mars: 2.27 ×). The other ground sources add under 0.1 % (win
 small). So the target, the half cover and the shallow-sea limit stay. On a cloudy ocean world, orbital power closes the last part of M10,
 while on Mars the ground alone is enough. A rectenna takes up to 230 W/m² of its ground, about 4 × a region's ~56 W/m² of panel, so
 trading the lowest-yield panel tiles for rectennas is the natural late route there, and it gives M8/M9 a real job on Viridia.
-Practicality on paper [code: MassDriverEnergyPerKgJ, CollectorWPerM2]: a gap of 0.25 × M10 (2.5 PW) needs 136 W/m² collectors (1,361 W/m²
-× 0.20 × 0.50), so 1.84e13 kg at 1 kg/m². 100 drivers at 10 GW launch 2.1e11 kg a year (v_esc 11.2 km/s, 1.5e8 J/kg), which is 87.5 years.
-At the 160 g/m² of a modern design (a whole satellite, 7–14 % end to end [src: Abiri et al. 2022, Caltech SSPP, arXiv:2206.08373]) it is
-14 years. The driver rating and collector mass are the director's call (open).
+Practicality on paper [code: MassDriverEnergyPerKgJ, CollectorWPerM2]: a gap of 0.25 × M10 (2.5 PW) needs 1.84e13 m² of collectors at
+136 W/m² (1,361 W/m² × 0.20 × 0.50). At 0.16 kg/m² [src: Abiri et al. 2022, Caltech SSPP, arXiv:2206.08373] that is 2.95e12 kg. One 10 GW
+driver launches 2.1e9 kg a year (v_esc 11.2 km/s, 1.5e8 J/kg). So about 280 drivers close the gap in about 5 years, drawing 2.8 TW, under
+0.3 % of the colony; Mars (v_esc 5.0 km/s, 59 W/m² collectors) needs 100 drivers about 0.8 years. The driver rating stays 10 GW (director
+2026-12-09): the count of drivers is the player's lever, not a limit.
 
 **Why drivers take locally (version 86).** In the 2026-12-09 audit nearly all the power was used by Districts within their radius, and the
 lander's own grid got only a few GW through its lines, so drivers fed from the lander grid alone launched almost nothing (Mars: 704 t in

@@ -166,7 +166,9 @@ namespace KardashevAscent.Simulation.Stellar
         public bool Restore(StellarState s)
         {
             if (s == null || s.Version > StellarState.CurrentVersion) return false;
-            Factories = s.Factories; CollectorMassKg = s.CollectorMassKg; SwarmOrbitM = s.SwarmOrbitM; GrowthShare = s.GrowthShare;
+            // before version 3 film was 1 kg/m²: keep the area the swarm had (its captured share), not its mass
+            double filmScale = s.Version < 3 ? SpaceIndustry.CollectorArealDensityKgPerM2 / SpaceIndustry.LegacyCollectorArealDensityKgPerM2 : 1.0;
+            Factories = s.Factories; CollectorMassKg = s.CollectorMassKg * filmScale; SwarmOrbitM = s.SwarmOrbitM; GrowthShare = s.GrowthShare;
             SourceMinedKg = s.SourceMinedKg; Years = s.Years; EnergyUsedJ = s.EnergyUsedJ; EnergyAvailableJ = s.EnergyAvailableJ;
             return true;
         }

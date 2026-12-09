@@ -39,7 +39,7 @@ namespace KardashevAscent.Simulation.Tests.Stellar
             Assert.AreEqual(s.Factories, t.Factories); Assert.AreEqual(s.CollectorMassKg, t.CollectorMassKg); Assert.AreEqual(s.SwarmOrbitM, t.SwarmOrbitM);
             Assert.AreEqual(s.GrowthShare, t.GrowthShare); Assert.AreEqual(s.Years, t.Years); Assert.AreEqual(s.SourceMinedKg, t.SourceMinedKg);
             Assert.IsNull(StellarControls.FromJson("not a save"));
-            Assert.IsNull(StellarControls.FromJson(json.Replace("\"Version\": 2", "\"Version\": 3")));
+            Assert.IsNull(StellarControls.FromJson(json.Replace("\"Version\": 3", "\"Version\": 4")));
         }
 
         [Test]
@@ -80,7 +80,7 @@ namespace KardashevAscent.Simulation.Tests.Stellar
             var s = new StellarStage(StarSystem.FromPlanet(mars, 2.5e15)) { GrowthShare = 0.4 };
             s.Step(5.0);
             StellarState back = StellarControls.FromJson(StellarControls.ToJson(s.Capture()));
-            Assert.AreEqual(2, back.Version);
+            Assert.AreEqual(3, back.Version);
             StellarStage t = StellarStage.FromState(back);
             Assert.AreEqual(mars.Luminosity, t.System.LuminosityW);
             Assert.AreEqual(mars.SemiMajorAxis, t.System.HomeOrbitM);

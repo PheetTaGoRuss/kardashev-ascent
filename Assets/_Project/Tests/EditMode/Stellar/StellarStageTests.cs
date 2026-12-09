@@ -106,10 +106,10 @@ namespace KardashevAscent.Simulation.Tests.Stellar
             // a sensible player: grow the factories while they, not the energy, limit the output, until they can make the Dyson mass in about 40 years; otherwise build collectors.
             // (Growing whenever factories are the limit, with no stop, buried Mercury in factories: 3.2e23 kg of them, Dyson never reached.)
             var s = new StellarStage(StarSystem.Sun());
-            double enoughKgPerYear = 8.5e22 / 40.0;
+            double enoughKgPerYear = 8.5e22 * StellarStage.ArealDensityKgPerM2 / 40.0;   // the Dyson film mass (8.5e22 m²) in 40 years
             double year = DysonYear(s, _ => s.Factories * StellarStage.FactoryKgPerYear < Math.Min(enoughKgPerYear, s.AvailableW * StellarStage.SecondsPerYear / s.EnergyPerKgJ) ? 1.0 : 0.0, 300.0);
             TestContext.Out.WriteLine($"grow while factory-bound up to 2.1e21 kg/yr, else collectors: Dyson at year {year:0.00}, factories {s.Factories:E3}, collectors {s.CollectorMassKg:E3} kg, T {s.CollectorTempK:0.0} K");
-            Assert.That(year, Is.InRange(50.0, 150.0));
+            Assert.That(year, Is.InRange(35.0, 150.0), "35: collectors became 0.16 kg/m² (director 2026-12-09), the film needs 6.25 × less mass");
         }
 
         [Test]
