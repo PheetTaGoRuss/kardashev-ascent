@@ -649,7 +649,7 @@ namespace KardashevAscent.Presentation.Planet
             padsDirty = true;
         }
 
-        /// <summary>The angles of a solar panel already on this tile (the lowest slot), else flat: β 0°, facing south.</summary>
+        /// <summary>The angles of a solar panel already on this tile (the lowest slot), else flat: β 0°, facing the equator (south, or north on a southern tile), so tilting it leans it toward the sun.</summary>
         void CopyTileLayoutOrFlat()
         {
             for (int s = 0; s < simulation.SlotCount(tile); s++)
@@ -663,7 +663,7 @@ namespace KardashevAscent.Presentation.Planet
                 }
             }
             tiltDeg = 0f;
-            azimuthDeg = 180f;
+            azimuthDeg = (float)(KardashevAscent.Simulation.Solar.PanelModel.EquatorFacingAzimuth(simulation.GetTile(tile).Latitude) * 180.0 / System.Math.PI);
         }
 
         void OnSiteChanged(int newTile)

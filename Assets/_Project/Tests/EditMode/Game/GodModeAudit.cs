@@ -125,8 +125,8 @@ namespace KardashevAscent.Simulation.Tests.Game
                         if (bt < tier && builtTier.ContainsKey(t))
                             for (int s = 0; s < sim.SlotCount(t); s++) if (sim.GetBuilding(t, s) == BuildingType.SolarPanel || sim.GetBuilding(t, s) == BuildingType.FloatingSolar) sim.RemovePanel(t, s);
                         for (int s = 0; s < sim.SlotCount(t); s++)
-                            if (sea) { if (sim.CanPlace(BuildingType.FloatingSolar, t, s) && sim.PlaceFloatingPanel(t, s, 0.35, Math.PI)) seaBuilt.Add(t); }
-                            else if (sim.CanPlace(BuildingType.SolarPanel, t, s)) sim.PlacePanel(t, s, 0.35, Math.PI);
+                            if (sea) { if (sim.CanPlace(BuildingType.FloatingSolar, t, s) && sim.PlaceFloatingPanel(t, s, Facing(sim, t).Tilt, Facing(sim, t).Azimuth)) seaBuilt.Add(t); }
+                            else if (sim.CanPlace(BuildingType.SolarPanel, t, s)) sim.PlacePanel(t, s, Facing(sim, t).Tilt, Facing(sim, t).Azimuth);
                     }
                     builtTier[t] = tier; touched++;
                     Lap("build");
@@ -517,6 +517,25 @@ namespace KardashevAscent.Simulation.Tests.Game
             }
             order.AddRange(sea);
             return order;
+        }
+
+        static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PlanetSimulation, Dictionary<int, (double Tilt, double Azimuth)>> facings = new System.Runtime.CompilerServices.ConditionalWeakTable<PlanetSimulation, Dictionary<int, (double, double)>>();
+
+        /// <summary>
+        /// The bot's panel angles on a tile (2026-12-09; before: 0.35 rad facing south everywhere): facing the equator, tilted flat or at the tile's latitude,
+        /// whichever makes more in a year here (worked out once a tile).
+        /// </summary>
+        static (double Tilt, double Azimuth) Facing(PlanetSimulation sim, int t)
+        {
+            var memo = facings.GetOrCreateValue(sim);
+            if (memo.TryGetValue(t, out var known)) return known;
+            double lat = sim.GetTile(t).Latitude, az = KardashevAscent.Simulation.Solar.PanelModel.EquatorFacingAzimuth(lat);
+            double Year(double tilt) { double[] m = sim.MonthlyEnergyWh(t, tilt, az); return m == null ? 0.0 : m.Sum(); }
+            var best = (Tilt: 0.0, Azimuth: az);
+            if (!sim.GetTile(t).IsWater && Year(Math.Abs(lat)) > Year(0.0)) best = (Math.Abs(lat), az);
+            else if (sim.GetTile(t).IsWater) best = (Math.Min(Math.Abs(lat), 0.35), az);   // no yield table on water: a modest equator-facing tilt
+            memo[t] = best;
+            return best;
         }
 
         static bool HasPanel(PlanetSimulation sim, int t) => Enumerable.Range(0, sim.SlotCount(t)).Any(s => sim.GetBuilding(t, s) == BuildingType.SolarPanel);

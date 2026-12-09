@@ -1,4 +1,5 @@
 using System;
+using KardashevAscent.Simulation.Solar;
 using System.Collections.Generic;
 using KardashevAscent.Simulation.Resources;
 using KardashevAscent.Simulation.Robots;
@@ -203,7 +204,8 @@ namespace KardashevAscent.Simulation.Game
             var slots = new List<int>();
             int placed = 0;
             for (int sl = 0; sl < SlotCount(tile) && placed < panels; sl++)
-                if (PlacePanel(tile, sl, 0.35, Math.PI)) { placed++; slots.Add(sl); PlaceBuildingWire(tile, sl); }
+                // tilted toward the equator: south of it the panels face north
+                if (PlacePanel(tile, sl, 0.35, PanelModel.EquatorFacingAzimuth(Sphere.Latitude(tile)))) { placed++; slots.Add(sl); PlaceBuildingWire(tile, sl); }
             if (placed == 0) return "No room for panels on that tile.";
             bool station = false;
             for (int sl = 0; sl < SlotCount(tile) && !station; sl++)
