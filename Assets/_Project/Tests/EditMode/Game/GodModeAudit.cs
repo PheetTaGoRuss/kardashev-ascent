@@ -56,6 +56,12 @@ namespace KardashevAscent.Simulation.Tests.Game
             sim.Debug.FreeBuilding = true; sim.Debug.InfiniteMaterials = true; sim.Debug.FastForward = true; sim.Debug.FullBattery = true;   // god mode keeps the store full, so nights never brown out (demand grows only after a day without one)
             int home = sim.BaseTileId;
             List<int> land = BalanceBot.LandByDistance(sim, sphere, home);
+            // where the bot builds panels: land and shallow sea (floating panels; director 2026-12-09), out from the lander
+            List<int> sites = SitesByDistance(sim, sphere, home);
+            // a player runs the two experiments floating solar needs early (water stays liquid here); the bot knows them from the start
+            sim.LearnExperimentForTests(ExperimentKind.BoilingPoint); sim.LearnExperimentForTests(ExperimentKind.SurfaceTemperature);
+            var seaBuilt = new HashSet<int>();
+            string floatBlocked = null;
             int cursor = 0;
             var unpowerable = new HashSet<int>();   // tiles the wiring helper could not reach
             var islandTiles = new HashSet<int>();   // of those, the ones built as island grids of their own (EN-58: their Districts count in K)
@@ -80,11 +86,13 @@ namespace KardashevAscent.Simulation.Tests.Game
                 double askedW = sim.DemandW + sim.Districts().Sum(d => sim.DistrictInfo(d.Tile, d.Slot).DemandW);
                 double offeredW = sim.Colony.AverageGenerationW + districtAvailableAvgW;
                 int touched = 0, looked = 0, tier = sim.PanelTier;
-                while (touched < 25 && looked < land.Count && offeredW < 4.0 * Math.Max(askedW, 1e5) + 1e5)
+                while (touched < 25 && looked < sites.Count && offeredW < 4.0 * Math.Max(askedW, 1e5) + 1e5)
                 {
-                    if (cursor >= land.Count) cursor = 0;
-                    int t = land[cursor++]; looked++;
+                    if (cursor >= sites.Count) cursor = 0;
+                    int t = sites[cursor++]; looked++;
                     if (builtTier.TryGetValue(t, out int bt) && bt >= tier) continue;
+                    bool sea = sim.GetTile(t).IsWater;
+                    if (sea && (floatBlocked = sim.KnowledgeBlocker(BuildingType.FloatingSolar)) != null) continue;
                     Lap("build:power");
                     if (!unpowerable.Contains(t))
                         using (sim.BatchPlacement())
@@ -93,7 +101,7 @@ namespace KardashevAscent.Simulation.Tests.Game
                     {
                         // no wirable path to the lander (deep ocean): build it as an island grid, wired to the nearest island tile a wire can reach (EN-58)
                         unpowerable.Add(t);
-                        if (!Wirable(sim, t) || !Terrains.IsBuildableLand(sim.GetTile(t).Terrain)) { Lap("build"); continue; }
+                        if (sea || !Wirable(sim, t) || !Terrains.IsBuildableLand(sim.GetTile(t).Terrain)) { Lap("build"); continue; }
                         using (sim.BatchPlacement()) WireTo(sim, sphere, t, islandTiles.Contains);
                         islandTiles.Add(t);
                     }
@@ -101,9 +109,10 @@ namespace KardashevAscent.Simulation.Tests.Game
                     using (sim.BatchPlacement())
                     {
                         if (bt < tier && builtTier.ContainsKey(t))
-                            for (int s = 0; s < sim.SlotCount(t); s++) if (sim.GetBuilding(t, s) == BuildingType.SolarPanel) sim.RemovePanel(t, s);
+                            for (int s = 0; s < sim.SlotCount(t); s++) if (sim.GetBuilding(t, s) == BuildingType.SolarPanel || sim.GetBuilding(t, s) == BuildingType.FloatingSolar) sim.RemovePanel(t, s);
                         for (int s = 0; s < sim.SlotCount(t); s++)
-                            if (sim.CanPlace(BuildingType.SolarPanel, t, s)) sim.PlacePanel(t, s, 0.35, Math.PI);
+                            if (sea) { if (sim.CanPlace(BuildingType.FloatingSolar, t, s) && sim.PlaceFloatingPanel(t, s, 0.35, Math.PI)) seaBuilt.Add(t); }
+                            else if (sim.CanPlace(BuildingType.SolarPanel, t, s)) sim.PlacePanel(t, s, 0.35, Math.PI);
                     }
                     builtTier[t] = tier; touched++;
                     Lap("build");
@@ -260,6 +269,7 @@ namespace KardashevAscent.Simulation.Tests.Game
             int next = sim.MilestonesReached + 1;
             if (sim.MilestonesReached < 10)
                 stuck ??= $"day cap {maxDays}";
+            report.Add($"  sea: {sites.Count - land.Count} shallow-sea tiles, {seaBuilt.Count} built with floating panels ({CountFloating(sim)} floating panels){(floatBlocked != null ? $"; floating solar refused: {floatBlocked}" : "")}");
             report.Add($"  islands: {islandTiles.Count} island tiles built, {sim.Districts().Count(d => islandTiles.Contains(d.Tile))} island Districts, island District use {sim.IslandDistrictTakenW:0.###e0} W");
             report.Add("  space: " + SpaceLine(sim, drivers));
             report.Add("  orbital arithmetic: " + OrbitalArithmetic(sim));
@@ -374,7 +384,7 @@ namespace KardashevAscent.Simulation.Tests.Game
             double capW = sim.RectennaCapW(t);
             double areaM2 = perM2 > 0.0 ? gapW / perM2 : double.PositiveInfinity, kg = areaM2 * SpaceIndustry.CollectorArealDensityKgPerM2;
             double driverKgPerDay = PlanetSimulation.MassDriverRatingW * 86400.0 / perKgJ;
-            return $"the M10 gap is {gapW:0.###e0} W; v_esc {sim.EscapeVelocityMs:0} m/s, {perKgJ:0.###e0} J/kg to launch, one 1 GW driver throws {driverKgPerDay:0.###e0} kg/day; "
+            return $"the M10 gap is {gapW:0.###e0} W; v_esc {sim.EscapeVelocityMs:0} m/s, {perKgJ:0.###e0} J/kg to launch, one {PlanetSimulation.MassDriverRatingW / 1e9:0} GW driver throws {driverKgPerDay:0.###e0} kg/day; "
                 + $"collectors give {perM2:0.#} W/m² (flux {sim.OrbitalFluxWm2:0} W/m²), so the gap needs {areaM2:0.###e0} m² = {kg:0.###e0} kg of aluminium launched, "
                 + $"{kg * perKgJ:0.###e0} J ({kg / driverKgPerDay:0.###e0} driver-days, {kg / driverKgPerDay / 365.0 / 40.0:0.#} years with 40 drivers), and {gapW / Math.Max(capW, 1.0):0.###e0} Rectennas at {capW:0.###e0} W each "
                 + $"({sim.TileCount} tiles on the planet)";
@@ -410,6 +420,27 @@ namespace KardashevAscent.Simulation.Tests.Game
             for (int b = goal, a = prev[goal]; a >= 0; b = a, a = prev[a])
                 if (sim.CircuitCount(a, b, 0) == 0 && sim.CircuitCount(a, b, 1) == 0 && !sim.PlaceWire(b, a, false)) return false;
             return true;
+        }
+
+        static int CountFloating(PlanetSimulation sim) => sim.WireableBuildings().Count(b => b.Type == BuildingType.FloatingSolar);
+
+        /// <summary>Land tiles out from the lander, then shallow-sea tiles the same way (floating panels; built after the land: the 2026-12-09
+        /// run that mixed them reached only M8 by day 127 on Viridia, with 188 sea tiles cut off as islands).</summary>
+        static List<int> SitesByDistance(PlanetSimulation sim, HexSphere sphere, int home)
+        {
+            var order = new List<int>(); var sea = new List<int>();
+            var seen = new HashSet<int> { home };
+            var queue = new Queue<int>();
+            queue.Enqueue(home);
+            while (queue.Count > 0)
+            {
+                int a = queue.Dequeue();
+                TerrainType g = sim.GetTile(a).Terrain;
+                if (!sim.GetTile(a).IsWater) order.Add(a); else if (g == TerrainType.ShallowOcean) sea.Add(a);
+                foreach (int nb in sphere.Neighbors[a]) if (seen.Add(nb)) queue.Enqueue(nb);
+            }
+            order.AddRange(sea);
+            return order;
         }
 
         static bool HasPanel(PlanetSimulation sim, int t) => Enumerable.Range(0, sim.SlotCount(t)).Any(s => sim.GetBuilding(t, s) == BuildingType.SolarPanel);
