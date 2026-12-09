@@ -52,7 +52,10 @@ namespace KardashevAscent.Simulation.Tests.Game
         static string Audit(string world)
         {
             var report = new List<string>();
-            var (sim, sphere) = BalanceBot.NewGameWorld(world, -1);
+            // resume from a milestone snapshot (KA_RESUME=<file>; written at each milestone when KA_SNAPDIR is set): checks start where the last run got to
+            AuditSnap snap = LoadSnap(Environment.GetEnvironmentVariable("KA_RESUME"), world);
+            var (sim, sphere) = BalanceBot.NewGameWorld(world, snap?.Home ?? -1);
+            if (snap != null && !sim.RestoreState(snap.State)) Assert.Fail($"could not restore the snapshot {Environment.GetEnvironmentVariable("KA_RESUME")}");
             sim.Debug.FreeBuilding = true; sim.Debug.InfiniteMaterials = true; sim.Debug.FastForward = true; sim.Debug.FullBattery = true;   // god mode keeps the store full, so nights never brown out (demand grows only after a day without one)
             int home = sim.BaseTileId;
             List<int> land = BalanceBot.LandByDistance(sim, sphere, home);
@@ -76,7 +79,15 @@ namespace KardashevAscent.Simulation.Tests.Game
             SimProfile.On = Environment.GetEnvironmentVariable("KA_PROFILE") == "1"; SimProfile.Reset();
             int maxDays = int.Parse(Environment.GetEnvironmentVariable("KA_AUDITDAYS") ?? "3000"), day = 0;
             string stuck = null;
-            double districtAvailableAvgW = 0.0;   // Districts' availability averaged over the last day (four 6 h samples): one snapshot at the same local hour each day is the solar peak on some worlds and stopped the building
+            if (snap != null)
+            {
+                day = snap.Day + 1; cursor = snap.Cursor; reached = snap.Reached; at = snap.At; issues.AddRange(snap.Issues);
+                foreach (int[] kv in snap.BuiltTier) builtTier[kv[0]] = kv[1];
+                islandTiles.UnionWith(snap.Islands); unpowerable.UnionWith(snap.Unpowerable); seaBuilt.UnionWith(snap.SeaBuilt);
+                drivers.Refused = snap.DriverRefused; drivers.AluminiumGivenKg = snap.DriverAluminiumKg; drivers.RectennasRefused = snap.RectennasRefused;
+                report.Add($"{world}: resumed from {Environment.GetEnvironmentVariable("KA_RESUME")} (day {snap.Day}, milestones {sim.MilestonesReached})");
+            }
+            double districtAvailableAvgW = snap?.DistrictAvailableAvgW ?? 0.0;   // Districts' availability averaged over the last day (four 6 h samples): one snapshot at the same local hour each day is the solar peak on some worlds and stopped the building
             for (; day < maxDays && sim.MilestonesReached < 10; day++)
             {
                 double dayStartS = wall.Elapsed.TotalSeconds;
@@ -86,10 +97,13 @@ namespace KardashevAscent.Simulation.Tests.Game
                 double askedW = sim.DemandW + sim.Districts().Sum(d => sim.DistrictInfo(d.Tile, d.Slot).DemandW);
                 double offeredW = sim.Colony.AverageGenerationW + districtAvailableAvgW;
                 int touched = 0, looked = 0, tier = sim.PanelTier;
-                while (touched < 25 && looked < sites.Count && offeredW < 4.0 * Math.Max(askedW, 1e5) + 1e5)
+                // once solar regions open, tiles of older tiers are rebuilt first, whatever the supply (director 2026-12-09: keeps the panel count down)
+                var stale = new Queue<int>(PanelTiers.All[tier].EfficiencyFactor > 1.0 ? sites.Where(x => builtTier.TryGetValue(x, out int b) && b < tier) : Enumerable.Empty<int>());
+                while (touched < 25 && (stale.Count > 0 || (looked < sites.Count && offeredW < 4.0 * Math.Max(askedW, 1e5) + 1e5)))
                 {
-                    if (cursor >= sites.Count) cursor = 0;
-                    int t = sites[cursor++]; looked++;
+                    int t;
+                    if (stale.Count > 0) t = stale.Dequeue();
+                    else { if (cursor >= sites.Count) cursor = 0; t = sites[cursor++]; looked++; }
                     if (builtTier.TryGetValue(t, out int bt) && bt >= tier) continue;
                     bool sea = sim.GetTile(t).IsWater;
                     if (sea && (floatBlocked = sim.KnowledgeBlocker(BuildingType.FloatingSolar)) != null) continue;
@@ -231,8 +245,30 @@ namespace KardashevAscent.Simulation.Tests.Game
                 Lap("check");
                 Check(sim, day, issues);
                 for (int m = 1; m <= sim.MilestonesReached && m <= 10; m++)
-                    if (reached[m] < 0) { reached[m] = day; at[m] = $"{Snapshot(sim)}, {sim.WireLinks().Count()} links, {(wall.Elapsed.TotalSeconds - dayStartS):F1} s for that day"; issues.AddRange(SaveRoundTrip(sim, world, m)); }
-                if (wall.Elapsed.TotalMinutes > double.Parse(Environment.GetEnvironmentVariable("KA_AUDITMIN") ?? "12")) { stuck = $"wall-clock cap at day {day}"; break; }
+                    if (reached[m] < 0)
+                    {
+                        reached[m] = day; at[m] = $"{Snapshot(sim)}, {sim.WireLinks().Count()} links, {(wall.Elapsed.TotalSeconds - dayStartS):F1} s for that day"; issues.AddRange(SaveRoundTrip(sim, world, m));
+                        SaveSnap(Environment.GetEnvironmentVariable("KA_SNAPDIR"), world, m, new AuditSnap
+                        {
+                            Home = home, Day = day, Cursor = cursor, Reached = reached, At = at, Issues = issues.ToList(), DistrictAvailableAvgW = districtAvailableAvgW,
+                            BuiltTier = builtTier.Select(kv => new[] { kv.Key, kv.Value }).ToList(), Islands = islandTiles.ToArray(), Unpowerable = unpowerable.ToArray(),
+                            SeaBuilt = seaBuilt.ToArray(), DriverRefused = drivers.Refused, DriverAluminiumKg = drivers.AluminiumGivenKg, RectennasRefused = drivers.RectennasRefused,
+                            State = sim.CaptureState(),
+                        });
+                    }
+                if (wall.Elapsed.TotalMinutes > double.Parse(Environment.GetEnvironmentVariable("KA_AUDITMIN") ?? "12"))
+                {
+                    stuck = $"wall-clock cap at day {day}";
+                    // where it stopped, to go on from (or to profile that day) next time
+                    SaveSnap(Environment.GetEnvironmentVariable("KA_SNAPDIR"), world, -1, new AuditSnap
+                    {
+                        Home = home, Day = day, Cursor = cursor, Reached = reached, At = at, Issues = issues.ToList(), DistrictAvailableAvgW = districtAvailableAvgW,
+                        BuiltTier = builtTier.Select(kv => new[] { kv.Key, kv.Value }).ToList(), Islands = islandTiles.ToArray(), Unpowerable = unpowerable.ToArray(),
+                        SeaBuilt = seaBuilt.ToArray(), DriverRefused = drivers.Refused, DriverAluminiumKg = drivers.AluminiumGivenKg, RectennasRefused = drivers.RectennasRefused,
+                        State = sim.CaptureState(),
+                    });
+                    break;
+                }
             }
             // one game tick as the runner steps it (0.25 h chunks inside a 25 ms frame budget), on the colony as it stands at the end
             var whole = SimProfile.Seconds().ToList();
@@ -305,6 +341,46 @@ namespace KardashevAscent.Simulation.Tests.Game
         }
 
         /// <summary>Where the game lets a DC wire end: buildable land or shallow sea (never deep ocean or wetland; PlanetSimulation.CanLink).</summary>
+        /// <summary>What the audit needs to go on from a milestone (or from where a capped run stopped, <c>-day&lt;n&gt;</c>): the game's own save and the bot's state.</summary>
+        sealed class AuditSnap
+        {
+            public int Home, Day, Cursor, DriverRefused, RectennasRefused;
+            public double DistrictAvailableAvgW, DriverAluminiumKg;
+            public int[] Reached, Islands, Unpowerable, SeaBuilt;
+            public string[] At;
+            public List<string> Issues;
+            public List<int[]> BuiltTier;
+            public SimulationState State;
+        }
+
+        // Snapshots are files for the dotnet runner only (System.Text.Json); in the Unity editor the audit runs whole.
+        static void SaveSnap(string dir, string world, int m, AuditSnap snap)
+        {
+#if !UNITY_2017_1_OR_NEWER
+            if (string.IsNullOrEmpty(dir)) return;
+            System.IO.Directory.CreateDirectory(dir);
+            string path = System.IO.Path.Combine(dir, m < 0 ? $"{world.Replace(' ', '_')}-day{snap.Day}.json" : $"{world.Replace(' ', '_')}-M{m}.json");
+            using (var f = System.IO.File.Create(path)) System.Text.Json.JsonSerializer.Serialize(f, snap, SnapJson);
+            TestContext.Progress.WriteLine($"snapshot: {path}");
+#endif
+        }
+
+        static AuditSnap LoadSnap(string path, string world)
+        {
+#if !UNITY_2017_1_OR_NEWER
+            if (string.IsNullOrEmpty(path)) return null;
+            if (!System.IO.Path.GetFileName(path).StartsWith(world.Replace(' ', '_') + "-")) return null;   // a snapshot of another planet: this one starts fresh
+            using (var f = System.IO.File.OpenRead(path)) return System.Text.Json.JsonSerializer.Deserialize<AuditSnap>(f, SnapJson);
+#else
+            return null;
+#endif
+        }
+
+#if !UNITY_2017_1_OR_NEWER
+        static readonly System.Text.Json.JsonSerializerOptions SnapJson = new System.Text.Json.JsonSerializerOptions
+        { IncludeFields = true, NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals };
+#endif
+
         sealed class DriverState { public int Refused; public double AluminiumGivenKg; public int RectennasRefused; }
 
         /// <summary>
