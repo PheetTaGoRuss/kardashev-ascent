@@ -1018,6 +1018,8 @@ namespace KardashevAscent.Presentation.Planet
 
         /// <summary>Storage one battery yard adds, Wh.</summary>
         public double BatteryUnitWh => simulation != null ? simulation.BatteryUnitWh : 0.0;
+        /// <summary>The share of their output panels are designed to deliver here (the design margin; rises as the light is measured).</summary>
+        public double DesignShare => simulation != null ? simulation.SolarDesignShare : 1.0;
 
         /// <summary>Materials one building of the current mode takes.</summary>
         public MaterialBill BuildBill => simulation != null ? simulation.BillToBuild(TypeOf(mode)) : new MaterialBill();

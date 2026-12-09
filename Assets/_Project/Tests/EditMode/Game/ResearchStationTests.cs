@@ -200,7 +200,7 @@ namespace KardashevAscent.Simulation.Tests.Game
             foreach (SolarParameter p in (SolarParameter[])Enum.GetValues(typeof(SolarParameter)))
                 sim.Parameters.MarkMeasured(p);
             sim.Notebook.RecordLatitude(sim.BaseTileId, sim.GetTile(sim.BaseTileId).Latitude * 180.0 / Math.PI, "test");
-            Assert.AreEqual(1.0, sim.SolarDesignShare, 1e-9, "everything known: full output");
+            Assert.AreEqual(PlanetSimulation.MaximumDesignShare, sim.SolarDesignShare, 1e-9, "everything known: a design margin stays (0.95, version 87)");
         }
 
         [Test]

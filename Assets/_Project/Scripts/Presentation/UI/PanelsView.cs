@@ -707,7 +707,7 @@ namespace KardashevAscent.Presentation.UI
                 placer.TryGetSelectedPanel(out double t, out double a, out PanelPreview p, out AngleRating rating);
                 placedTitle.text = isSite ? $"{placer.SelectedPanelName} site · slot {slot}" : $"{placer.SelectedPanelName} · slot {slot}";
                 placedAngles.text = $"Tilt {t * Mathf.Rad2Deg:0}° · facing {a * Mathf.Rad2Deg:0}° {Compass((float)(a * Mathf.Rad2Deg))}";
-                placedNumbers.text = siteLine + Numbers(p);
+                placedNumbers.text = siteLine + Numbers(p, placer.DesignShare);
                 Show(placedBonus, rating == AngleRating.Optimal && placer.BestAngleUnlocked);
                 UpdateAdjust(tile, slot, t, a, p, isSite);
                 return;
@@ -774,7 +774,7 @@ namespace KardashevAscent.Presentation.UI
             Show(plannerReason, blocked);
             Show(plannerNumbers, !blocked && panelMode);
             plannerReason.text = blocked ? $"Can't build here: {preview.Reason}" : "";
-            plannerNumbers.text = Numbers(preview);
+            plannerNumbers.text = Numbers(preview, placer.DesignShare);
 
             if (!placer.BestAngleUnlocked)
             {
@@ -831,11 +831,12 @@ namespace KardashevAscent.Presentation.UI
         }
 
         // One short line; what the numbers mean is behind "i" (director 2026-11-15).
-        static string Numbers(PanelPreview p) =>
+        static string Numbers(PanelPreview p, double designShare) =>
             $"{Format.Energy(p.EnergyPerYearWh)}/yr · CF {p.CapacityFactor * 100.0:0} % · EROI {p.Eroi:0}" +
-            $" · pays back {(double.IsInfinity(p.PaybackYears) || double.IsNaN(p.PaybackYears) ? "never" : $"{p.PaybackYears:0.0} y")}";
+            $" · pays back {(double.IsInfinity(p.PaybackYears) || double.IsNaN(p.PaybackYears) ? "never" : $"{p.PaybackYears:0.0} y")}" +
+            $" · designed for {designShare * 100.0:0} %";
 
-        const string NumbersInfo = "Energy: what the panel makes in an Earth year here. Capacity factor: that energy as a share of running at full power all year (nights, angle, air and clouds take the rest). EROI: energy it returns for the energy it took to make. Payback: years until it has returned that energy.";
+        const string NumbersInfo = "Energy: what the panel makes in an Earth year here. Capacity factor: that energy as a share of running at full power all year (nights, angle, air and clouds take the rest). EROI: energy it returns for the energy it took to make. Payback: years until it has returned that energy. Designed for: the share of that energy the panels deliver, a margin for what the colony doesn't know about the light here. It rises as the light values are measured, to 95 % at most (a game rule: a design margin always stays).";
 
         static string Compass(float azimuthDeg)
         {

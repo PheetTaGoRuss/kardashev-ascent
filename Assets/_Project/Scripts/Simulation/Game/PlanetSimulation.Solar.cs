@@ -47,9 +47,13 @@ namespace KardashevAscent.Simulation.Game
             return null;
         }
 
+        /// <summary>Why a new panel can't go on this tile for want of ground (panels cover half of it already), or null.</summary>
+        string PanelGroundBlocker(int tileId) =>
+            !restoringState && tileId >= 0 && tileId < TileCount && TilePanelGroundFull(tileId) ? "Panels already cover half this tile, the most a tile holds." : null;
+
         PanelPreview PreviewPanelCore(int tileId, double tilt, double azimuth, bool floating)
         {
-            string blocked = PanelBlocker(tileId, floating);
+            string blocked = PanelBlocker(tileId, floating) ?? PanelGroundBlocker(tileId);
             if (blocked != null)
                 return new PanelPreview(false, blocked, 0, 0, 0, 0);
             double area = NewPanelAreaM2(tileId);

@@ -43,6 +43,9 @@ namespace KardashevAscent.Simulation.Game
         public const double BatteryUnknownTemperatureShare = 0.8;
         /// <summary>The solar safety margin never cuts output below this share (game rule, TBD).</summary>
         public const double MinimumDesignShare = 0.5;
+        /// <summary>The most panels are designed to deliver once every light value is measured (game rule, TBD, version 87): a margin always stays, as in a real
+        /// plant's performance ratio. Before version 87 it reached 1.</summary>
+        public const double MaximumDesignShare = 0.95;
 
         // ---- the station ----
 
@@ -374,7 +377,8 @@ namespace KardashevAscent.Simulation.Game
         /// <summary>
         /// The share of their real output solar panels deliver while the colony is still unsure of the light here: they
         /// are designed for the cautious end of every unknown value. 1 − the combined spread of the unknown values for a
-        /// typical panel at the base (the "±" in the Research window), never below <see cref="MinimumDesignShare"/>.
+        /// typical panel at the base (the "±" in the Research window), never below <see cref="MinimumDesignShare"/> nor above
+        /// <see cref="MaximumDesignShare"/>: measuring raises it toward 0.95, never to 1.
         /// </summary>
         static readonly SolarParameter[] SolarParameters = (SolarParameter[])Enum.GetValues(typeof(SolarParameter));
 
@@ -403,7 +407,7 @@ namespace KardashevAscent.Simulation.Game
                     sq += e.HalfRangeWh * e.HalfRangeWh;
                 }
                 double spread = baseWh > 0.0 ? Math.Sqrt(sq) / baseWh : 0.0;
-                designMarginShare = Math.Max(MinimumDesignShare, Math.Min(1.0, 1.0 - spread));
+                designMarginShare = Math.Max(MinimumDesignShare, Math.Min(MaximumDesignShare, 1.0 - spread));
                 return designMarginShare;
             }
         }
