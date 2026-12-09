@@ -22,11 +22,42 @@ namespace KardashevAscent.Simulation.Robots
 
         public const double EarthGravity = 9.80665;
 
-        const int CacheSize = 64;
+        /// <summary>Memory the remembered searches may take, bytes (two arrays per source tile). Perf, 2026-12-09: the old cache held 64 sources and was emptied
+        /// whole when full; a colony with a few hundred depots and stops searched the planet again and again (about 230 ms a tick on a 35k-panel Mars). Now the
+        /// least recently used search goes first, and a planet of 5,762 tiles keeps about 460. A search depends only on the terrain, opened and dammed tiles and the
+        /// energy weighing, all of which clear the cache when they change, so a remembered answer equals a fresh one.</summary>
+        const long CacheBytes = 32_000_000;
+
+        /// <summary>Tests only: how many searches a new finder remembers (so a test can make it evict).</summary>
+        internal static int? CacheCapacityForTests;
+
+        /// <summary>Remembered searches by source tile, least recently used evicted first.</summary>
+        sealed class SearchCache
+        {
+            readonly int capacity;
+            readonly Dictionary<int, (LinkedListNode<int> Node, (double[] Hours, int[] Previous) Result)> map = new Dictionary<int, (LinkedListNode<int>, (double[], int[]))>();
+            readonly LinkedList<int> order = new LinkedList<int>();
+            public SearchCache(int capacity) { this.capacity = Math.Max(1, capacity); }
+            public int Count => map.Count;
+            public void Clear() { map.Clear(); order.Clear(); }
+            public bool TryGetValue(int from, out (double[] Hours, int[] Previous) result)
+            {
+                if (!map.TryGetValue(from, out var e)) { result = default; return false; }
+                order.Remove(e.Node); order.AddFirst(e.Node);
+                result = e.Result;
+                return true;
+            }
+            public void Add(int from, (double[] Hours, int[] Previous) result)
+            {
+                if (map.ContainsKey(from)) return;
+                while (map.Count >= capacity) { int old = order.Last.Value; order.RemoveLast(); map.Remove(old); }
+                map[from] = (order.AddFirst(from), result);
+            }
+        }
 
         readonly HexSphere sphere;
         readonly PlanetSurface surface;
-        readonly Dictionary<int, (double[] Hours, int[] Previous)> cache = new Dictionary<int, (double[], int[])>();
+        readonly SearchCache cache;
         /// <summary>Metres climbed along the route between two tiles, remembered until the routes or the heights change (the range checks ask the same pairs for every robot, every pass).</summary>
         readonly Dictionary<(int, int), double> uphill = new Dictionary<(int, int), double>();
         double[] uphillHeights;
@@ -48,6 +79,7 @@ namespace KardashevAscent.Simulation.Robots
             OnWater = onWater;
             this.opened = opened;
             this.dammed = dammed;
+            cache = new SearchCache(CacheCapacityForTests ?? (int)Math.Min(4096L, Math.Max(64L, CacheBytes / (12L * Math.Max(1, sphere.TileCount)))));
         }
 
         /// <summary>
@@ -215,10 +247,8 @@ namespace KardashevAscent.Simulation.Robots
         {
             if (cache.TryGetValue(from, out var hit))
                 return hit;
-            if (cache.Count >= CacheSize)
-                cache.Clear();
             var result = Dijkstra(new List<int> { from });
-            cache[from] = result;
+            cache.Add(from, result);
             return result;
         }
 

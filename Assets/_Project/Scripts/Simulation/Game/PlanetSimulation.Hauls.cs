@@ -29,7 +29,7 @@ namespace KardashevAscent.Simulation.Game
 
         /// <summary>Tests only: run the logistics passes the old way (a scan of the whole haul book per question) so a test can check the indexed way gives the
         /// same orders in the same order (perf, 2026-12-09).</summary>
-        internal static bool LegacyLogisticsForTests;
+        internal static bool LegacyPathsForTests;
 
         /// <summary>Loads on the same route ride along with a haul (see LoadRiders); off only for comparisons.</summary>
         public bool MixedLoadsEnabled { get; set; } = true;
@@ -89,7 +89,7 @@ namespace KardashevAscent.Simulation.Game
                 return;
             // Nothing is built, finished, wired or re-equipped while hauls are planned, so the stops, legs and planning robot are worked out once for the pass,
             // as during Settle (perf, 2026-12-09: every mine's payload check re-costed every stop-to-stop leg).
-            if (LegacyLogisticsForTests || stagingStopsMemoOn) { PlanHaulsNow(); return; }
+            if (LegacyPathsForTests || stagingStopsMemoOn) { PlanHaulsNow(); return; }
             stagingStopsMemoOn = true; stagingStopsMemo = null;
             try { PlanHaulsNow(); }
             finally { stagingStopsMemoOn = false; stagingStopsMemo = null; legCostMemo.Clear(); planEfficiencyMemo = null; climbScaleMemo = null; slotsUsedMemo.Clear(); }
@@ -262,16 +262,16 @@ namespace KardashevAscent.Simulation.Game
                     if (m == Material.Rock) continue;
                     double kept = siteWanted.TryGetValue((mine, m), out double kw) ? kw : 0.0;
                     double rs = 0.0;
-                    if (LegacyLogisticsForTests) rs = haulBook.ReservedAt(mine, m);
+                    if (LegacyPathsForTests) rs = haulBook.ReservedAt(mine, m);
                     else pushReserved.TryGetValue((mine, m), out rs);
                     double avail = StockAt(mine)[m] - kept - rs;
                     if (avail <= 1e-6) continue;
                     if (double.IsNaN(load)) { long pq = SimProfile.Start(); load = PayloadBetween(mine, BaseTileId); SimProfile.Stop("minepush:payload", pq); }
                     if (load <= 0.0) break;
-                    double toBase = LegacyLogisticsForTests ? haulBook.InFlightTo(BaseTileId, m) : pushToBase.TryGetValue(m, out double tb) ? tb : 0.0;
+                    double toBase = LegacyPathsForTests ? haulBook.InFlightTo(BaseTileId, m) : pushToBase.TryGetValue(m, out double tb) ? tb : 0.0;
                     double baseLack = (siteWanted.TryGetValue((BaseTileId, m), out double bw) ? bw : 0.0) - StockAt(BaseTileId)[m] - toBase;
                     if (avail < load - 1e-6 && baseLack <= 1e-6) continue;
-                    if (LegacyLogisticsForTests ? haulBook.Orders.Any(o => o.FromTile == mine && o.ToTile == BaseTileId && o.Material == m && o.WreckId == 0 && o.Stage == 0) : pushOpen.Contains((mine, m))) continue;
+                    if (LegacyPathsForTests ? haulBook.Orders.Any(o => o.FromTile == mine && o.ToTile == BaseTileId && o.Material == m && o.WreckId == 0 && o.Stage == 0) : pushOpen.Contains((mine, m))) continue;
                     double room = RoomAt(BaseTileId, m) - toBase;
                     double kg = Math.Min(Math.Min(avail, load), room);
                     if (kg < MinHaulLoadKg - 1e-6 && kg < avail - 1e-6) continue;

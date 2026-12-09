@@ -90,7 +90,7 @@ namespace KardashevAscent.Simulation.Tests.Game
         /// <summary>A colony with logistics on: two mines off the base whose ore is pushed home, and a stock target on a neighbour; the digest after 12 days.</summary>
         static string RunLogistics(bool legacy, out int pushes)
         {
-            PlanetSimulation.LegacyLogisticsForTests = legacy;
+            PlanetSimulation.LegacyPathsForTests = legacy;
             try
             {
                 var sim = new PlanetSimulation(Sphere, Surface, Earthlike) { LogisticsEnabled = true, WeatherEnabled = false, ChemistryEnabled = false };
@@ -117,7 +117,7 @@ namespace KardashevAscent.Simulation.Tests.Game
                 pushes = pushed.Count;
                 return Digest(sim);
             }
-            finally { PlanetSimulation.LegacyLogisticsForTests = false; }
+            finally { PlanetSimulation.LegacyPathsForTests = false; }
         }
 
         [Test]
@@ -132,7 +132,7 @@ namespace KardashevAscent.Simulation.Tests.Game
         /// <summary>Haul plans between tiles out to 12 hops, with battery yards (stops) every few hops, at several loads: as text.</summary>
         static string Plans(bool legacy)
         {
-            PlanetSimulation.LegacyLogisticsForTests = legacy;
+            PlanetSimulation.LegacyPathsForTests = legacy;
             try
             {
                 var sim = new PlanetSimulation(Sphere, Surface, Earthlike) { LogisticsEnabled = true, WeatherEnabled = false };
@@ -161,7 +161,7 @@ namespace KardashevAscent.Simulation.Tests.Game
                         }
                 return sb.ToString();
             }
-            finally { PlanetSimulation.LegacyLogisticsForTests = false; }
+            finally { PlanetSimulation.LegacyPathsForTests = false; }
         }
 
         [Test]

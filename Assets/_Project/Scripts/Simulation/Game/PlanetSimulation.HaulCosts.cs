@@ -388,11 +388,11 @@ namespace KardashevAscent.Simulation.Game
                 done[u] = true;
                 // perf (2026-12-09), both exact: the drop's distance and path are final once it is settled; and a leg can't improve a node when its driving hours alone
                 // (the same route, cargo-free, climb and heater only add) already reach that node's best, so its energy is not worked out
-                if (u == n - 1 && !LegacyLogisticsForTests) break;
+                if (u == n - 1 && !LegacyPathsForTests) break;
                 for (int v = 0; v < n; v++)
                 {
                     if (done[v]) continue;
-                    if (!LegacyLogisticsForTests)
+                    if (!LegacyPathsForTests)
                     {
                         double hb = Routes.HoursBetween(nodes[u], nodes[v]);
                         if (dist[u] + hb * (1.0 - 1e-9) >= dist[v]) continue;
