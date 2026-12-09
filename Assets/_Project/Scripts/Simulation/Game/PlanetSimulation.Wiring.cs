@@ -283,6 +283,16 @@ namespace KardashevAscent.Simulation.Game
 
         // ---- the flow ----
 
+        /// <summary>Power the flow delivers to the lander at this time, solving it only if nothing has this tick (EN-64).</summary>
+        double FlowThisTick()
+        {
+            EnsureFlow();
+            return flowDelivered;
+        }
+
+        /// <summary>Test only: solve the flow a second time in each step, as before version 88 (to compare the cables' steady state).</summary>
+        internal static bool SecondFlowForTests;
+
         void EnsureFlow()
         {
             EnsureWiring();

@@ -159,6 +159,41 @@ namespace KardashevAscent.Tests.Electrical
             StringAssert.StartsWith("That line needs no repair", sim.RepairLine(a, 0));
         }
 
+        /// <summary>Two lines out from the lander with reactors at the end (steady power), still air (no day swing, no weather), stepped a quarter hour at a time.</summary>
+        static (double Near, double Far, double Air) SteadyLines(bool secondFlow)
+        {
+            PlanetSimulation.SecondFlowForTests = secondFlow;
+            try
+            {
+                var sim = new PlanetSimulation(Sphere, Surface, Earthlike) { WiredGrid = true, DiurnalTemperature = false, WeatherEnabled = false };
+                sim.Debug.FreeBuilding = true;
+                sim.SetMilestonesForTests(10);
+                sim.LearnExperimentForTests(ExperimentKind.ReactorLicence);
+                int a = Sphere.Neighbors[sim.BaseTileId].First(n => !sim.GetTile(n).IsWater && sim.IsOpenGround(n));
+                int b = Sphere.Neighbors[a].First(n => n != sim.BaseTileId && !Sphere.Neighbors[sim.BaseTileId].Contains(n) && !sim.GetTile(n).IsWater && sim.IsOpenGround(n));
+                Assert.IsTrue(sim.PlacePowerLine(a, 0, sim.BaseTileId));
+                Assert.IsTrue(sim.PlacePowerLine(b, 0, a));
+                int reactors = 0;
+                for (int slot = 1; slot < sim.SlotCount(b); slot++) if (sim.PlaceFissionReactor(b, slot)) reactors++;
+                Assert.Greater(reactors, 10);
+                sim.WireAllBuildings();
+                for (int i = 0; i < 4 * 72; i++) sim.Tick(0.25);
+                return (sim.LineTemperatureC(a, sim.BaseTileId), sim.LineTemperatureC(b, a), sim.AirTemperatureAt(a, 0.0));
+            }
+            finally { PlanetSimulation.SecondFlowForTests = false; }
+        }
+
+        [Test]
+        public void OneFlowAStep_HeatsTheLinesToTheSameSteadyTemperature_AsTwo()
+        {
+            var two = SteadyLines(true);
+            var one = SteadyLines(false);
+            double rise = two.Near - two.Air;
+            Assert.Greater(rise, 0.0, "the line to the lander carries the reactors' power and runs warm");
+            Assert.AreEqual(two.Near, one.Near, Math.Max(1e-9, 1e-6 * Math.Abs(rise)), "the same steady temperature, the heating only reaches the resistance a step later (EN-64)");
+            Assert.AreEqual(two.Far, one.Far, Math.Max(1e-9, 1e-6 * Math.Abs(two.Far - two.Air)));
+        }
+
         [Test]
         public void ACarryingLineWarmsAboveTheAirAndAnIdleOneStaysAtIt()
         {
