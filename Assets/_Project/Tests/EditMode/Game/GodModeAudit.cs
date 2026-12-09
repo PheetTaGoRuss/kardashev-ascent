@@ -462,13 +462,21 @@ namespace KardashevAscent.Simulation.Tests.Game
             }
         }
 
-        /// <summary>Place a big building on a tile, taking its panels down if the slots are full.</summary>
+        /// <summary>
+        /// Place a big building on a tile, taking its panels down if the slots are full. The slots it leaves free get panels again, and so does the
+        /// whole tile when the building still doesn't fit (before, a failed placement left the tile bare: a 10-minute Viridia M9 run lost 4/5 of its
+        /// panels to 2,077 refused Mass Drivers).
+        /// </summary>
         static bool TryPlaceClearing(PlanetSimulation sim, int t, BuildingType type, Func<int, int, bool> place)
         {
             for (int s = 0; s < sim.SlotCount(t); s++) if (place(t, s)) return true;
+            if (sim.GetTile(t).IsWater) return false;
             for (int s = 0; s < sim.SlotCount(t); s++) if (sim.GetBuilding(t, s) == BuildingType.SolarPanel) sim.RemovePanel(t, s);
-            for (int s = 0; s < sim.SlotCount(t); s++) if (place(t, s)) return true;
-            return false;
+            bool ok = false;
+            for (int s = 0; s < sim.SlotCount(t) && !ok; s++) ok = place(t, s);
+            var (tilt, azimuth) = Facing(sim, t);
+            for (int s = 0; s < sim.SlotCount(t); s++) if (sim.CanPlace(BuildingType.SolarPanel, t, s)) sim.PlacePanel(t, s, tilt, azimuth);
+            return ok;
         }
 
         static string SpaceLine(PlanetSimulation sim, DriverState st)
