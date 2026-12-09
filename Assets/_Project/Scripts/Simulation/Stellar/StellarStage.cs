@@ -50,14 +50,25 @@ namespace KardashevAscent.Simulation.Stellar
         }
 
         /// <summary>
-        /// Start from what the planet's Mass Drivers launched (M8, docs/design/late-milestones.md) [rule]: aluminium is collector film already in space,
-        /// everything else is factory mass (one factory per <see cref="FactoryMassKg"/>).
+        /// Start from what the planet's Mass Drivers launched (EN-66, director 2026-12-09) [rule: launched refined material is factory feedstock 1:1]: all of it,
+        /// aluminium included, becomes factory mass (one factory per <see cref="FactoryMassKg"/>). The stage is bound by its factories, not its energy, so film
+        /// seeded early only added power it couldn't use, and the Dyson year never moved; seeded factories bring it closer by ln(seed) / growth rate.
+        /// Before EN-66 aluminium was collector film.
         /// </summary>
-        public void SeedFromLaunch(double aluminiumKg, double otherKg)
-        {
-            CollectorMassKg += Math.Max(0.0, aluminiumKg);
-            Factories += Math.Max(0.0, otherKg) / FactoryMassKg;
-        }
+        public void SeedFromLaunch(double aluminiumKg, double otherKg) => Factories += FactoriesFromLaunch(aluminiumKg, otherKg);
+
+        /// <summary>Factories the launched mass makes, 1 per <see cref="FactoryMassKg"/>.</summary>
+        public static double FactoriesFromLaunch(double aluminiumKg, double otherKg) => (Math.Max(0.0, aluminiumKg) + Math.Max(0.0, otherKg)) / FactoryMassKg;
+
+        /// <summary>How fast the factories multiply while they bind, a year: the share of output that becomes factories × a factory's output over its own mass.</summary>
+        public static double FactoryGrowthPerYear(double growthShare) => growthShare * FactoryKgPerYear / FactoryMassKg;
+
+        /// <summary>
+        /// About how many years sooner the Dyson milestone comes with this many seeded factories on top of the first one: ln(1 + N) / the growth rate
+        /// (exponential growth from 1 + N factories instead of 1; exact while the factories bind, which they do from the start).
+        /// </summary>
+        public static double YearsSoonerFromSeed(double seededFactories, double growthShare = 0.5) =>
+            growthShare <= 0.0 ? 0.0 : Math.Log(1.0 + Math.Max(0.0, seededFactories)) / FactoryGrowthPerYear(growthShare);
 
         public static double FluxAt(double luminosityW, double orbitM) => SpaceIndustry.FluxAt(luminosityW, orbitM);
 

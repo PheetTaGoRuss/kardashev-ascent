@@ -193,8 +193,32 @@ namespace KardashevAscent.Simulation.Tests.Game
             var stage = new StellarStage(StarSystem.Sun());
             double f0 = stage.Factories;
             stage.SeedFromLaunch(5e8, 3e9);
-            Assert.AreEqual(5e8, stage.CollectorMassKg, 1e-6, "aluminium is collector film");
-            Assert.AreEqual(f0 + 3e9 / StellarStage.FactoryMassKg, stage.Factories, 1e-9, "the rest is factory mass");
+            Assert.AreEqual(0.0, stage.CollectorMassKg, "no film: launched mass is factory feedstock (EN-66)");
+            Assert.AreEqual(f0 + 3.5e9 / StellarStage.FactoryMassKg, stage.Factories, 1e-9, "all of it, aluminium included, is factory mass");
+
+            StellarStage back = StellarStage.FromState(stage.Capture());
+            Assert.AreEqual(stage.Factories, back.Factories, 1e-9, "a save keeps the seeded factories");
+        }
+
+        static double DysonYear(double seedKg)
+        {
+            var stage = new StellarStage(StarSystem.Sun());
+            stage.SeedFromLaunch(seedKg, 0.0);
+            double years = 0.0;
+            while (!stage.DysonReached && years < 1000.0) { stage.Step(StellarStage.StepYears); years += StellarStage.StepYears; }
+            return years;
+        }
+
+        [Test]
+        public void EachTenfoldSeed_BringsTheDysonMilestone_AboutLn10OverTheGrowthRateSooner()
+        {
+            double perDecade = Math.Log(10.0) / StellarStage.FactoryGrowthPerYear(0.5);   // 4.6 years
+            double y8 = DysonYear(1e8), y9 = DysonYear(1e9), y10 = DysonYear(1e10), y11 = DysonYear(1e11), y12 = DysonYear(1e12);
+            foreach (double step in new[] { y8 - y9, y9 - y10, y10 - y11, y11 - y12 })
+                Assert.AreEqual(perDecade, step, 0.3, "a tenfold seed saves about ln(10) / 0.5 years (the first decade a little less: a short energy-bound start)");
+            double none = DysonYear(0.0);
+            Assert.AreEqual(none - StellarStage.YearsSoonerFromSeed(StellarStage.FactoriesFromLaunch(1e10, 0.0)), y10, 1.0, "the hand-off line's estimate matches the run");
+            Assert.Less(y12, none - 25.0, "1e12 kg launched: more than 25 years sooner");
         }
     }
 }
