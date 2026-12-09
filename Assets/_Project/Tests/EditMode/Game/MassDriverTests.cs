@@ -133,6 +133,26 @@ namespace KardashevAscent.Simulation.Tests.Game
         }
 
         [Test]
+        public void ItTakesFromTheGeneratorsInItsRadius_BeforeTheyFlowToTheLander()
+        {
+            var sim = Wired();
+            var d = Driver(sim);
+            Panels(sim, d.Tile);   // its own tile: hop 0, no loss
+            sim.PutMaterials(d.Tile, Material.Aluminium, 1e12);
+            double bestLocal = 0.0, usedThen = 0.0, kThen = 0.0;
+            for (int i = 0; i < 48; i++)
+            {
+                sim.Tick(0.5);
+                double local = sim.MassDriverLocalWForTests(d.Tile, d.Slot);
+                if (local > bestLocal) { bestLocal = local; usedThen = sim.MassDriverUsedW; kThen = sim.KardashevPowerW; }
+            }
+            Assert.Greater(bestLocal, 0.0, "in daylight it takes from its own tile's panels");
+            Assert.LessOrEqual(bestLocal, PlanetSimulation.MassDriverRatingW * (1 + 1e-9));
+            Assert.GreaterOrEqual(usedThen, bestLocal * (1 - 1e-9), "what it took locally is used (the stock is plenty)");
+            Assert.GreaterOrEqual(kThen, usedThen * (1 - 1e-9), "and counts in K");
+        }
+
+        [Test]
         public void NoCargoOrNoStock_LaunchesNothing()
         {
             var sim = Wired();

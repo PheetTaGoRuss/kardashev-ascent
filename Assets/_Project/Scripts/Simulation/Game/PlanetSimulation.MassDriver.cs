@@ -11,9 +11,10 @@ namespace KardashevAscent.Simulation.Game
     /// Rules [rule, TBD]:
     /// <list type="bullet">
     /// <item>It is a normal load (director 2026-12-09, version 85; before: spare power only): it draws its rating whenever it has cargo in
-    /// stock, as the last load in the grid's order: live generation the colony's loads leave, before the battery charges. It never draws the
-    /// stores, so a brownout sheds it first, and Districts, served in the flow, always come before it. Launch energy is real energy use: what
-    /// it uses counts in K.</item>
+    /// stock. It takes first from the generators within <see cref="MassDriverRadius"/> tiles, after the Districts have taken theirs (rule A's
+    /// path, 2 % a hop; director 2026-12-09, version 86), and the rest from the lander grid as the last load in its order: live generation the
+    /// colony's loads leave, before the battery charges. It never draws the stores, so a brownout sheds it first. Launch energy is real
+    /// energy use: what it uses counts in K.</item>
     /// <item>Energy per kg = ½ v_esc² / η × (1 + transfer), the same form and constants as the stellar stage (StellarStage.EnergyPerKgJ).
     /// v_esc = √(2 g R) [src: Newtonian escape velocity]. Drag in the air is not modelled.</item>
     /// <item>It launches the materials the player picked, from the stock on its tile, in equal shares.</item>
@@ -24,10 +25,80 @@ namespace KardashevAscent.Simulation.Game
         /// <summary>Most power one Mass Driver uses, W [rule, director 2026-12-09; was 1 GW].</summary>
         public const double MassDriverRatingW = 1e10;
 
+        /// <summary>How far a Mass Driver reaches for generators, tile hops (the District radius) [rule, director 2026-12-09].</summary>
+        public const int MassDriverRadius = DistrictRadius;
+
         sealed class MassDriverLoad
         {
             public readonly List<Material> Cargo = new List<Material>();
             public double UsedW, KgPerS;
+            /// <summary>What it took from the generators in its radius at the last flow (after the loss on the way), W.</summary>
+            public double LocalW;
+        }
+
+        double driverStepHours = 0.25;
+
+        /// <summary>Tests: what a driver took from the generators in its radius at the last flow, W.</summary>
+        internal double MassDriverLocalWForTests(int tileId, int slot) => massDrivers.TryGetValue((tileId, slot), out MassDriverLoad d) ? d.LocalW : 0.0;   // the last step's length: a driver asks only for what its stock can use
+
+        /// <summary>What one working driver asks for, W: its rating, or less when its stock would run out in a step.</summary>
+        double DriverRequestW((int Tile, int Slot) key, MassDriverLoad d)
+        {
+            double perKgJ = MassDriverEnergyPerKgJ, seconds = driverStepHours * 3600.0;
+            if (d.Cargo.Count == 0 || perKgJ <= 0.0 || seconds <= 0.0 || !MassDriverWorks(key)) return 0.0;
+            MaterialStock stock = StockAt(key.Tile);
+            double share = MassDriverRatingW * seconds / perKgJ / d.Cargo.Count, kg = 0.0;
+            foreach (Material m in d.Cargo) kg += Math.Min(share, stock[m]);
+            return kg * perKgJ / seconds;
+        }
+
+        /// <summary>
+        /// In the flow, after the Districts: each working driver (in tile order) takes what it asks for from the generators within its radius
+        /// on the lander grid, each in proportion, after 2 % a hop, as a District does.
+        /// </summary>
+        void TakeForDrivers(Dictionary<int, double> own)
+        {
+            foreach (var d in massDrivers.Values) d.LocalW = 0.0;
+            if (massDrivers.Count == 0 || !WiredGrid) return;
+            var adj = new Dictionary<int, List<int>>();
+            foreach (var e in edgeCapacity.Keys)
+            {
+                if (!poweredTiles.Contains(e.Item1) || !poweredTiles.Contains(e.Item2)) continue;
+                if (!adj.TryGetValue(e.Item1, out var a)) adj[e.Item1] = a = new List<int>();
+                if (!adj.TryGetValue(e.Item2, out var b)) adj[e.Item2] = b = new List<int>();
+                a.Add(e.Item2); b.Add(e.Item1);
+            }
+            var keys = new List<(int Tile, int Slot)>(massDrivers.Keys);
+            keys.Sort();
+            var reach = new List<(int Tile, int Hops)>();
+            foreach (var key in keys)
+            {
+                MassDriverLoad d = massDrivers[key];
+                double want = DriverRequestW(key, d);
+                if (want <= 0.0) continue;
+                reach.Clear();
+                var seen = new HashSet<int> { key.Tile };
+                var frontier = new List<int> { key.Tile };
+                for (int hops = 0; frontier.Count > 0 && hops <= MassDriverRadius; hops++)
+                {
+                    var next = new List<int>();
+                    foreach (int t in frontier)
+                    {
+                        if (t != BaseTileId) reach.Add((t, hops));
+                        if (hops == MassDriverRadius || !adj.TryGetValue(t, out var ns)) continue;
+                        foreach (int n in ns) if (seen.Add(n)) next.Add(n);
+                    }
+                    frontier = next;
+                }
+                double available = 0.0;
+                foreach (var (t, hops) in reach)
+                    if (own.TryGetValue(t, out double p) && p > 0.0) available += p * Math.Max(0.0, 1.0 - LineLossPerHop * hops);
+                if (available <= 0.0) continue;
+                double take = Math.Min(want, available), f = take / available;
+                foreach (var (t, _) in reach)
+                    if (own.TryGetValue(t, out double p) && p > 0.0) own[t] = p - p * f;
+                d.LocalW = take;
+            }
         }
 
         readonly Dictionary<(int Tile, int Slot), MassDriverLoad> massDrivers = new Dictionary<(int Tile, int Slot), MassDriverLoad>();
@@ -97,20 +168,13 @@ namespace KardashevAscent.Simulation.Game
             return true;
         }
 
-        /// <summary>What the working drivers ask of the grid this step, W: each its rating, or less when its stock would run out.</summary>
+        /// <summary>What the working drivers ask of the lander grid this step, W: what each asks for less what it took in its radius.</summary>
         double MassDriverRequestW(double dt)
         {
             if (massDrivers.Count == 0) return 0.0;
-            double perKgJ = MassDriverEnergyPerKgJ, sum = 0.0, seconds = dt * 3600.0;
-            if (perKgJ <= 0.0 || seconds <= 0.0) return 0.0;
-            foreach (var kv in massDrivers)
-            {
-                if (kv.Value.Cargo.Count == 0 || !MassDriverWorks(kv.Key)) continue;
-                MaterialStock stock = StockAt(kv.Key.Tile);
-                double wantKg = MassDriverRatingW * seconds / perKgJ, share = wantKg / kv.Value.Cargo.Count, kg = 0.0;
-                foreach (Material m in kv.Value.Cargo) kg += Math.Min(share, stock[m]);
-                sum += kg * perKgJ / seconds;
-            }
+            if (dt > 0.0) driverStepHours = dt;
+            double sum = 0.0;
+            foreach (var kv in massDrivers) sum += Math.Max(0.0, DriverRequestW(kv.Key, kv.Value) - kv.Value.LocalW);
             return sum;
         }
 
@@ -126,8 +190,10 @@ namespace KardashevAscent.Simulation.Game
             {
                 MassDriverLoad d = massDrivers[key];
                 d.UsedW = d.KgPerS = 0.0;
-                if (left <= 0.0 || d.Cargo.Count == 0 || perKgJ <= 0.0 || !MassDriverWorks(key)) continue;
-                double power = Math.Min(MassDriverRatingW, left);
+                if (d.Cargo.Count == 0 || perKgJ <= 0.0 || !MassDriverWorks(key)) continue;
+                double fromGrid = Math.Min(Math.Max(0.0, MassDriverRatingW - d.LocalW), left);
+                double power = Math.Min(MassDriverRatingW, d.LocalW + fromGrid);
+                if (power <= 0.0) continue;
                 double wantKg = power * dt * 3600.0 / perKgJ;
                 // equal shares of what is in stock; what one material lacks is not made up by another (a simple rule)
                 MaterialStock stock = StockAt(key.Tile);
@@ -141,7 +207,7 @@ namespace KardashevAscent.Simulation.Game
                 double used = gotKg * perKgJ / (dt * 3600.0);
                 d.UsedW = used;
                 d.KgPerS = gotKg / (dt * 3600.0);
-                left -= used;
+                left -= Math.Max(0.0, used - d.LocalW);   // what it took in its radius comes first
                 MassDriverUsedW += used;
             }
             return MassDriverUsedW;
