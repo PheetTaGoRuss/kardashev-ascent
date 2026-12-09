@@ -12,6 +12,9 @@ namespace KardashevAscent.Simulation.Solar
             return new Double3(sb * Math.Sin(azimuth), sb * Math.Cos(azimuth), Math.Cos(tilt));
         }
 
+        /// <summary>The facing that points a tilted panel at the equator, γ: south (π) in the northern hemisphere and on the equator, north (0) in the southern.</summary>
+        public static double EquatorFacingAzimuth(double latitudeRad) => latitudeRad < 0.0 ? 0.0 : Math.PI;
+
         /// <summary>cos θ = max(0, n̂·ŝ).</summary>
         public static double CosIncidence(Double3 normal, Double3 sun) => Math.Max(0.0, normal.Dot(sun));
 
