@@ -215,10 +215,20 @@ namespace KardashevAscent.Simulation.Tests.Game
             // one game tick as the runner steps it (0.25 h chunks inside a 25 ms frame budget), on the colony as it stands at the end
             var whole = SimProfile.Seconds().ToList();
             SimProfile.Reset();
-            var tickWatch = System.Diagnostics.Stopwatch.StartNew();
-            for (int i = 0; i < 8; i++) sim.Tick(0.25);
-            report.Add($"{world}: one 0.25 h tick at day {day} costs {tickWatch.Elapsed.TotalMilliseconds / 8.0:F1} ms (runner budget 25 ms per frame)"
-                + (SimProfile.On ? "; per tick: " + string.Join(", ", SimProfile.Seconds().OrderByDescending(kv => kv.Value).Take(8).Select(kv => $"{kv.Key} {kv.Value * 1000.0 / 8.0:0.0} ms")) : ""));
+            // a whole day of ticks: noon, with lines at their limit, costs far more than night (8 ticks at whatever hour the run stopped misled, 2026-12-09)
+            const int dayTicks = 96;
+            var tickWatch = new System.Diagnostics.Stopwatch();
+            double worstMs = 0.0, worstHour = 0.0, totalMs = 0.0;
+            for (int i = 0; i < dayTicks; i++)
+            {
+                tickWatch.Restart();
+                sim.Tick(0.25);
+                double ms = tickWatch.Elapsed.TotalMilliseconds;
+                totalMs += ms;
+                if (ms > worstMs) { worstMs = ms; worstHour = sim.TimeHours % 24.0; }
+            }
+            report.Add($"{world}: a 0.25 h tick over day {day} costs {totalMs / dayTicks:F1} ms on average, worst {worstMs:F1} ms (at clock hour {worstHour:0.0}) (runner budget 25 ms per frame)"
+                + (SimProfile.On ? "; per tick: " + string.Join(", ", SimProfile.Seconds().OrderByDescending(kv => kv.Value).Take(10).Select(kv => $"{kv.Key} {kv.Value * 1000.0 / dayTicks:0.0} ms")) : ""));
             SimProfile.Reset();
             foreach (var kv in whole) SimProfile.Stop(kv.Key, System.Diagnostics.Stopwatch.GetTimestamp() - (long)(kv.Value * System.Diagnostics.Stopwatch.Frequency));
             int next = sim.MilestonesReached + 1;
