@@ -41,7 +41,7 @@ space when the stellar stage starts.
 | η_launch | 0.5, the same constant as `StellarStage.LaunchEfficiency` | [code], [rule] |
 | Drag in the air | not modelled; the capsule is assumed to survive it, and the 0.5 covers it | [rule] |
 | Power rating | 10 GW per driver (version 85; was 1 GW) | [rule, director 2026-12-09] |
-| When it runs | whenever it has cargo in stock: the last load in the grid's order, on live generation the colony's loads leave, before the battery charges; it never draws the stores | [rule, director 2026-12-09; version 85, before: spare (curtailed) power only] |
+| When it runs | whenever it has cargo in stock. First from the generators within 4 tile hops (the District radius) after the Districts have taken theirs, 2 % a hop (version 86); the rest from the lander grid as the last load in its order, on live generation the colony's loads leave, before the battery charges. It never draws the stores | [rule, director 2026-12-09; version 85, before: spare (curtailed) power only] |
 | What it launches | refined materials from the stock on its tile, picked by the player (toggles) | [rule] |
 
 Worked example [assumption: an Earth-sized planet]: v_esc ≈ 11.2 km/s, so ½v² = 6.3e7 J/kg. Divided by 0.5 and × 1.2 that is 1.5e8 J/kg.
@@ -136,3 +136,10 @@ requirement. Reason: with the §2–§3 numbers, closing the M10 gap from orbit 
 ground (8 regions × 7 of 61 slots × 0.5). On Mars at about 33 W/m² of panel (130 W/m² plane-of-array × 0.30 × 0.85 losses) that is
 about 380 GW a tile; 80 % of 5,762 tiles then give about 1.75e15 W, 1.4 × M10. On Viridia the same estimate gives about 1.8e12 W a tile,
 so even every land and shallow-sea tile falls short of 1.1 × M10 (1.1e16 W); the audit reports the real numbers.
+
+**Why drivers take locally (version 86).** In the 2026-12-09 audit nearly all the power was used by Districts within their radius, and the
+lander's own grid got only a few GW through its lines, so drivers fed from the lander grid alone launched almost nothing (Mars: 704 t in
+about 120 days). They now use the District path.
+
+**Later (on the list, not built):** an in-game "upgrade this tile's panels to the best tier" action, so a player isn't stuck replacing up
+to 61 small panels by hand when regions open.

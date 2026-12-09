@@ -330,6 +330,7 @@ namespace KardashevAscent.Simulation.Game
             // Districts take what they use from the generators in their radius first (rule A); the rest goes to the lander.
             long ptd = SimProfile.Start();
             TakeForDistricts(own);
+            TakeForDrivers(own);   // then Mass Drivers from the generators in their radius (version 86)
             SimProfile.Stop("Flow:Districts", ptd);
             // The lander network solved as an electrical network (stage 3, see PlanetSimulation.PhysicalFlow.cs).
             long pts = SimProfile.Start();
