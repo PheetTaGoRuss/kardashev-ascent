@@ -31,7 +31,7 @@ The god-mode audit (PR #389) showed that every watt K counts had to reach the la
 
 - **The distribution network inside the radius is abstracted.** The tile model has no lines smaller than a tile, and at about 300 km per tile a region's local network can't be drawn. The radius stands for that network, which is why there is no line limit inside it.
 - **A District keeps a local store**, abstracted the same way:
-  - It holds up to 16 hours of its demand, and charges at most at its demand rate.
+  - It holds up to 16 hours of its demand, and charges at up to 4 times its demand, so 4 hours of full sun fill it (C/4, a common grid-battery rate [assumption]). Until 2026-12-09 it charged at 1× its demand: about 8 hours of sun filled only about 7 of the 16 hours, Districts browned out every night, cut their demand and never grew (Viridia stuck before M4 in the audit).
   - Round-trip efficiency is 0.85, lost on the way in.
   - Without it, a solar District would brown out every night and never grow, because demand grows only after a day without a brownout.
   - The figure of about 0.85–0.9 for grid Li-ion is an [assumption]; cite it before it's fixed.
