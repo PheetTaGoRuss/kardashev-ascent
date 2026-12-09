@@ -95,6 +95,7 @@ namespace KardashevAscent.Presentation.Game
         Button stellarLoad;
         bool stellarPauseOpen;
         VisualElement stellarBanner;
+        Label stellarSeedLine;   // what the launches are worth to the stellar stage (EN-66)
         bool stellarBannerDismissed;
         (double AluminiumKg, double OtherKg) pendingLaunch;   // what the planet's Mass Drivers launched, carried into the next stellar stage
         StarSystem pendingStellar;   // the system the next stellar stage starts with (a planet's own star), or null to keep the current one
@@ -282,9 +283,20 @@ namespace KardashevAscent.Presentation.Game
                 var t = new Label("Stellar stage unlocked");
                 t.AddToClassList(UiType.Value); t.style.unityFontStyleAndWeight = FontStyle.Bold; t.style.marginRight = 14;
                 stellarBanner.Add(t);
+                stellarSeedLine = new Label();
+                stellarSeedLine.AddToClassList(UiType.Value); stellarSeedLine.style.marginRight = 14;
+                stellarBanner.Add(stellarSeedLine);
                 stellarBanner.Add(MenuButton("Open stellar stage", OpenStellarFromPlanet, primary: true));
                 stellarBanner.Add(MenuButton("Later", () => { stellarBannerDismissed = true; Show(stellarBanner, false); }));
                 root.Add(stellarBanner);
+            }
+            if (show && stellarSeedLine != null)
+            {
+                var (al, other) = sim.LaunchedMass();
+                double seeded = StellarStage.FactoriesFromLaunch(al, other);
+                stellarSeedLine.text = seeded >= 1.0
+                    ? $"Your launches seed {seeded:N0} factories, about {StellarStage.YearsSoonerFromSeed(seeded):0.0} years sooner to the Dyson milestone"
+                    : "Mass Drivers' launches would seed factories for it";
             }
             if (stellarBanner != null) Show(stellarBanner, show);
         }

@@ -10,7 +10,8 @@ namespace KardashevAscent.Simulation.Game
     /// Concept: the DOE/NASA Satellite Power System reference (DOE/ER-0023, 1978): geosynchronous collectors, a 2.45 GHz link.
     /// Rules [rule, TBD]:
     /// <list type="bullet">
-    /// <item>Collectors are made of launched aluminium film, 1 kg/m² (the stellar stage's areal density), assigned to a rectenna.</item>
+    /// <item>Collectors are made of launched aluminium, 0.16 kg/m² (<see cref="SpaceIndustry.CollectorArealDensityKgPerM2"/>, shared with the stellar
+    /// stage; Caltech SSPP 2022), assigned to a rectenna. Rectennas save their collector area, so the change needed no planet save change.</item>
     /// <item>Output = collector area × the star's flux at the planet's mean distance × 0.20 (PV, the stellar stage's efficiency) × 0.50 (the
     /// microwave link, a placeholder until the reference report's chain figure is read). No eclipses, no night.</item>
     /// <item>A rectenna takes at most 230 W/m² over half its own ground (version 85): 23 mW/cm² is the reference system's peak beam density at
