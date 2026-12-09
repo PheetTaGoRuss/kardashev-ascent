@@ -215,10 +215,33 @@ namespace KardashevAscent.Simulation.Tests.Game
             // one game tick as the runner steps it (0.25 h chunks inside a 25 ms frame budget), on the colony as it stands at the end
             var whole = SimProfile.Seconds().ToList();
             SimProfile.Reset();
-            var tickWatch = System.Diagnostics.Stopwatch.StartNew();
-            for (int i = 0; i < 8; i++) sim.Tick(0.25);
-            report.Add($"{world}: one 0.25 h tick at day {day} costs {tickWatch.Elapsed.TotalMilliseconds / 8.0:F1} ms (runner budget 25 ms per frame)"
-                + (SimProfile.On ? "; per tick: " + string.Join(", ", SimProfile.Seconds().OrderByDescending(kv => kv.Value).Take(8).Select(kv => $"{kv.Key} {kv.Value * 1000.0 / 8.0:0.0} ms")) : ""));
+            // a whole day of ticks: noon, with lines at their limit, costs far more than night (8 ticks at whatever hour the run stopped misled, 2026-12-09)
+            const int dayTicks = 96;
+            var tickWatch = new System.Diagnostics.Stopwatch();
+            double worstMs = 0.0, worstHour = 0.0, totalMs = 0.0, firstMs = 0.0; string worstParts = null;
+            for (int i = 0; i < dayTicks; i++)
+            {
+                var before = SimProfile.On ? SimProfile.Seconds().ToDictionary(kv => kv.Key, kv => kv.Value) : null;
+                tickWatch.Restart();
+                sim.Tick(0.25);
+                double ms = tickWatch.Elapsed.TotalMilliseconds;
+                totalMs += ms;
+                if (ms > worstMs)
+                {
+                    worstMs = ms; worstHour = sim.TimeHours % 24.0;
+                    if (before != null) worstParts = string.Join(", ", SimProfile.Seconds().Select(kv => (kv.Key, D: kv.Value - (before.TryGetValue(kv.Key, out double b) ? b : 0.0))).OrderByDescending(x => x.D).Take(10).Select(x => $"{x.Key} {x.D * 1000.0:0.0} ms"));
+                }
+                if (i == 0)
+                {
+                    // the first tick after the day's building pays for what the building changed (rewiring, factoring, route searches): shown on its own
+                    firstMs = ms;
+                    if (SimProfile.On) report.Add($"{world}: the first tick after the day's building costs {ms:F1} ms: " + string.Join(", ", SimProfile.Seconds().OrderByDescending(kv => kv.Value).Take(10).Select(kv => $"{kv.Key} {kv.Value * 1000.0:0.0} ms")));
+                    SimProfile.Reset();
+                }
+            }
+            report.Add($"{world}: a 0.25 h tick over day {day} costs {totalMs / dayTicks:F1} ms on average ({(totalMs - firstMs) / (dayTicks - 1):F1} ms without the first), worst {worstMs:F1} ms (at clock hour {worstHour:0.0}) (runner budget 25 ms per frame)"
+                + (SimProfile.On ? "; per tick: " + string.Join(", ", SimProfile.Seconds().OrderByDescending(kv => kv.Value).Take(12).Select(kv => $"{kv.Key} {kv.Value * 1000.0 / (dayTicks - 1):0.0} ms")) : ""));
+            if (worstParts != null) report.Add($"{world}: the worst tick ({worstMs:F1} ms): {worstParts}");
             SimProfile.Reset();
             foreach (var kv in whole) SimProfile.Stop(kv.Key, System.Diagnostics.Stopwatch.GetTimestamp() - (long)(kv.Value * System.Diagnostics.Stopwatch.Frequency));
             int next = sim.MilestonesReached + 1;

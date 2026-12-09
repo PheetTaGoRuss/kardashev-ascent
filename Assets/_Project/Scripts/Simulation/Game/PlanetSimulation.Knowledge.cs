@@ -110,7 +110,9 @@ namespace KardashevAscent.Simulation.Game
         void RecordLineReadings()
         {
             if (!WiredGrid) return;
-            for (int t = 0; t < TileCount; t++)
+            // only a metered or inspected line gives a reading: visit those, in the same tile order (perf 2026-12-09: every tile scanned the wire book once a day)
+            IEnumerable<int> candidates = LegacyPathsForTests ? Enumerable.Range(0, TileCount) : meteredLines.Union(inspectedLines.Keys).OrderBy(t => t).ToList();
+            foreach (int t in candidates)
             {
                 if (!HasLineOn(t, true)) continue;
                 LineReadout r = LineReadout(t);
@@ -151,18 +153,20 @@ namespace KardashevAscent.Simulation.Game
         {
             if (!KnowledgeEnabled) return;
             long day = (long)Math.Floor(TimeHours / 24.0);
-            RecordTelemetry();
+            { long pt = SimProfile.Start(); RecordTelemetry(); SimProfile.Stop("Knowledge:telemetry", pt); }
             bool newDay = day != knowledgeDay;
             if (newDay)
             {
                 knowledgeDay = day;
-                RecordEstimates();
-                RecordWeatherDay();
-                RecordLineReadings();
+                long pk = SimProfile.Start(); RecordEstimates(); SimProfile.Stop("Knowledge:estimates", pk);
+                pk = SimProfile.Start(); RecordWeatherDay(); SimProfile.Stop("Knowledge:weather", pk);
+                pk = SimProfile.Start(); RecordLineReadings(); SimProfile.Stop("Knowledge:lines", pk);
+                pk = SimProfile.Start();
                 foreach (Observation o in KnowledgeStore.NewlyStale(TimeHours))
                     Log("Colony", "Value stale", KnowledgeBase.AgeHours(o, TimeHours) / 24.0, "d", "Knowledge", $"{Quantities.Name(o.Quantity)} of {o.Subject} was last measured {Quantities.Age(KnowledgeBase.AgeHours(o, TimeHours))}: ◐ it is stale; measure it again.");
+                SimProfile.Stop("Knowledge:stale", pk);
             }
-            if (KnowledgeStore.PendingEvents.Count > 0) ReportKnowledge(KnowledgeStore.TakeEvents());
+            { long pr = SimProfile.Start(); if (KnowledgeStore.PendingEvents.Count > 0) ReportKnowledge(KnowledgeStore.TakeEvents()); SimProfile.Stop("Knowledge:report", pr); }
         }
 
         static string Show(Quantity q, double v, double u) => u > 0.0 ? $"{v:0.###} ±{u:0.###} {Quantities.Unit(q)}" : $"{v:0.###} {Quantities.Unit(q)}";

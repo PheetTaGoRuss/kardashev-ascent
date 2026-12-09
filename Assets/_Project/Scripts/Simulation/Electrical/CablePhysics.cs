@@ -107,9 +107,7 @@ namespace KardashevAscent.Simulation.Electrical
             public double[] Column(int f)
             {
                 if (columns.TryGetValue(f, out var col)) return col;
-                var e = new double[M];
-                e[f] = 1.0;
-                return columns[f] = Chol.Solve(e);
+                return columns[f] = Chol.SolveUnit(f);
             }
         }
 
@@ -266,8 +264,16 @@ namespace KardashevAscent.Simulation.Electrical
             return r;
         }
 
+        /// <param name="startVoltageV">
+        /// Optional: node voltages to start the fixed point from (a nearby solution of the same network, e.g. the last curtailment round; perf 2026-12-09).
+        /// It converges to the same fixed point within <paramref name="tolerance"/>; flat start (every node at the slack voltage) without it.
+        /// </param>
+        /// <param name="accelerate">
+        /// Anderson acceleration (depth 5) of the fixed point (perf 2026-12-09: near the lines' limits the plain iteration took about 50 steps). The stop test is
+        /// unchanged, so the answer meets the same tolerance; a step that would leave the safe region falls back to the plain step and forgets the history.
+        /// </param>
         public static DcFlowResult Solve(int nodeCount, IReadOnlyList<FlowBranch> branches, double[] injectionW, int slack, double slackVoltageV,
-                                         int maxIterations = 100, double tolerance = 1e-10)
+                                         int maxIterations = 100, double tolerance = 1e-10, double[] startVoltageV = null, bool accelerate = false)
         {
             var r = new DcFlowResult
             {
@@ -291,7 +297,10 @@ namespace KardashevAscent.Simulation.Electrical
             }
             var v = new double[m];
             for (int i = 0; i < m; i++) v[i] = slackVoltageV;
+            if (startVoltageV != null && startVoltageV.Length == nodeCount)
+                for (int i = 0; i < nodeCount; i++) if (index[i] >= 0 && startVoltageV[i] > 0.0) v[index[i]] = startVoltageV[i];
             var rhs = new double[m];
+            Anderson anderson = null;
             for (int it = 1; it <= maxIterations; it++)
             {
                 r.Iterations = it;
@@ -305,11 +314,13 @@ namespace KardashevAscent.Simulation.Electrical
                 var next = chol.Solve(rhs);
                 double change = 0.0;
                 for (int i = 0; i < m; i++) change = Math.Max(change, Math.Abs(next[i] - v[i]) / slackVoltageV);
+                double[] was = v;
                 v = next;
                 if (change < tolerance) { r.Converged = true; break; }
                 bool bad = false;
                 for (int i = 0; i < m; i++) if (double.IsNaN(v[i]) || v[i] <= 0.0 || v[i] > 1e3 * slackVoltageV) bad = true;
                 if (bad) { r.Diagnostics.Add("Voltage collapse: the load is beyond what the line can carry (near V^2/4R)."); return r; }
+                if (accelerate) v = (anderson ??= new Anderson(m, 5)).Step(was, next, slackVoltageV);
             }
             if (!r.Converged) { r.Diagnostics.Add("The flow did not settle: the load is at or beyond the line's transfer limit."); return r; }
 
@@ -337,6 +348,61 @@ namespace KardashevAscent.Simulation.Electrical
     /// nonzeros in a narrow band, and only each row's envelope (from its first nonzero to the diagonal) is stored and factored. Cost about n b² to factor and n b
     /// per solve for band b, against n³/3 and n² dense. Same factor as the dense one up to rounding (Cholesky of a reordered matrix).
     /// </summary>
+    /// <summary>
+    /// Anderson acceleration of a fixed point x = g(x) (Walker and Ni, SIAM J. Numer. Anal. 49(4), 2011): the next iterate mixes the last few g values so as to
+    /// cancel the last few residuals in the least-squares sense. Falls back to the plain step g(x) (and forgets) when the mix is not positive and finite.
+    /// </summary>
+    sealed class Anderson
+    {
+        readonly int n, depth;
+        readonly List<double[]> dF = new List<double[]>(), dG = new List<double[]>();
+        double[] fPrev, gPrev;
+
+        public Anderson(int n, int depth) { this.n = n; this.depth = depth; }
+
+        public double[] Step(double[] x, double[] g, double scale)
+        {
+            var f = new double[n];
+            for (int i = 0; i < n; i++) f[i] = g[i] - x[i];
+            if (fPrev != null)
+            {
+                var df = new double[n]; var dg = new double[n];
+                for (int i = 0; i < n; i++) { df[i] = f[i] - fPrev[i]; dg[i] = g[i] - gPrev[i]; }
+                dF.Add(df); dG.Add(dg);
+                if (dF.Count > depth) { dF.RemoveAt(0); dG.RemoveAt(0); }
+            }
+            fPrev = f; gPrev = g;
+            int k = dF.Count;
+            if (k == 0) return g;
+            // normal equations (dFᵀdF + λI) γ = dFᵀ f, k ≤ 5, with a whisper of damping against a near-singular history
+            var a = new double[k, k + 1];
+            double trace = 0.0;
+            for (int p = 0; p < k; p++)
+            {
+                for (int q = 0; q <= p; q++) { double d = 0.0; for (int i = 0; i < n; i++) d += dF[p][i] * dF[q][i]; a[p, q] = a[q, p] = d; }
+                double b = 0.0; for (int i = 0; i < n; i++) b += dF[p][i] * f[i]; a[p, k] = b;
+                trace += a[p, p];
+            }
+            if (!(trace > 0.0)) return Forget(g);
+            for (int p = 0; p < k; p++) a[p, p] += 1e-12 * trace;
+            for (int c = 0; c < k; c++)
+            {
+                int piv = c; for (int rr = c + 1; rr < k; rr++) if (Math.Abs(a[rr, c]) > Math.Abs(a[piv, c])) piv = rr;
+                if (Math.Abs(a[piv, c]) < 1e-300) return Forget(g);
+                if (piv != c) for (int q = c; q <= k; q++) { double t = a[c, q]; a[c, q] = a[piv, q]; a[piv, q] = t; }
+                for (int rr = c + 1; rr < k; rr++) { double m = a[rr, c] / a[c, c]; for (int q = c; q <= k; q++) a[rr, q] -= m * a[c, q]; }
+            }
+            var gamma = new double[k];
+            for (int c = k - 1; c >= 0; c--) { double t = a[c, k]; for (int q = c + 1; q < k; q++) t -= a[c, q] * gamma[q]; gamma[c] = t / a[c, c]; }
+            var next = (double[])g.Clone();
+            for (int p = 0; p < k; p++) for (int i = 0; i < n; i++) next[i] -= gamma[p] * dG[p][i];
+            for (int i = 0; i < n; i++) if (double.IsNaN(next[i]) || next[i] <= 0.0 || next[i] > 1e3 * scale) return Forget(g);
+            return next;
+        }
+
+        double[] Forget(double[] g) { dF.Clear(); dG.Clear(); fPrev = null; gPrev = null; return g; }
+    }
+
     public sealed class EnvelopeSpd
     {
         readonly int n;
@@ -389,6 +455,33 @@ namespace KardashevAscent.Simulation.Electrical
         }
 
         /// <summary>Solves L Lᵀ x = b, in the caller's node order.</summary>
+        /// <summary>
+        /// The column of the inverse for one node: <see cref="Solve"/> of the unit vector at <paramref name="node"/>, skipping the forward rows before it, where
+        /// every value is zero (perf 2026-12-09: the flow asks for one column per generator). The same products in the same order; only zero terms are left out.
+        /// </summary>
+        public double[] SolveUnit(int node)
+        {
+            int p = Array.IndexOf(perm, node);
+            var y = new double[n];
+            for (int i = p; i < n; i++)
+            {
+                double[] ri = rows[i]; int fi = first[i];
+                double sum = i == p ? 1.0 : 0.0;
+                for (int k = Math.Max(fi, p); k < i; k++) sum -= ri[k - fi] * y[k];
+                y[i] = sum / ri[i - fi];
+            }
+            for (int i = n - 1; i >= 0; i--)
+            {
+                double[] ri = rows[i]; int fi = first[i];
+                double xi = y[i] / ri[i - fi];
+                y[i] = xi;
+                for (int k = fi; k < i; k++) y[k] -= ri[k - fi] * xi;
+            }
+            var x = new double[n];
+            for (int i = 0; i < n; i++) x[perm[i]] = y[i];
+            return x;
+        }
+
         public double[] Solve(double[] b)
         {
             var y = new double[n];

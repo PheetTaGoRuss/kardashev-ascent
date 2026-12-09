@@ -32,6 +32,12 @@ namespace KardashevAscent.Simulation.Game
         /// </summary>
         static readonly CableSpec HighLineSpec = CableSpec.FromSquareMillimetres("Copper 4 x 500 mm2 bundle, 500 kV", ConductorMaterial.Copper, 2000.0, 1, HighLineRatingA);
 
+        /// <summary>
+        /// Tests: the step limit of the old plain fixed point. Near the lines' limits it often needed more than 100 steps from a flat start, and the flow then
+        /// backed every generator off by 20 % as if the lines could not carry it (found 2026-12-09); the accelerated solve settles in 5 to 20.
+        /// </summary>
+        internal static int LegacyFlowIterationsForTests = 100;
+
         FlowBranch[] lastBranches = Array.Empty<FlowBranch>();
         Dictionary<int, int> lastIndex = new Dictionary<int, int>();
         int lastNodeCount, lastSlack;
@@ -130,7 +136,12 @@ namespace KardashevAscent.Simulation.Game
             DcFlowResult total = null;
             for (int iteration = 0; iteration < 40; iteration++)
             {
-                total = DcFlow.Solve(tiles.Count, branches, Inject(f), slack, PlainLineVolts);
+                long ptc = SimProfile.Start();
+                // each round starts from the last converged one (the injections moved a little): the same fixed point in far fewer iterations
+                double[] warm = !LegacyPathsForTests && total != null && total.Converged ? total.NodeVoltageV : null;
+                total = DcFlow.Solve(tiles.Count, branches, Inject(f), slack, PlainLineVolts, maxIterations: LegacyPathsForTests ? LegacyFlowIterationsForTests : 100,
+                                     startVoltageV: warm, accelerate: !LegacyPathsForTests);
+                SimProfile.Stop("Flow:solveAll", ptc);
                 if (!total.Converged)
                 {
                     // Beyond what the lines can carry at all: back every generator off together and try again.
@@ -146,12 +157,14 @@ namespace KardashevAscent.Simulation.Game
                 }
                 if (worst < 0) break;
                 overEdges.Add(worst);
+                long ptw = SimProfile.Start();
                 // Curtail the generators whose power flows through that cable, each by the ratio that brings it back to rating.
                 foreach (int g in gens)
                 {
                     var alone = DcFlow.SingleBranchCurrent(tiles.Count, branches, index[g], own[g] * f[g], slack, PlainLineVolts, worst);
                     if (alone.Converged && Math.Abs(alone.CurrentA) > 1e-9) f[g] *= worstRatio * 0.9995;
                 }
+                SimProfile.Stop("Flow:curtailAlone", ptw);
             }
             if (total == null || !total.Converged)
                 total = DcFlow.Solve(tiles.Count, branches, new double[tiles.Count], slack, PlainLineVolts);
@@ -159,6 +172,7 @@ namespace KardashevAscent.Simulation.Game
             double ownBase = own.TryGetValue(BaseTileId, out double pb) ? pb : 0.0;
             double deliveredFromLines = Math.Max(0.0, -total.SlackPowerW);
             // Share each generator tile gets of what arrives: its own alone-efficiency, normalised so the shares add up to the total.
+            long pte = SimProfile.Start();
             var eff = new Dictionary<int, double>();
             double weighted = 0.0;
             foreach (int g in gens)
@@ -168,6 +182,7 @@ namespace KardashevAscent.Simulation.Game
                 eff[g] = e;
                 weighted += own[g] * f[g] * e;
             }
+            SimProfile.Stop("Flow:effAlone", pte);
             double scale = weighted > 0.0 ? deliveredFromLines / weighted : 0.0;
             double curtailed = 0.0;
             foreach (int g in gens)
