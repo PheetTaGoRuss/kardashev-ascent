@@ -33,6 +33,8 @@ namespace KardashevAscent.Simulation.Game
         public const int MassDriver = 7;
         /// <summary>A rectenna: a field of dipoles, a full inner ring of slots [rule, TBD].</summary>
         public const int Rectenna = 7;
+        /// <summary>Hydrogen store (W1): electrolyser, fuel cell and tank, about a battery bank's ground [rule, TBD].</summary>
+        public const int HydrogenStore = 2;
 
         public static int SlotsFor(BuildingType type, int panelTier)
         {

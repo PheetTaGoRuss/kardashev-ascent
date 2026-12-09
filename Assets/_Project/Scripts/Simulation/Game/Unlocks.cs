@@ -62,6 +62,7 @@ namespace KardashevAscent.Simulation.Game
             new Unlock(UnlockGroup.GroupSize, "2", 2, "Bigger robot groups", "Two more robots per group."),
 
             // milestone 3
+            new Unlock(UnlockGroup.Building, nameof(BuildingType.HydrogenStore), 3, "Hydrogen store", "Water split on spare power; a fuel cell gives about 30 % back, for weeks."),
             new Unlock(UnlockGroup.Building, nameof(BuildingType.District), 3, "Districts", "Load centres that use the power made within their radius."),
             new Unlock(UnlockGroup.PanelTier, "1", 3, "Solar farms", "Each slot's panels cover 1 km²."),
             new Unlock(UnlockGroup.Module, nameof(RobotModule.FastDrive), 3, "Fast drive module", "Stronger motors."),

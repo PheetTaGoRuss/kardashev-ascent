@@ -67,7 +67,7 @@ namespace KardashevAscent.Simulation.Game
             {
                 if (energySources == null)
                 {
-                    var list = new List<IEnergySource>(TileSources) { new RtgSource(this), new BatterySource(this) };
+                    var list = new List<IEnergySource>(TileSources) { new RtgSource(this), new BatterySource(this), new HydrogenSource(this) };
                     energySources = list.ToArray();
                 }
                 return energySources;
@@ -103,6 +103,7 @@ namespace KardashevAscent.Simulation.Game
             list.Add(new GridEntry("robots.dock", GridEntryKind.Load, loadDockW, g.DockServedW));
             list.Add(new GridEntry("robots.topup", GridEntryKind.Load, loadTopUpW, g.TopUpServedW));
             list.Add(new GridEntry("battery.charge", GridEntryKind.Load, g.ChargeW, g.ChargeW));
+            list.Add(new GridEntry("hydrogen.charge", GridEntryKind.Load, g.BackupChargeW, g.BackupChargeW));
             list.Add(new GridEntry("curtailed", GridEntryKind.Load, g.CurtailedW, g.CurtailedW));
             return list;
         }

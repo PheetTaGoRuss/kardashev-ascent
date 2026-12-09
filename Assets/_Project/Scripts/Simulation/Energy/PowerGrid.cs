@@ -24,10 +24,17 @@ namespace KardashevAscent.Simulation.Energy
         public readonly double TopUpServedW;
         /// <summary>Power that reached the colony's baseline (life support), W.</summary>
         public readonly double BaselineServedW;
+        /// <summary>Power the second store (hydrogen) took after the battery, W.</summary>
+        public readonly double BackupChargeW;
+        /// <summary>Power the second store gave after the battery, W.</summary>
+        public readonly double BackupDischargeW;
 
         public GridStep(double solarW, double rtgW, double demandW, double servedW,
-                        double chargeW, double dischargeW, double curtailedW, double priorityServedW = 0.0, double dockServedW = 0.0, double topUpServedW = 0.0, double baselineServedW = 0.0)
+                        double chargeW, double dischargeW, double curtailedW, double priorityServedW = 0.0, double dockServedW = 0.0, double topUpServedW = 0.0, double baselineServedW = 0.0,
+                        double backupChargeW = 0.0, double backupDischargeW = 0.0)
         {
+            BackupChargeW = backupChargeW;
+            BackupDischargeW = backupDischargeW;
             TopUpServedW = topUpServedW;
             BaselineServedW = baselineServedW;
             PriorityServedW = priorityServedW;
@@ -87,6 +94,9 @@ namespace KardashevAscent.Simulation.Energy
         /// <paramref name="dockLoadW"/> (robots charging at the lander) is served before everything else, straight from
         /// the lander's RTGs and never more than they make, so a robot can always recover even in a brownout (D10).
         /// </summary>
+        /// <summary>A second store behind the battery (hydrogen), or null: it charges from what the battery leaves and covers what the battery cannot.</summary>
+        public IGridStore Backup { get; set; }
+
         public GridStep Step(double solarW, double hours, double yearsSinceLanding, double priorityLoadW = 0.0, double dockLoadW = 0.0, double topUpLoadW = 0.0)
         {
             if (hours <= 0.0)
@@ -103,7 +113,7 @@ namespace KardashevAscent.Simulation.Energy
 
             // Load order (rule, director's delegate 2026-11-25): the baseline, robots charging below 20 % and the colony's other priority loads,
             // the other robot charging, then the colony's growth above its baseline. A brownout sheds from the bottom up.
-            double served, priorityServed, topUpServed, baselineServed, charge = 0.0, discharge = 0.0, curtailed = 0.0;
+            double served, priorityServed, topUpServed, baselineServed, charge = 0.0, discharge = 0.0, curtailed = 0.0, backupCharge = 0.0, backupDischarge = 0.0;
             if (generation >= total)
             {
                 served = demand;
@@ -112,12 +122,14 @@ namespace KardashevAscent.Simulation.Energy
                 baselineServed = baseline;
                 double surplus = generation - total;
                 charge = Battery.Charge(surplus, hours);
-                curtailed = surplus - charge;
+                if (Backup != null && surplus - charge > 0.0) backupCharge = Math.Max(0.0, Math.Min(surplus - charge, Backup.Charge(surplus - charge, hours)));
+                curtailed = surplus - charge - backupCharge;
             }
             else
             {
                 discharge = Battery.Discharge(total - generation, hours);
-                double available = generation + discharge;
+                if (Backup != null && total - generation - discharge > 0.0) backupDischarge = Math.Max(0.0, Math.Min(total - generation - discharge, Backup.Discharge(total - generation - discharge, hours)));
+                double available = generation + discharge + backupDischarge;
                 baselineServed = Math.Min(baseline, available);
                 double left = available - baselineServed;
                 priorityServed = Math.Min(priority, left);
@@ -128,7 +140,7 @@ namespace KardashevAscent.Simulation.Energy
                 served = baselineServed + growthServed;
             }
 
-            Last = new GridStep(solarW, rtgW, demand, served, charge, discharge, curtailed, priorityServed, dock, topUpServed, baselineServed);
+            Last = new GridStep(solarW, rtgW, demand, served, charge, discharge, curtailed, priorityServed, dock, topUpServed, baselineServed, backupCharge, backupDischarge);
             if (Last.IsBrownout != IsBrownout)
             {
                 IsBrownout = Last.IsBrownout;

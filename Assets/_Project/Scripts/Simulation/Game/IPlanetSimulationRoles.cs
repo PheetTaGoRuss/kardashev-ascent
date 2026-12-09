@@ -1214,6 +1214,28 @@ namespace KardashevAscent.Simulation.Game
         double DistrictCapW(bool metropolis);
     }
 
+    /// <summary>Hydrogen stores (director 2026-12-09, W1 water): a long store behind the battery.</summary>
+    public interface IHydrogenStores
+    {
+        /// <summary>A hydrogen store on this slot (milestone 3; 2 slots, wired). False when it can't stand there or isn't open yet.</summary>
+        bool PlaceHydrogenStore(int tileId, int slot);
+
+        /// <summary>One store now: H2 held, kg; power taken and given over the last step, W; hours it could run its fuel cell at full output.</summary>
+        (double Kg, double ChargeW, double DischargeW, double HoursAtFullOutput) HydrogenStoreInfo(int tileId, int slot);
+
+        /// <summary>Every hydrogen store.</summary>
+        System.Collections.Generic.IEnumerable<(int Tile, int Slot)> HydrogenStores();
+
+        /// <summary>Why a store on this tile could not charge now (no water; no gas tank room for the oxygen on an airless world), or null.</summary>
+        string HydrogenStoreWarning(int tileId);
+
+        /// <summary>True on a liquid sea's shore: the store pumps sea water.</summary>
+        bool SeaWaterAt(int tileId);
+
+        /// <summary>True when the air has oxygen for the fuel cells.</summary>
+        bool AirHasOxygen { get; }
+    }
+
     /// <summary>Mass Drivers (director 2026-12-09, M8): launch material on spare power; what they launch starts the stellar stage.</summary>
     public interface IMassDrivers
     {
