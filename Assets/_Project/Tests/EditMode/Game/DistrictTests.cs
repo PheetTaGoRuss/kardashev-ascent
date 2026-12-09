@@ -51,6 +51,52 @@ namespace KardashevAscent.Simulation.Tests.Game
 
         static void RunToNoon(PlanetSimulation sim, Func<bool> done) { for (int i = 0; i < 48 && !done(); i++) sim.Tick(1.0); }
 
+        /// <summary>Two neighbouring open land tiles at least five hops from the lander: an island grid that never touches it.</summary>
+        static (int A, int B) FarPair(PlanetSimulation sim)
+        {
+            var hops = new System.Collections.Generic.Dictionary<int, int> { [sim.BaseTileId] = 0 };
+            var queue = new System.Collections.Generic.Queue<int>(); queue.Enqueue(sim.BaseTileId);
+            while (queue.Count > 0) { int t = queue.Dequeue(); foreach (int n in Sphere.Neighbors[t]) if (!hops.ContainsKey(n)) { hops[n] = hops[t] + 1; queue.Enqueue(n); } }
+            foreach (var kv in hops.OrderBy(k => k.Value).ThenBy(k => k.Key))
+                if (kv.Value >= 5 && Open(sim, kv.Key))
+                    foreach (int b in Sphere.Neighbors[kv.Key])
+                        if (hops[b] >= 5 && Open(sim, b)) return (kv.Key, b);
+            Assert.Inconclusive("no far land pair");
+            return (-1, -1);
+        }
+
+        [Test]
+        public void ADistrictOnAnIslandGrid_IsServedByItsOwnPanels_AndCountsInK()
+        {
+            // director 2026-12-09: "a District is served by any grid it's on"; an island never wired to the lander still adds to K
+            var sim = Wired();
+            var (a, b) = FarPair(sim);
+            Assert.IsTrue(sim.PlaceWire(b, a, false));
+            Assert.Greater(Panels(sim, b), 0);
+            sim.WireAllBuildings();
+            int slot = District(sim, a);
+            sim.WireAllBuildings();
+            RunToNoon(sim, () => sim.DistrictInfo(a, slot).ServedW > 0.0);
+            Assert.IsFalse(sim.IsPowered(a), "the island never touches the lander grid");
+            var info = sim.DistrictInfo(a, slot);
+            Assert.Greater(info.AvailableW, 0.0, "the island's panels are in its radius");
+            Assert.Greater(info.ServedW, 0.0, "it is served from them");
+            Assert.AreEqual(info.ServedW, sim.DistrictServedW, 1e-6 * info.ServedW);
+            Assert.GreaterOrEqual(sim.KardashevPowerW, info.ServedW * 0.999, "what it uses counts in K");
+            Assert.Greater(sim.IslandDistrictTakenW, 0.0);
+            Assert.LessOrEqual(sim.IslandGenerationW(b), sim.GenerationW, "the take is not counted twice");
+        }
+
+        [Test]
+        public void ADistrictOnAnIslandWithNoSource_CantBePlaced()
+        {
+            var sim = Wired();
+            var (a, b) = FarPair(sim);
+            Assert.IsTrue(sim.PlaceWire(b, a, false));
+            sim.WireAllBuildings();
+            Assert.IsFalse(Enumerable.Range(0, sim.SlotCount(a)).Any(s => sim.PlaceDistrict(a, s)), "nothing on the island to serve it");
+        }
+
         [Test]
         public void Districts_OpenAtMilestone3_AndMetropolisesAt6()
         {
@@ -133,6 +179,10 @@ namespace KardashevAscent.Simulation.Tests.Game
             RunToNoon(sim, () => sim.DistrictInfo(a, da).ServedW > 0.0);
             Assert.Greater(sim.DistrictInfo(a, da).ServedW, 0.0);
             Assert.IsTrue(sim.RemoveBuilding(a, 0), "take the line down");
+            sim.Tick(1.0);
+            Assert.IsFalse(sim.IsPowered(a));
+            // its own panels make it an island grid, which still serves it (director 2026-12-09); take them down too
+            for (int s = 0; s < sim.SlotCount(a); s++) if (s != da && sim.GetBuilding(a, s) != BuildingType.None) sim.RemoveBuilding(a, s);
             sim.Tick(1.0);
             Assert.AreEqual(0.0, sim.DistrictInfo(a, da).AvailableW, 1e-9);
             sim.Tick(PlanetSimulation.DistrictStoreHours + 1.0);

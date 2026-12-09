@@ -218,6 +218,7 @@ namespace KardashevAscent.Simulation.Game
             }
             islandAdjacent = adjacent;
             islandOf.Clear();
+            islandSourceMemo.Clear();
         }
 
         // ---- island grids (decided 2026-11-25, director's delegate; replaces "0 off the grid", EN-18) ----
@@ -255,7 +256,8 @@ namespace KardashevAscent.Simulation.Game
             foreach (TileSource source in TileSources)
                 foreach (var kv in source.Raw)
                     if (!poweredTiles.Contains(kv.Key) && IslandIdOf(kv.Key) == id) sum += kv.Value;
-            return sum;
+            // what the island's own Districts took first (rule A, as on the lander grid)
+            return Math.Max(0.0, sum - (islandDistrictTakeW.TryGetValue(id, out double taken) ? taken : 0.0));
         }
 
         /// <summary>True when a wired source stands on this tile's island (even at night: the panels are there), so stations may be built and used here.</summary>
