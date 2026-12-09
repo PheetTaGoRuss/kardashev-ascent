@@ -27,6 +27,10 @@ namespace KardashevAscent.Simulation.Game
         /// <summary>Mines push their output home when it makes a full load (on by default; tests of a full store turn it off).</summary>
         public bool MinePushEnabled { get; set; } = true;
 
+        /// <summary>Tests only: run the logistics passes the old way (a scan of the whole haul book per question) so a test can check the indexed way gives the
+        /// same orders in the same order (perf, 2026-12-09).</summary>
+        internal static bool LegacyPathsForTests;
+
         /// <summary>Loads on the same route ride along with a haul (see LoadRiders); off only for comparisons.</summary>
         public bool MixedLoadsEnabled { get; set; } = true;
 
@@ -83,6 +87,16 @@ namespace KardashevAscent.Simulation.Game
         {
             if (!LogisticsEnabled)
                 return;
+            // Nothing is built, finished, wired or re-equipped while hauls are planned, so the stops, legs and planning robot are worked out once for the pass,
+            // as during Settle (perf, 2026-12-09: every mine's payload check re-costed every stop-to-stop leg).
+            if (LegacyPathsForTests || stagingStopsMemoOn) { PlanHaulsNow(); return; }
+            stagingStopsMemoOn = true; stagingStopsMemo = null;
+            try { PlanHaulsNow(); }
+            finally { stagingStopsMemoOn = false; stagingStopsMemo = null; legCostMemo.Clear(); planEfficiencyMemo = null; climbScaleMemo = null; slotsUsedMemo.Clear(); }
+        }
+
+        void PlanHaulsNow()
+        {
             // A carrier that is gone returns its load to where it came from; the others keep their delivery reserved.
             foreach (HaulOrder o in new List<HaulOrder>(haulBook.Orders))
             {
@@ -225,6 +239,20 @@ namespace KardashevAscent.Simulation.Game
             long pp3 = SimProfile.Start();
             // Mines push their output (decided 2026-11-26): ore lying at a mine tile is hauled home when it makes at least one full load, or when the base has any waiting demand for it, even with no
             // stock target at the base. One haul at a time per (mine, ore), so the planner does not flood the route.
+            // The book is read once into indexes (perf, 2026-12-09: three scans of every order per mine and ore were 160 ms a tick on a 35k-panel Mars);
+            // the orders this pass adds update them, so every answer is the one the scans gave.
+            var pushReserved = new Dictionary<(int Tile, Material Material), double>();
+            var pushToBase = new Dictionary<Material, double>();
+            var pushOpen = new HashSet<(int Tile, Material Material)>();
+            if (MinePushEnabled)
+                foreach (HaulOrder o in haulBook.Orders)
+                {
+                    if (o.Stage == 0 && o.WreckId == 0 && o.CountsAsOnTheWay)
+                        pushReserved[(o.FromTile, o.Material)] = (pushReserved.TryGetValue((o.FromTile, o.Material), out double r) ? r : 0.0) + o.Kg;
+                    if (o.ToTile != BaseTileId) continue;
+                    if (o.CountsAsOnTheWay) pushToBase[o.Material] = (pushToBase.TryGetValue(o.Material, out double f) ? f : 0.0) + o.Kg;
+                    if (o.WreckId == 0 && o.Stage == 0) pushOpen.Add((o.FromTile, o.Material));
+                }
             foreach (int mine in MinePushEnabled ? sources : new List<int>())
             {
                 if (mine == BaseTileId) continue;
@@ -233,19 +261,34 @@ namespace KardashevAscent.Simulation.Game
                 {
                     if (m == Material.Rock) continue;
                     double kept = siteWanted.TryGetValue((mine, m), out double kw) ? kw : 0.0;
-                    double avail = StockAt(mine)[m] - kept - haulBook.ReservedAt(mine, m);
+                    double rs = 0.0;
+                    if (LegacyPathsForTests) rs = haulBook.ReservedAt(mine, m);
+                    else pushReserved.TryGetValue((mine, m), out rs);
+                    double avail = StockAt(mine)[m] - kept - rs;
                     if (avail <= 1e-6) continue;
-                    if (double.IsNaN(load)) load = PayloadBetween(mine, BaseTileId);
+                    if (double.IsNaN(load)) { long pq = SimProfile.Start(); load = PayloadBetween(mine, BaseTileId); SimProfile.Stop("minepush:payload", pq); }
                     if (load <= 0.0) break;
-                    double baseLack = (siteWanted.TryGetValue((BaseTileId, m), out double bw) ? bw : 0.0) - StockAt(BaseTileId)[m] - haulBook.InFlightTo(BaseTileId, m);
+                    double toBase = LegacyPathsForTests ? haulBook.InFlightTo(BaseTileId, m) : pushToBase.TryGetValue(m, out double tb) ? tb : 0.0;
+                    double baseLack = (siteWanted.TryGetValue((BaseTileId, m), out double bw) ? bw : 0.0) - StockAt(BaseTileId)[m] - toBase;
                     if (avail < load - 1e-6 && baseLack <= 1e-6) continue;
-                    if (haulBook.Orders.Any(o => o.FromTile == mine && o.ToTile == BaseTileId && o.Material == m && o.WreckId == 0 && o.Stage == 0)) continue;
-                    double room = RoomAt(BaseTileId, m) - haulBook.InFlightTo(BaseTileId, m);
+                    if (LegacyPathsForTests ? haulBook.Orders.Any(o => o.FromTile == mine && o.ToTile == BaseTileId && o.Material == m && o.WreckId == 0 && o.Stage == 0) : pushOpen.Contains((mine, m))) continue;
+                    double room = RoomAt(BaseTileId, m) - toBase;
                     double kg = Math.Min(Math.Min(avail, load), room);
                     if (kg < MinHaulLoadKg - 1e-6 && kg < avail - 1e-6) continue;
                     if (kg <= HaulPlanner.DustKg) continue;
+                    long po = SimProfile.Start();
                     HaulOrder made = haulBook.Add(mine, BaseTileId, m, kg);
-                    if (made != null) { made.Stops = PlanHaul(mine, BaseTileId, kg).Stops; made.Cause = HaulCause.MinePush; }
+                    if (made != null)
+                    {
+                        made.Stops = PlanHaul(mine, BaseTileId, kg).Stops; made.Cause = HaulCause.MinePush;
+                        if (made.CountsAsOnTheWay)
+                        {
+                            pushReserved[(mine, m)] = rs + made.Kg;
+                            pushToBase[m] = toBase + made.Kg;
+                        }
+                        pushOpen.Add((mine, m));
+                    }
+                    SimProfile.Stop("minepush:order", po);
                 }
             }
             SimProfile.Stop("PlanHauls:minepush", pp3);

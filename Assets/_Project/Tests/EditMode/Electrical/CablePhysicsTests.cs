@@ -161,6 +161,37 @@ namespace KardashevAscent.Tests.Electrical
             StringAssert.Contains("slack", res.Diagnostics[0]);
         }
         [Test]
+        public void TheOneBranchAndSlackOnlySolves_GiveSolveSinglesValues_ToTheBit()
+        {
+            // a 10 x 6 mesh with a few long links; every node in turn as the generator, and the slack itself, and a zero injection
+            int w = 10, h = 6, n = w * h, slack = 0;
+            var rng = new Random(5);
+            var branches = new List<FlowBranch>();
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    int i = y * w + x;
+                    if (x + 1 < w) branches.Add(B(i, i + 1, 0.05 + rng.NextDouble(), 400));
+                    if (y + 1 < h) branches.Add(B(i + w, i, 0.05 + rng.NextDouble(), 400));
+                }
+            branches.Add(B(3, 47, 0.7, 400)); branches.Add(B(0, 59, 1.1, 400));
+            for (int node = 0; node < n; node++)
+                foreach (double p in new[] { 0.0, 2e4, 3e5 })
+                {
+                    var full = DcFlow.SolveSingle(n, branches, node, p, slack, 1000.0);
+                    var sp = DcFlow.SingleSlackPower(n, branches, node, p, slack, 1000.0);
+                    Assert.AreEqual(full.Converged, sp.Converged);
+                    Assert.AreEqual(full.SlackPowerW, sp.SlackPowerW, 0.0, $"slack power, node {node}, {p} W");
+                    for (int k = 0; k < branches.Count; k++)
+                    {
+                        var one = DcFlow.SingleBranchCurrent(n, branches, node, p, slack, 1000.0, k);
+                        Assert.AreEqual(full.Converged, one.Converged);
+                        Assert.AreEqual(full.BranchCurrentA[k], one.CurrentA, 0.0, $"branch {k}, node {node}, {p} W");
+                    }
+                }
+        }
+
+        [Test]
         public void EnvelopeCholesky_SolvesAMeshLikeTheDenseOne_AndRefusesADisconnectedPart()
         {
             // a 12 x 9 grid of nodes with a few long cross links, tied to ground at the corner: a conductance matrix like the planet grid's

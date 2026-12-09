@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics;
+using System.Linq;
 using System.Text;
 using KardashevAscent.Simulation.Game;
 using KardashevAscent.Simulation.Planet;
@@ -84,6 +85,92 @@ namespace KardashevAscent.Simulation.Tests.Game
         {
             string a = Run(false, 30.0), b = Run(false, 30.0);
             Assert.AreEqual(a, b);
+        }
+
+        /// <summary>A colony with logistics on: two mines off the base whose ore is pushed home, and a stock target on a neighbour; the digest after 12 days.</summary>
+        static string RunLogistics(bool legacy, out int pushes)
+        {
+            PlanetSimulation.LegacyPathsForTests = legacy;
+            try
+            {
+                var sim = new PlanetSimulation(Sphere, Surface, Earthlike) { LogisticsEnabled = true, WeatherEnabled = false, ChemistryEnabled = false };
+                sim.Debug.FreeBuilding = true;
+                int b = sim.BaseTileId;
+                sim.DebugSurveyAll(); sim.PlaceChargingStation(b, 0); sim.PlacePanel(b, 1, 0.35, Math.PI); sim.PlaceBattery(b, 2); sim.WireAllBuildings();
+                var mines = new System.Collections.Generic.HashSet<int>();
+                foreach (Material m in new[] { Material.Lithium, Material.Iron })
+                {
+                    int tile = Enumerable.Range(0, sim.TileCount).First(q => !sim.GetTile(q).IsWater && sim.Deposits.GradeOf(q, m) > 0.0 && q != b && !mines.Contains(q)
+                                                                       && sim.IsOpenGround(q) && sim.Routes.HoursBetween(b, q) < 12.0);
+                    Assert.IsTrue(sim.PlaceStorage(sim.StoreFor(m), tile, 5)); sim.PlaceChargingStation(tile, 6); sim.PlacePanel(tile, 7, 0.35, Math.PI);
+                    Assert.IsTrue(sim.OrderMining(tile, m));
+                    mines.Add(tile);
+                }
+                foreach (int n in Sphere.Neighbors[b])
+                    if (!sim.GetTile(n).IsWater && sim.IsOpenGround(n) && !mines.Contains(n)) { sim.SetStockTarget(n, Material.Iron, 400.0); break; }
+                var pushed = new System.Collections.Generic.HashSet<int>();
+                for (int h = 0; h < 12 * 24; h++)
+                {
+                    sim.Tick(1.0);
+                    foreach (var o in sim.HaulOrders()) if (o.To == b && mines.Contains(o.From)) pushed.Add(o.Id);
+                }
+                pushes = pushed.Count;
+                return Digest(sim);
+            }
+            finally { PlanetSimulation.LegacyPathsForTests = false; }
+        }
+
+        [Test]
+        public void TheIndexedLogistics_GiveTheSameHaulsAndTasks_AsTheOldScans()
+        {
+            string old = RunLogistics(true, out int oldPushes), indexed = RunLogistics(false, out int pushes);
+            Assert.Greater(oldPushes, 0, "the mines pushed ore home, so the pass under test ran");
+            Assert.AreEqual(oldPushes, pushes);
+            Assert.AreEqual(old, indexed);
+        }
+
+        /// <summary>Haul plans between tiles out to 12 hops, with battery yards (stops) every few hops, at several loads: as text.</summary>
+        static string Plans(bool legacy)
+        {
+            PlanetSimulation.LegacyPathsForTests = legacy;
+            try
+            {
+                var sim = new PlanetSimulation(Sphere, Surface, Earthlike) { LogisticsEnabled = true, WeatherEnabled = false };
+                sim.Debug.FreeBuilding = true;
+                int b = sim.BaseTileId;
+                var ring = new System.Collections.Generic.List<int>();
+                var seen = new System.Collections.Generic.HashSet<int> { b };
+                var frontier = new System.Collections.Generic.List<int> { b };
+                for (int hop = 1; hop <= 12; hop++)
+                {
+                    frontier = frontier.SelectMany(t => Sphere.Neighbors[t]).Where(seen.Add).ToList();
+                    int land = frontier.FirstOrDefault(t => !sim.GetTile(t).IsWater && sim.IsOpenGround(t));
+                    if (land == 0 && !frontier.Contains(0)) continue;
+                    ring.Add(land);
+                    if (hop % 3 == 0) for (int sl = 0; sl < sim.SlotCount(land); sl++) if (sim.PlaceBattery(land, sl)) break;
+                }
+                sim.Tick(0.25);
+                var sb = new StringBuilder();
+                foreach (int a in ring.Prepend(b))
+                    foreach (int c in ring.Prepend(b))
+                        foreach (double kg in new[] { 0.0, 20.0, 80.0, 300.0 })
+                        {
+                            var plan = sim.PlanHaul(a, c, kg);
+                            sb.Append(a).Append('>').Append(c).Append('@').Append(kg).Append(':').Append(plan.Feasible).Append(' ')
+                              .Append(string.Join(",", plan.Stops)).Append(' ').Append(plan.Hours.ToString("R")).Append('\n');
+                        }
+                return sb.ToString();
+            }
+            finally { PlanetSimulation.LegacyPathsForTests = false; }
+        }
+
+        [Test]
+        public void TheFasterHaulPlans_EqualTheFullSearch_FarAndNear()
+        {
+            string old = Plans(true), fast = Plans(false);
+            StringAssert.Contains(":True ", old, "some hauls are possible");
+            StringAssert.Contains(":False ", old, "and some are out of reach, so both prunes are tried");
+            Assert.AreEqual(old, fast);
         }
 
         [Test]

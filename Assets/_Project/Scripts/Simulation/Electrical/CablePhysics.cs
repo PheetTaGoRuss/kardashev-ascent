@@ -156,6 +156,64 @@ namespace KardashevAscent.Simulation.Electrical
         /// current solves R I² + V I − P = 0 exactly, and every node's voltage is V + z I with z the node's column of the inverse. One triangular solve pair
         /// instead of a fixed-point loop of them (perf 2026-12-09: the flow asks this for every generator, several times a step).
         /// </summary>
+        /// <summary>
+        /// <see cref="SolveSingle"/>'s current on one branch only, the same arithmetic in the same order, so the same value to the bit (perf, 2026-12-09: the
+        /// curtailment loop asked every generator for every branch to read one). Converged as SolveSingle reports it.
+        /// </summary>
+        public static (bool Converged, double CurrentA) SingleBranchCurrent(int nodeCount, IReadOnlyList<FlowBranch> branches, int node, double powerW, int slack, double slackVoltageV, int branch)
+        {
+            if (!SingleFast(nodeCount, node, powerW, slack, slackVoltageV))
+            {
+                var full = SolveSingle(nodeCount, branches, node, powerW, slack, slackVoltageV);
+                return (full.Converged, full.BranchCurrentA[branch]);
+            }
+            var net = Factored(nodeCount, branches, slack);
+            if (net.Chol == null) return (false, 0.0);
+            var (col, current) = SingleColumn(net, node, powerW, slackVoltageV);
+            var br = branches[branch];
+            double res = Math.Max(br.ResistanceOhm, MinResistanceOhm);
+            return (true, (SingleVoltage(net, col, current, br.A, slackVoltageV) - SingleVoltage(net, col, current, br.B, slackVoltageV)) / res);
+        }
+
+        /// <summary><see cref="SolveSingle"/>'s power at the slack only (the branches touching it, in order: the same sum to the bit).</summary>
+        public static (bool Converged, double SlackPowerW) SingleSlackPower(int nodeCount, IReadOnlyList<FlowBranch> branches, int node, double powerW, int slack, double slackVoltageV)
+        {
+            if (!SingleFast(nodeCount, node, powerW, slack, slackVoltageV))
+            {
+                var full = SolveSingle(nodeCount, branches, node, powerW, slack, slackVoltageV);
+                return (full.Converged, full.SlackPowerW);
+            }
+            var net = Factored(nodeCount, branches, slack);
+            if (net.Chol == null) return (false, 0.0);
+            var (col, current) = SingleColumn(net, node, powerW, slackVoltageV);
+            double slackCurrent = 0.0;
+            for (int k = 0; k < branches.Count; k++)
+            {
+                var br = branches[k];
+                if (br.A != slack && br.B != slack) continue;
+                double res = Math.Max(br.ResistanceOhm, MinResistanceOhm);
+                double cur = (SingleVoltage(net, col, current, br.A, slackVoltageV) - SingleVoltage(net, col, current, br.B, slackVoltageV)) / res;
+                if (br.A == slack) slackCurrent += cur;
+                if (br.B == slack) slackCurrent -= cur;
+            }
+            return (true, slackCurrent * slackVoltageV);
+        }
+
+        static bool SingleFast(int nodeCount, int node, double powerW, int slack, double slackVoltageV) =>
+            !(powerW <= 0.0 || node < 0 || node >= nodeCount || slack < 0 || slack >= nodeCount || slackVoltageV <= 0.0);
+
+        static (double[] Col, double Current) SingleColumn(FactoredNetwork net, int node, double powerW, double slackVoltageV)
+        {
+            int f = net.Index[node];
+            if (f < 0) return (null, powerW / slackVoltageV);   // the slack itself: nothing flows
+            double[] col = net.Column(f);
+            double rth = col[f];
+            return (col, rth > 0.0 ? (-slackVoltageV + Math.Sqrt(slackVoltageV * slackVoltageV + 4.0 * rth * powerW)) / (2.0 * rth) : powerW / slackVoltageV);
+        }
+
+        static double SingleVoltage(FactoredNetwork net, double[] col, double current, int i, double slackVoltageV) =>
+            net.Index[i] < 0 || col == null ? slackVoltageV : slackVoltageV + col[net.Index[i]] * current;
+
         public static DcFlowResult SolveSingle(int nodeCount, IReadOnlyList<FlowBranch> branches, int node, double powerW, int slack, double slackVoltageV)
         {
             if (powerW <= 0.0 || node < 0 || node >= nodeCount || slack < 0 || slack >= nodeCount || slackVoltageV <= 0.0)

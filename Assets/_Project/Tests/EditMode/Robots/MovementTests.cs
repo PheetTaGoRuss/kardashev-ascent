@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using KardashevAscent.Simulation.Game;
 using KardashevAscent.Simulation.Planet;
 using KardashevAscent.Simulation.Resources;
@@ -19,6 +20,26 @@ namespace KardashevAscent.Simulation.Tests.Robots
             282.94 * Math.PI / 180.0, 24.0, 365.256 * 24.0, 0.32, 0.3, 25.0);
 
         static PlanetSimulation Create() => new PlanetSimulation(Sphere, Surface, Earthlike) { ConstructionTimeEnabled = false };
+
+        /// <summary>A finder that remembers only 8 searches evicts the least recently used; every answer, from memory or worked out again, equals a fresh finder's.</summary>
+        [Test]
+        public void ASmallRouteCache_EvictsButAlwaysGivesTheFreshAnswer()
+        {
+            RouteFinder small;
+            RouteFinder.CacheCapacityForTests = 8;
+            try { small = new RouteFinder(Sphere, Surface); }
+            finally { RouteFinder.CacheCapacityForTests = null; }
+            int to = Sphere.TileCount / 2;
+            var sources = new List<int>();
+            for (int t = 0; t < Sphere.TileCount && sources.Count < 40; t += 37) sources.Add(t);
+            for (int pass = 0; pass < 3; pass++)
+                foreach (int from in pass == 1 ? ((IEnumerable<int>)sources).Reverse() : sources)
+                {
+                    var fresh = new RouteFinder(Sphere, Surface);
+                    Assert.AreEqual(fresh.HoursBetween(from, to), small.HoursBetween(from, to), $"hours {from}>{to}, pass {pass}");
+                    Assert.AreEqual(fresh.Route(from, to), small.Route(from, to), $"route {from}>{to}, pass {pass}");
+                }
+        }
 
         /// <summary>A land neighbour of the base, and one two hops away (reachable by land).</summary>
         static int LandNeighbour(PlanetSimulation sim, int from, int not = -1)

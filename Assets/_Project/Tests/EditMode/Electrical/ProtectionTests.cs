@@ -120,5 +120,37 @@ namespace KardashevAscent.Tests.Electrical
             for (double h = 0; h < 96 && sim.LineProtectionOf(a) == ProtectionKind.None; h += 0.5) sim.Tick(0.5);
             Assert.AreEqual(ProtectionKind.Fuse, sim.LineProtectionOf(a));
         }
-    }
+    
+        /// <summary>A chain with a parallel circuit, one line protected and both overheated: conditions, what failed and what is powered over a day.</summary>
+        static string AgeingDigest(bool legacy)
+        {
+            PlanetSimulation.LegacyPathsForTests = legacy;
+            try
+            {
+                var sim = Chain(out int a, out int b);
+                Assert.IsTrue(sim.PlaceParallelCircuit(b, a, 0));
+                Assert.IsTrue(sim.InstallLineProtection(a, ProtectionKind.Fuse));
+                sim.SetLineTemperatureForTests(b, a, 140.0);
+                sim.SetLineTemperatureForTests(a, sim.BaseTileId, 130.0);
+                var sb = new System.Text.StringBuilder();
+                for (int h = 0; h < 96; h++)
+                {
+                    sim.Tick(0.25);
+                    foreach (int t in new[] { a, b })
+                        for (int s = 0; s < sim.SlotCount(t); s++) sb.Append(sim.LineCondition(t, s).ToString("R")).Append(' ');
+                    sb.Append(sim.FailedLines().Count()).Append(sim.IsPowered(a)).Append(sim.IsPowered(b)).Append('|');
+                }
+                return sb.ToString();
+            }
+            finally { PlanetSimulation.LegacyPathsForTests = false; }
+        }
+
+        [Test]
+        public void TheIndexedCableHealthPass_AgesAndOpensTheSameLines()
+        {
+            string old = AgeingDigest(true);
+            StringAssert.Contains("|", old);
+            Assert.AreEqual(old, AgeingDigest(false));
+        }
+}
 }

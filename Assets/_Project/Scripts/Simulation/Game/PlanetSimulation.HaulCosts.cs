@@ -328,10 +328,13 @@ namespace KardashevAscent.Simulation.Game
         public HaulPlan PlanHaul(int from, int to, double cargoKg)
         {
             // plans are remembered for a game hour (the heater follows the weather) and while the stops are the same
+            long pk = SimProfile.Start();
             int stamp = (int)TimeHours, stopCount = StagingStops().Count * 1000 + StagingStops().Sum();
+            SimProfile.Stop("PlanHaul:stops", pk);
             if (stamp != haulPlanStamp || stopCount != haulPlanStops) { haulPlanCache.Clear(); haulPlanStamp = stamp; haulPlanStops = stopCount; }
             var key = (from, to, (int)Math.Round(cargoKg / 10.0));
-            if (!haulPlanCache.TryGetValue(key, out HaulPlan plan)) haulPlanCache[key] = plan = ComputeHaulPlan(from, to, cargoKg);
+            pk = SimProfile.Start();
+            if (!haulPlanCache.TryGetValue(key, out HaulPlan plan)) { haulPlanCache[key] = plan = ComputeHaulPlan(from, to, cargoKg); SimProfile.Stop("PlanHaul:compute", pk); }
             return plan;
         }
 
@@ -370,15 +373,32 @@ namespace KardashevAscent.Simulation.Game
             var dist = new double[n]; var prev = new int[n]; var done = new bool[n];
             for (int i = 0; i < n; i++) { dist[i] = double.PositiveInfinity; prev[i] = -1; }
             dist[0] = 0.0;
+            // An energy floor for a leg (perf, 2026-12-09, exact): its drive alone is the loaded drive power over its route's hours (the same route), and no leg's
+            // budget is above one full charge at full cold capacity; a leg whose floor is above that ceiling can't fit, so its full cost is not worked out.
+            double bestCapWh = PlanningHauler()?.Battery.CapacityWh ?? 0.0;
+            double budgetCeilingWh = bestCapWh <= 0.0 ? double.PositiveInfinity
+                : bestCapWh * (RobotSpecs.ResumeWorkFraction - RobotSpecs.ReturnToChargeFraction) * Math.Min(1.0, adviceColdShareCap);
+            double loadedPowerW = cargoKg > 0.0 ? Routes.DrivePowerW * HaulPhysics.LoadFactor(HaulPhysics.DefaultRobotMassKg, cargoKg) : Routes.DrivePowerW;
+            double driveEff = PlanningEfficiency;
             for (int iter = 0; iter < n; iter++)
             {
                 int u = -1;
                 for (int i = 0; i < n; i++) if (!done[i] && (u < 0 || dist[i] < dist[u])) u = i;
                 if (u < 0 || double.IsInfinity(dist[u])) break;
                 done[u] = true;
+                // perf (2026-12-09), both exact: the drop's distance and path are final once it is settled; and a leg can't improve a node when its driving hours alone
+                // (the same route, cargo-free, climb and heater only add) already reach that node's best, so its energy is not worked out
+                if (u == n - 1 && !LegacyPathsForTests) break;
                 for (int v = 0; v < n; v++)
                 {
                     if (done[v]) continue;
+                    if (!LegacyPathsForTests)
+                    {
+                        double hb = Routes.HoursBetween(nodes[u], nodes[v]);
+                        if (dist[u] + hb * (1.0 - 1e-9) >= dist[v]) continue;
+                        double floorWh = loadedPowerW * hb / driveEff * (1.0 - 1e-9) + (u == 0 ? startWh : 0.0) + (v == n - 1 ? endWh : 0.0);
+                        if (floorWh > budgetCeilingWh) continue;
+                    }
                     var leg = HaulLegCost(nodes[u], nodes[v], cargoKg);
                     double carried = leg.TotalWh + (u == 0 ? startWh : 0.0) + (v == n - 1 ? endWh : 0.0);
                     if (!leg.Reachable || carried > LegBudgetFor(leg)) continue;

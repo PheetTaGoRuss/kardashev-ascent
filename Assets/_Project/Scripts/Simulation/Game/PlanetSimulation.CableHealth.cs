@@ -50,17 +50,23 @@ namespace KardashevAscent.Simulation.Game
             thermalStamp = now;
             double mean = CurrentMeanAnomaly();
             bool changed = false;
+            // each tile's weather once for the pass (perf, 2026-12-09: four samples per link over thousands of links); the time does not move inside it
+            var weather = new Dictionary<int, WeatherSample>();
+            WeatherSample Wx(int t) { if (!weather.TryGetValue(t, out WeatherSample w)) weather[t] = w = WeatherAt(t); return w; }
+            // the lines of each link, in the book's order, read once for the pass (perf, 2026-12-09: each link scanned every line on the planet, every step);
+            // ageing and opening change a line's state, never which lines there are
+            linesByEdge = LegacyPathsForTests ? null : IndexLinesByEdge();
             for (int e = 0; e < edges.Count; e++)
             {
                 var fe = edges[e];
                 var key = (Math.Min(fe.A, fe.B), Math.Max(fe.A, fe.B));
                 var spec = KindSpec(fe.Kind);
-                double air = 0.5 * (WeatherAt(fe.A).AirC + WeatherAt(fe.B).AirC);   // climatology plus the day's weather
+                double air = 0.5 * (Wx(fe.A).AirC + Wx(fe.B).AirC);   // climatology plus the day's weather
                 double actualA = Math.Abs(baseCurrentA[e]) * PlainLineVolts / fe.Volts / KindRatingFactor(fe.Kind) / fe.Circuits;   // a three-phase line carries 1/sqrt(3) of the flow current in each conductor; parallel circuits share it
                 double t = edgeTemperature.TryGetValue(key, out double known) ? known : air;
                 if (dt > 0.0)
                 {
-                    double density = CableEnvironment.RelativeAirDensity(0.5 * (WeatherAt(fe.A).PressurePa + WeatherAt(fe.B).PressurePa), air);
+                    double density = CableEnvironment.RelativeAirDensity(0.5 * (Wx(fe.A).PressurePa + Wx(fe.B).PressurePa), air);
                     t = CableThermal.Step(t, air, CableThermal.HeatPerM(spec, actualA, t), spec, dt, density);
                     edgeTemperature[key] = t;
                     if (CableThermal.Overheated(t) && lineProtection.TryGetValue(key, out var guard) && guard != ProtectionKind.None)
@@ -74,7 +80,23 @@ namespace KardashevAscent.Simulation.Game
                 }
                 else if (!edgeTemperature.ContainsKey(key)) edgeTemperature[key] = t;
             }
+            linesByEdge = null;
             if (changed) { wiringStamp = double.NaN; flowDirty = true; legacyGraph = null; }
+        }
+
+        Dictionary<(int, int), List<(int Tile, int Slot)>> linesByEdge;
+
+        Dictionary<(int, int), List<(int Tile, int Slot)>> IndexLinesByEdge()
+        {
+            var map = new Dictionary<(int, int), List<(int Tile, int Slot)>>();
+            foreach (var key in wireBook.PowerLines.Concat(wireBook.HighVoltageLines).Concat(wireBook.AcLines))
+            {
+                if (!wireBook.LinkTargets.TryGetValue(key, out int to)) continue;
+                var edge = (Math.Min(key.Tile, to), Math.Max(key.Tile, to));
+                if (!map.TryGetValue(edge, out var list)) map[edge] = list = new List<(int Tile, int Slot)>();
+                list.Add(key);
+            }
+            return map;
         }
 
         /// <summary>Takes condition off the lines that make the link; true when one of them has just failed.</summary>
@@ -108,6 +130,11 @@ namespace KardashevAscent.Simulation.Game
 
         IEnumerable<(int Tile, int Slot)> LinesOfEdge(int a, int b)
         {
+            if (linesByEdge != null)
+            {
+                if (linesByEdge.TryGetValue((Math.Min(a, b), Math.Max(a, b)), out var listed)) foreach (var key in listed) yield return key;
+                yield break;
+            }
             foreach (var key in wireBook.PowerLines.Concat(wireBook.HighVoltageLines).Concat(wireBook.AcLines))
                 if (wireBook.LinkTargets.TryGetValue(key, out int to) && ((key.Tile == a && to == b) || (key.Tile == b && to == a)))
                     yield return key;

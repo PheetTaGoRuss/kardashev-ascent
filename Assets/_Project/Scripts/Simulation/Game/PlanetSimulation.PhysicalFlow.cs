@@ -149,8 +149,8 @@ namespace KardashevAscent.Simulation.Game
                 // Curtail the generators whose power flows through that cable, each by the ratio that brings it back to rating.
                 foreach (int g in gens)
                 {
-                    var alone = DcFlow.SolveSingle(tiles.Count, branches, index[g], own[g] * f[g], slack, PlainLineVolts);
-                    if (alone.Converged && Math.Abs(alone.BranchCurrentA[worst]) > 1e-9) f[g] *= worstRatio * 0.9995;
+                    var alone = DcFlow.SingleBranchCurrent(tiles.Count, branches, index[g], own[g] * f[g], slack, PlainLineVolts, worst);
+                    if (alone.Converged && Math.Abs(alone.CurrentA) > 1e-9) f[g] *= worstRatio * 0.9995;
                 }
             }
             if (total == null || !total.Converged)
@@ -163,7 +163,7 @@ namespace KardashevAscent.Simulation.Game
             double weighted = 0.0;
             foreach (int g in gens)
             {
-                var alone = DcFlow.SolveSingle(tiles.Count, branches, index[g], own[g] * f[g], slack, PlainLineVolts);
+                var alone = DcFlow.SingleSlackPower(tiles.Count, branches, index[g], own[g] * f[g], slack, PlainLineVolts);
                 double e = alone.Converged && own[g] * f[g] > 0.0 ? Math.Max(0.0, -alone.SlackPowerW) / (own[g] * f[g]) : 0.0;
                 eff[g] = e;
                 weighted += own[g] * f[g] * e;
