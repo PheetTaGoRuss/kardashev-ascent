@@ -40,6 +40,10 @@ namespace KardashevAscent.Simulation.Game
 
         /// <summary>Legs worked out during one robot assignment (the same game hour, nothing built or moved, no forecast air): each one is the same every time it is asked for.</summary>
         readonly Dictionary<(int, int, long), HaulLeg> legCostMemo = new Dictionary<(int, int, long), HaulLeg>();
+        /// <summary>The air at a tile at an exact game time, during the same memo window. Routes from one start share their first tiles and reach them at the same
+        /// times (the same hop hours summed in the same order), so the air there is read once (perf 2026-12-09: Viridia's hourly payload searches read the
+        /// air 2.2 million times in one tick, each a Kepler solve).</summary>
+        readonly Dictionary<(int, long), double> legAirMemo = new Dictionary<(int, long), double>();
 
         /// <summary>The energy of driving a given route (the tiles after the start, in order) with this much cargo.</summary>
         /// <summary>When set, the air along a leg is the climate plus this forecast anomaly (K) for the tile and the hours ahead (the per-leg check of KI-46 uses the forecast where it is known).</summary>
@@ -64,7 +68,14 @@ namespace KardashevAscent.Simulation.Game
                 if (heights != null)
                     climb += HaulPhysics.ClimbEnergyWh(HaulPhysics.DefaultRobotMassKg, cargoKg, SurfaceGravityMs2, heights[t] - heights[at], 1.0) * HaulPhysics.ClimbEffortShare * scale;
                 // one lumped body: a leg starts at a charger or shelter (body at the shelter temperature) and the body cools along the way, so the heater only runs once it would pass its limit
-                var lump = RobotThermal.Step(bodyC, DiurnalAirTemperatureAt(t, clock) + (legAnomalyK != null ? legAnomalyK(t, clock - TimeHours) : 0.0), step, 1.0, insulated, power, true, false);
+                double airC;
+                if (!stagingStopsMemoOn || LegacyPathsForTests) airC = DiurnalAirTemperatureAt(t, clock);
+                else
+                {
+                    var airKey = (t, BitConverter.DoubleToInt64Bits(clock));
+                    if (!legAirMemo.TryGetValue(airKey, out airC)) legAirMemo[airKey] = airC = DiurnalAirTemperatureAt(t, clock);
+                }
+                var lump = RobotThermal.Step(bodyC, airC + (legAnomalyK != null ? legAnomalyK(t, clock - TimeHours) : 0.0), step, 1.0, insulated, power, true, false);
                 heater += lump.HeaterW * step; bodyC = lump.BodyC; minBodyC = Math.Min(minBodyC, lump.MinC);
                 clock += step;
                 at = t;
