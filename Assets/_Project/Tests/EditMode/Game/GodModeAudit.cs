@@ -45,6 +45,7 @@ namespace KardashevAscent.Simulation.Tests.Game
             if (n == RobotTech.ProcessorMilestone) o.Add("processors");
             if (n == RobotTech.AdvancedProcessorMilestone) o.Add("advanced processors");
             if (n > 0 && RobotTech.GroupCapacity(n) > RobotTech.GroupCapacity(n - 1)) o.Add($"robot groups of {RobotTech.GroupCapacity(n)}");
+            foreach (var u in Unlocks.All) if (u.Milestone == n && (u.Key == nameof(BuildingType.MassDriver) || u.Key == nameof(BuildingType.Rectenna))) o.Add(u.Name);
             return o.Count == 0 ? "nothing" : string.Join(", ", o);
         }
 
@@ -57,10 +58,12 @@ namespace KardashevAscent.Simulation.Tests.Game
             List<int> land = BalanceBot.LandByDistance(sim, sphere, home);
             int cursor = 0;
             var unpowerable = new HashSet<int>();   // tiles the wiring helper could not reach
+            var islandTiles = new HashSet<int>();   // of those, the ones built as island grids of their own (EN-58: their Districts count in K)
             var builtTier = new Dictionary<int, int>();   // the panel tier each built tile was last filled at
             var at = new string[11];                       // Districts, panels and coverage when each milestone was reached
             var reached = Enumerable.Repeat(-1, 11).ToArray();
             var issues = new List<string>();
+            var drivers = new DriverState();
             var wall = System.Diagnostics.Stopwatch.StartNew();
             var laps = new Dictionary<string, double>(); var lapWatch = System.Diagnostics.Stopwatch.StartNew(); string lapName = null;
             void Lap(string next) { if (lapName != null) laps[lapName] = (laps.TryGetValue(lapName, out double v) ? v : 0.0) + lapWatch.Elapsed.TotalSeconds; lapWatch.Restart(); lapName = next; }
@@ -83,10 +86,17 @@ namespace KardashevAscent.Simulation.Tests.Game
                     int t = land[cursor++]; looked++;
                     if (builtTier.TryGetValue(t, out int bt) && bt >= tier) continue;
                     Lap("build:power");
-                    if (unpowerable.Contains(t)) { Lap("build"); continue; }
-                    using (sim.BatchPlacement())
-                        WireToGrid(sim, sphere, t);
-                    if (!sim.IsPowered(t)) { unpowerable.Add(t); Lap("build"); continue; }   // the helper's one-hop-a-call path did not get there: skip it for good
+                    if (!unpowerable.Contains(t))
+                        using (sim.BatchPlacement())
+                            WireToGrid(sim, sphere, t);
+                    if (!sim.IsPowered(t))
+                    {
+                        // no wirable path to the lander (deep ocean): build it as an island grid, wired to the nearest island tile a wire can reach (EN-58)
+                        unpowerable.Add(t);
+                        if (!Wirable(sim, t) || !Terrains.IsBuildableLand(sim.GetTile(t).Terrain)) { Lap("build"); continue; }
+                        using (sim.BatchPlacement()) WireTo(sim, sphere, t, islandTiles.Contains);
+                        islandTiles.Add(t);
+                    }
                     Lap("build:place");
                     using (sim.BatchPlacement())
                     {
@@ -104,8 +114,9 @@ namespace KardashevAscent.Simulation.Tests.Game
                 // every District grows into a Metropolis once those open (M6)
                 if (sim.KnowledgeBlocker(BuildingType.District) == null)
                 {
+                    if (islandTiles.Count > 0) sim.WireAllBuildings();   // an island District needs a wired source on its island
                     // asked once (each placement dirties the flow, and asking again solves the whole grid): panel tiles on the grid no District reaches
-                    var open = new HashSet<int>(land.Where(t => sim.IsPowered(t) && HasPanel(sim, t) && !sim.DistrictServing(t, out _, out _)));
+                    var open = new HashSet<int>(land.Where(t => (sim.IsPowered(t) || islandTiles.Contains(t)) && HasPanel(sim, t) && !sim.DistrictServing(t, out _, out _)));
                     var balls = new Dictionary<int, List<int>>();
                     List<int> Ball(int c)   // the tiles within a District's radius, by tile hops
                     {
@@ -135,6 +146,8 @@ namespace KardashevAscent.Simulation.Tests.Game
                 }
                 if (sim.KnowledgeBlocker(BuildingType.Metropolis) == null)
                     foreach (var d in sim.Districts().Where(d => !d.Metropolis).ToList()) sim.UpgradeToMetropolis(d.Tile, d.Slot);
+                Lap("space");
+                LaunchAndBeam(sim, land, drivers, issues, day);
                 Lap("batteries");
                 // batteries: the full-battery switch tops the store up at the start of each step (an hour at god speed), so the store must hold an
                 // hour of what the colony is heading for, or every night browns out and demand never grows (the lander's 2 MWh caps it near 1.9 MW)
@@ -247,6 +260,9 @@ namespace KardashevAscent.Simulation.Tests.Game
             int next = sim.MilestonesReached + 1;
             if (sim.MilestonesReached < 10)
                 stuck ??= $"day cap {maxDays}";
+            report.Add($"  islands: {islandTiles.Count} island tiles built, {sim.Districts().Count(d => islandTiles.Contains(d.Tile))} island Districts, island District use {sim.IslandDistrictTakenW:0.###e0} W");
+            report.Add("  space: " + SpaceLine(sim, drivers));
+            report.Add("  orbital arithmetic: " + OrbitalArithmetic(sim));
             report.Add($"{world}: landing {home}, Type I target {sim.TypeITargetW:0.###e0} W, ended day {day}, day-average power {sim.DayAveragePowerW:0.###e0} W, milestones {sim.MilestonesReached}, {Snapshot(sim)}, wall {wall.Elapsed.TotalSeconds:0} s");
             // every watt the colony counts flows into the lander tile, and a link between two tiles carries at most one high-voltage line's rating
             // (parallel lines don't add: the edge keeps the larger), so this is the most that can reach the colony from other tiles
@@ -279,15 +295,102 @@ namespace KardashevAscent.Simulation.Tests.Game
         }
 
         /// <summary>Where the game lets a DC wire end: buildable land or shallow sea (never deep ocean or wetland; PlanetSimulation.CanLink).</summary>
+        sealed class DriverState { public int Refused; public double AluminiumGivenKg; public int RectennasRefused; }
+
+        /// <summary>
+        /// M8 and M9 like a god (late-milestones.md §4): Mass Drivers once they open, two a day up to 40, each on a powered tile with its ring cleared of panels
+        /// and a day's aluminium in its depot (they run on spare power only); Rectennas once those open, one a day while the free launched aluminium would
+        /// fill more than the ones standing, each given all the collector film it can take.
+        /// </summary>
+        static void LaunchAndBeam(PlanetSimulation sim, List<int> land, DriverState st, List<string> issues, int day)
+        {
+            const int MaxDrivers = 40;
+            double perDayKg = PlanetSimulation.MassDriverRatingW * 86400.0 / sim.MassDriverEnergyPerKgJ;
+            if (sim.KnowledgeBlocker(BuildingType.MassDriver) == null)
+            {
+                int placed = 0;
+                using (sim.BatchPlacement())
+                foreach (int t in land.Where(sim.IsPowered).Skip(7).ToList())
+                {
+                    if (placed >= 2 || sim.MassDrivers().Count() >= MaxDrivers) break;
+                    if (sim.MassDrivers().Any(d => d.Tile == t) || sim.Districts().Any(d => d.Tile == t) || sim.Rectennas().Any(r => r.Tile == t)) continue;
+                    if (TryPlaceClearing(sim, t, BuildingType.MassDriver, sim.PlaceMassDriver)) placed++; else st.Refused++;
+                }
+                if (placed > 0) sim.WireAllBuildings();
+                foreach (var d in sim.MassDrivers())
+                {
+                    double need = 1.2 * perDayKg - sim.KgAt(d.Tile, Material.Aluminium);
+                    if (need > 0.0) { sim.PutMaterials(d.Tile, Material.Aluminium, need); st.AluminiumGivenKg += need; }
+                }
+            }
+            if (sim.KnowledgeBlocker(BuildingType.Rectenna) == null)
+            {
+                double collectorW = sim.CollectorWPerM2;
+                var standing = sim.Rectennas().ToList();
+                foreach (var r in standing)
+                {
+                    var info = sim.RectennaInfo(r.Tile, r.Slot);
+                    if (collectorW > 0.0 && info.CollectorM2 * collectorW < info.CapW) sim.AssignCollectors(r.Tile, r.Slot, info.CapW / collectorW - info.CollectorM2);
+                }
+                bool more = sim.FreeLaunchedAluminiumKg * collectorW > 0.0 && standing.All(r => { var i = sim.RectennaInfo(r.Tile, r.Slot); return i.OutputW >= 0.999 * i.CapW; });
+                if (more)
+                {
+                    bool ok = false;
+                    using (sim.BatchPlacement())
+                    foreach (int t in land.Where(sim.IsPowered).Skip(7).ToList())
+                    {
+                        if (sim.MassDrivers().Any(d => d.Tile == t) || sim.Districts().Any(d => d.Tile == t) || sim.Rectennas().Any(r => r.Tile == t)) continue;
+                        if (ok = TryPlaceClearing(sim, t, BuildingType.Rectenna, sim.PlaceRectenna)) break;
+                    }
+                    if (ok) sim.WireAllBuildings(); else st.RectennasRefused++;
+                }
+            }
+        }
+
+        /// <summary>Place a big building on a tile, taking its panels down if the slots are full.</summary>
+        static bool TryPlaceClearing(PlanetSimulation sim, int t, BuildingType type, Func<int, int, bool> place)
+        {
+            for (int s = 0; s < sim.SlotCount(t); s++) if (place(t, s)) return true;
+            for (int s = 0; s < sim.SlotCount(t); s++) if (sim.GetBuilding(t, s) == BuildingType.SolarPanel) sim.RemovePanel(t, s);
+            for (int s = 0; s < sim.SlotCount(t); s++) if (place(t, s)) return true;
+            return false;
+        }
+
+        static string SpaceLine(PlanetSimulation sim, DriverState st)
+        {
+            var rect = sim.Rectennas().Select(r => sim.RectennaInfo(r.Tile, r.Slot)).ToList();
+            double al = sim.LaunchedKg(Material.Aluminium), all = Materials.All.Sum(m => sim.LaunchedKg(m));
+            return $"{sim.MassDrivers().Count()} Mass Drivers using {sim.MassDriverUsedW:0.###e0} W now ({st.Refused} placements refused), launched {all:0.###e0} kg ({al:0.###e0} kg aluminium, "
+                + $"{st.AluminiumGivenKg:0.###e0} kg put in their depots); {rect.Count} Rectennas ({st.RectennasRefused} placements refused) with {rect.Sum(r => r.CollectorM2):0.###e0} m² of collectors giving {rect.Sum(r => r.OutputW):0.###e0} W "
+                + $"(cap {rect.Sum(r => r.CapW):0.###e0} W), of it reaching the lander {sim.OrbitalPowerW():0.###e0} W (a District in range uses it first; that counts in K too), free launched aluminium {sim.FreeLaunchedAluminiumKg:0.###e0} kg";
+        }
+
+        /// <summary>What M10 would take by orbital power alone, from the game's own numbers (the placeholders in late-milestones.md §5 included).</summary>
+        static string OrbitalArithmetic(PlanetSimulation sim)
+        {
+            double gapW = Math.Max(0.0, sim.TypeITargetW - sim.DayAveragePowerW);
+            double perM2 = sim.CollectorWPerM2, perKgJ = sim.MassDriverEnergyPerKgJ;
+            int t = sim.Rectennas().Select(r => r.Tile).DefaultIfEmpty(sim.BaseTileId).First();
+            double capW = sim.RectennaCapW(t);
+            double areaM2 = perM2 > 0.0 ? gapW / perM2 : double.PositiveInfinity, kg = areaM2 * SpaceIndustry.CollectorArealDensityKgPerM2;
+            double driverKgPerDay = PlanetSimulation.MassDriverRatingW * 86400.0 / perKgJ;
+            return $"the M10 gap is {gapW:0.###e0} W; v_esc {sim.EscapeVelocityMs:0} m/s, {perKgJ:0.###e0} J/kg to launch, one 1 GW driver throws {driverKgPerDay:0.###e0} kg/day; "
+                + $"collectors give {perM2:0.#} W/m² (flux {sim.OrbitalFluxWm2:0} W/m²), so the gap needs {areaM2:0.###e0} m² = {kg:0.###e0} kg of aluminium launched, "
+                + $"{kg * perKgJ:0.###e0} J ({kg / driverKgPerDay:0.###e0} driver-days, {kg / driverKgPerDay / 365.0 / 40.0:0.#} years with 40 drivers), and {gapW / Math.Max(capW, 1.0):0.###e0} Rectennas at {capW:0.###e0} W each "
+                + $"({sim.TileCount} tiles on the planet)";
+        }
+
         static bool Wirable(PlanetSimulation sim, int t) { TerrainType g = sim.GetTile(t).Terrain; return Terrains.IsBuildableLand(g) || g == TerrainType.ShallowOcean; }
 
         /// <summary>
         /// Wire a tile to the grid along the shortest path of wirable tiles, crossing shallow sea with DC wire as a player may (the old helper kept to land,
         /// one hop a call, and left every tile beyond a strait unbuilt). False when no such path reaches the grid: deep ocean all round is a game limit.
         /// </summary>
-        static bool WireToGrid(PlanetSimulation sim, HexSphere sphere, int tile)
+        static bool WireToGrid(PlanetSimulation sim, HexSphere sphere, int tile) => sim.IsPowered(tile) || (WireTo(sim, sphere, tile, sim.IsPowered) && sim.IsPowered(tile));
+
+        /// <summary>Wire a tile along the shortest path of wirable tiles to the nearest tile <paramref name="goalTile"/> accepts. False when none is reachable.</summary>
+        static bool WireTo(PlanetSimulation sim, HexSphere sphere, int tile, Func<int, bool> goalTile)
         {
-            if (sim.IsPowered(tile)) return true;
             if (!Wirable(sim, tile)) return false;
             var prev = new Dictionary<int, int> { [tile] = -1 };
             var queue = new Queue<int>(); queue.Enqueue(tile);
@@ -299,14 +402,14 @@ namespace KardashevAscent.Simulation.Tests.Game
                 {
                     if (prev.ContainsKey(nb) || !Wirable(sim, nb)) continue;
                     prev[nb] = a;
-                    if (sim.IsPowered(nb)) { goal = nb; break; }
+                    if (goalTile(nb)) { goal = nb; break; }
                     queue.Enqueue(nb);
                 }
             }
             if (goal < 0) return false;
             for (int b = goal, a = prev[goal]; a >= 0; b = a, a = prev[a])
                 if (sim.CircuitCount(a, b, 0) == 0 && sim.CircuitCount(a, b, 1) == 0 && !sim.PlaceWire(b, a, false)) return false;
-            return sim.IsPowered(tile);
+            return true;
         }
 
         static bool HasPanel(PlanetSimulation sim, int t) => Enumerable.Range(0, sim.SlotCount(t)).Any(s => sim.GetBuilding(t, s) == BuildingType.SolarPanel);
@@ -385,6 +488,11 @@ namespace KardashevAscent.Simulation.Tests.Game
             try
             {
                 var stage = new StellarStage(StarSystem.FromPlanet(BalanceBot.NewGameRecord(world.StartsWith("Mars", StringComparison.Ordinal) ? "mars" : "viridia").ToSolarParams(), sim.TypeITargetW));
+                // as GameFlow does at the hand-off: what the Mass Drivers launched seeds S1
+                var (al, other) = sim.LaunchedMass();
+                double factories0 = stage.Factories, film0 = stage.CollectorMassKg;
+                stage.SeedFromLaunch(al, other);
+                string start = $"S1 starts with {stage.Factories:0.###} factories (without launches {factories0:0.###}) and {stage.CollectorMassKg:0.###e0} kg of collector film (without {film0:0.###e0}), from {al:0.###e0} kg aluminium and {other:0.###e0} kg other launched; ";
                 var marks = new List<string>(); int seen = stage.StageMilestones;
                 double years = 0.0;
                 while (!stage.DysonReached && years < 1000.0)
@@ -393,7 +501,7 @@ namespace KardashevAscent.Simulation.Tests.Game
                     if (double.IsNaN(stage.CapturedShare)) return $"stellar: NaN captured share at year {years:0.0}";
                     if (stage.StageMilestones > seen) { seen = stage.StageMilestones; marks.Add($"S{seen} y{years:0.0}"); }
                 }
-                return $"stellar: {(stage.DysonReached ? $"Dyson milestone at year {years:0.0}" : "no Dyson milestone in 1000 years")}; stage milestones {(marks.Count == 0 ? "none" : string.Join(", ", marks))}";
+                return $"stellar: {start}{(stage.DysonReached ? $"Dyson milestone at year {years:0.0}" : "no Dyson milestone in 1000 years")}; stage milestones {(marks.Count == 0 ? "none" : string.Join(", ", marks))}";
             }
             catch (Exception e) { return $"stellar: threw {e.GetType().Name}: {e.Message}"; }
         }
