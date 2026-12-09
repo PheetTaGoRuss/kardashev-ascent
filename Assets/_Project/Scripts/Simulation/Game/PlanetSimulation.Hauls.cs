@@ -92,7 +92,15 @@ namespace KardashevAscent.Simulation.Game
             if (LegacyPathsForTests || stagingStopsMemoOn) { PlanHaulsNow(); return; }
             stagingStopsMemoOn = true; stagingStopsMemo = null;
             try { PlanHaulsNow(); }
-            finally { stagingStopsMemoOn = false; stagingStopsMemo = null; legCostMemo.Clear(); planEfficiencyMemo = null; climbScaleMemo = null; slotsUsedMemo.Clear(); }
+            finally { stagingStopsMemoOn = false; stagingStopsMemo = null; legCostMemo.Clear(); legAirMemo.Clear(); planEfficiencyMemo = null; climbScaleMemo = null; slotsUsedMemo.Clear(); }
+        }
+
+        /// <summary>Test hook: runs a question inside a planning pass (the stops, legs and the air along them are remembered for it, as when hauls are planned).</summary>
+        internal T InPlanningPassForTests<T>(Func<T> question)
+        {
+            stagingStopsMemoOn = true; stagingStopsMemo = null;
+            try { return question(); }
+            finally { stagingStopsMemoOn = false; stagingStopsMemo = null; legCostMemo.Clear(); legAirMemo.Clear(); planEfficiencyMemo = null; climbScaleMemo = null; slotsUsedMemo.Clear(); }
         }
 
         void PlanHaulsNow()

@@ -263,8 +263,9 @@ namespace KardashevAscent.Simulation.Tests.Game
             Assert.AreEqual(old, indexed);
         }
 
-        /// <summary>Haul plans between tiles out to 12 hops, with battery yards (stops) every few hops, at several loads: as text.</summary>
-        static string Plans(bool legacy)
+        /// <summary>Haul plans between tiles out to 12 hops, with battery yards (stops) every few hops, at several loads: as text.
+        /// With inPass, they are asked inside one planning pass (remembered legs and air), as the mines' payload searches ask them.</summary>
+        static string Plans(bool legacy, bool inPass = false)
         {
             PlanetSimulation.LegacyPathsForTests = legacy;
             try
@@ -284,6 +285,14 @@ namespace KardashevAscent.Simulation.Tests.Game
                     if (hop % 3 == 0) for (int sl = 0; sl < sim.SlotCount(land); sl++) if (sim.PlaceBattery(land, sl)) break;
                 }
                 sim.Tick(0.25);
+                return inPass ? sim.InPlanningPassForTests(() => PlanText(sim, b, ring)) : PlanText(sim, b, ring);
+            }
+            finally { PlanetSimulation.LegacyPathsForTests = false; }
+        }
+
+        static string PlanText(PlanetSimulation sim, int b, List<int> ring)
+        {
+            {
                 var sb = new StringBuilder();
                 foreach (int a in ring.Prepend(b))
                     foreach (int c in ring.Prepend(b))
@@ -292,10 +301,19 @@ namespace KardashevAscent.Simulation.Tests.Game
                             var plan = sim.PlanHaul(a, c, kg);
                             sb.Append(a).Append('>').Append(c).Append('@').Append(kg).Append(':').Append(plan.Feasible).Append(' ')
                               .Append(string.Join(",", plan.Stops)).Append(' ').Append(plan.Hours.ToString("R")).Append('\n');
+                            if (kg > 0.0) sb.Append("payload ").Append(sim.FeasiblePayloadKg(a, c, kg * 4.0).ToString("R")).Append('\n');
                         }
                 return sb.ToString();
             }
-            finally { PlanetSimulation.LegacyPathsForTests = false; }
+        }
+
+        [Test]
+        public void TheRememberedAirAlongRoutes_GivesTheSamePlansAndPayloads_AsReadingItFresh()
+        {
+            string old = Plans(true), inPass = Plans(false, inPass: true);
+            StringAssert.Contains(":True ", old, "some hauls are possible");
+            StringAssert.Contains("payload ", old);
+            Assert.AreEqual(old, inPass);
         }
 
         [Test]
