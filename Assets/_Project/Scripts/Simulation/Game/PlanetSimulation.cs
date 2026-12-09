@@ -175,7 +175,11 @@ namespace KardashevAscent.Simulation.Game
             TrackStranded(islandGenW);   // the warning for generation off the colony grid
             Upkeep.SplitDockOverflow(Workforce, Grid.RtgPowerW(TimeHours / Rtg.HoursPerYear));   // what the RTGs cannot give the landing-tile dock is asked of the grid (D6 split)
             long ptg = SimProfile.Start();
-            double generated = ComputeGeneration();
+            // One flow per tick (EN-64, version 88): the flow the islands asked for at this time is the grid's too. Before, it was solved again here, after the first
+            // solve had heated the cables, so the lines' resistance followed their heating within the tick; now it follows one tick (15 min) later. That is inside a
+            // conductor's thermal time constant (overhead lines take tens of minutes to settle after a step in current [src: IEEE Std 738-2012, transient rating]),
+            // and the steady state is the same. It halves the flow's cost on a big grid (Viridia, 2026-12-09: about 90 of 228 ms a tick).
+            double generated = SecondFlowForTests ? ComputeGeneration() : FlowThisTick();
             RecordMade(dt);
             LedgerGeneration();
             StepReactors(dt);
