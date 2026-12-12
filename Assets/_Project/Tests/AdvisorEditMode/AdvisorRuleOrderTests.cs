@@ -492,5 +492,79 @@ namespace KardashevAscent.AdvisorTests
             Assert.AreNotEqual("Build electrolysis cell", a.ButtonLabel, a.Text);
             StringAssert.StartsWith(NextStepAdvisor.BrownoutText(sim, out _).Substring(0, 12), a.Text);
         }
+
+        // ---- the forward sodium backlog (r28) ----
+
+        /// <summary>No lithium, a workshop, this many cells with the targets those cells need already set (so only the backlog rule is left).</summary>
+        static PlanetSimulation CellsWithTargets(int cells)
+        {
+            var sim = NoLithium();
+            for (int i = 0; i < 9; i++) sim.DebugAddRobot(KardashevAscent.Simulation.Robots.RobotKind.General);   // robots are not what is short here
+            for (int i = 0; i < cells; i++) { sim.DebugAddMaterials(20000.0); BuildCellAnywhere(sim); }
+            Assert.AreEqual(cells, sim.RefineryCount(RefineryKind.Electrolyser));
+            int extras = Math.Min(cells - 1, SitesShortAdvice.PlanExtraCells);
+            sim.SetAutoRefine(RefineProcess.SodiumFromSalt, Math.Min(2000.0, 200.0 * (1 + extras)));
+            sim.SetStockTarget(sim.BaseTileId, Material.Salt, 600.0 * (1 + extras));
+            Empty(sim, Material.Lithium, Material.Sodium, Material.Salt);
+            return sim;
+        }
+
+        static void BuildCellAnywhere(PlanetSimulation sim)
+        {
+            int home = sim.BaseTileId;
+            bool TryCell(out int cell)
+            {
+                for (cell = 0; cell < sim.SlotCount(home); cell++)
+                    if (sim.RefineryBlocker(BuildingType.Electrolyser, home, cell) == null && sim.PlaceRefinery(BuildingType.Electrolyser, home, cell)) return true;
+                return false;
+            }
+            if (!TryCell(out int slot))
+            {
+                for (int ws = 0; ws < sim.SlotCount(home); ws++)
+                {
+                    if (!sim.CanPlace(BuildingType.Workshop, home, ws) || !sim.PlaceWorkshop(home, ws)) continue;
+                    Run(sim, () => !sim.IsUnderConstruction(home, ws));
+                    sim.PlaceBuildingWire(home, ws);
+                    if (TryCell(out slot)) break;
+                }
+                Assert.Less(slot, sim.SlotCount(home), "a cell placed");
+            }
+            int c = slot;
+            Run(sim, () => !sim.IsUnderConstruction(home, c));
+            sim.PlaceBuildingWire(home, c);
+        }
+
+        [Test]
+        public void TwoCellsAndNoWaitingSite_ButAShortNight_AsksForAnotherCell()
+        {
+            var sim = CellsWithTargets(2);
+            Assert.AreEqual(0.0, SitesShortAdvice.SodiumBacklog(sim).NeedKg, 1e-6, "no site waits");
+            Assert.Greater(NextStepAdvisor.NightGoalWh(sim), sim.BatteryCapacityWh + 4 * sim.BatteryUnitWh);
+            Assert.Greater(SitesShortAdvice.ForwardBacklogDays(sim, out _), SitesShortAdvice.BacklogDays);
+            var a = Card(sim);
+            TestContext.WriteLine($"{a?.Text} [{a?.ButtonLabel}]");
+            StringAssert.Contains("Sodium backlog", a.Text);
+            Assert.IsNotNull(a.ButtonAction, a.Text);
+        }
+
+        [Test]
+        public void ANightAlreadyCovered_AsksForNoExtraCell()
+        {
+            var sim = CellsWithTargets(2);
+            while (sim.BatteryCapacityWh < NextStepAdvisor.NightGoalWh(sim)) sim.Grid.Battery.AddCapacity(sim.BatteryUnitWh);
+            Assert.AreEqual(0.0, SitesShortAdvice.ForwardBacklogDays(sim, out int yards));
+            Assert.AreEqual(0, yards);
+            var a = Card(sim);
+            StringAssert.DoesNotContain("Sodium backlog", a?.Text ?? "");
+        }
+
+        [Test]
+        public void SixExtraCells_AskForNoMore()
+        {
+            var sim = CellsWithTargets(1 + SitesShortAdvice.PlanExtraCells);
+            var a = Card(sim);
+            TestContext.WriteLine(a?.Text);
+            StringAssert.DoesNotContain("Sodium backlog", a?.Text ?? "");
+        }
     }
 }
