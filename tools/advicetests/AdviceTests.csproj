@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Runs the NEXT STEP card tests (Tests/AdvisorEditMode) without Unity:  dotnet test tools/advicetests/AdviceTests.csproj
+    A fast check; the Unity Test Runner stays authoritative.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <RepoRoot Condition="'$(RepoRoot)'==''">$(MSBuildThisFileDirectory)../..</RepoRoot>
+    <NoWarn>CS0067;CS0414;CS0649;CS0162;SYSLIB0050</NoWarn>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(RepoRoot)/Assets/_Project/Scripts/Simulation/**/*.cs" />
+    <Compile Include="$(RepoRoot)/Assets/_Project/Scripts/Presentation/UI/NextStepAdvisor.cs" />
+    <Compile Include="$(RepoRoot)/Assets/_Project/Scripts/Presentation/UI/SitesShortAdvice.cs" />
+    <Compile Include="$(RepoRoot)/Assets/_Project/Scripts/Presentation/UI/ReachAdviceCache.cs" />
+    <Compile Include="$(RepoRoot)/Assets/_Project/Scripts/Presentation/UI/DeadEndPlan.cs" />
+    <Compile Include="$(RepoRoot)/Assets/_Project/Scripts/Presentation/UI/DestructiveGuard.cs" />
+    <Compile Include="$(RepoRoot)/Assets/_Project/Scripts/Presentation/UI/PanelRoom.cs" />
+    <Compile Include="$(RepoRoot)/Assets/_Project/Scripts/Presentation/UI/RefineryLoad.cs" />
+    <Compile Include="$(RepoRoot)/Assets/_Project/Scripts/Presentation/UI/RefineryReserve.cs" />
+    <Compile Include="$(RepoRoot)/Assets/_Project/Scripts/Presentation/UI/StallReport.cs" />
+    <Compile Include="$(RepoRoot)/Assets/_Project/Scripts/Presentation/UI/ThinLineStep.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)../advice-replay/ViewStandIns.cs" />
+    <Compile Include="$(RepoRoot)/Assets/_Project/Tests/AdvisorEditMode/*.cs" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="4.6.0" />
+  </ItemGroup>
+</Project>

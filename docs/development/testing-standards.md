@@ -28,6 +28,7 @@ What gets tested, how, and what "done" means for a change. Sections 1–2 descri
 
 ```bash
 dotnet test tools/simtests/SimTests.csproj
+dotnet test tools/advicetests/AdviceTests.csproj   # the NEXT STEP card tests
 ```
 
 This compiles the Simulation and test sources with the .NET SDK and NUnit. It works because Simulation has no engine references. It uses a different runtime and NUnit version from Unity, so a pass here is a strong signal and not the final word: run the Unity Test Runner before merging anything that touches Simulation.

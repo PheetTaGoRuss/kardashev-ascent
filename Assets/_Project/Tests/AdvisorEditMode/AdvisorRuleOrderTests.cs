@@ -566,5 +566,65 @@ namespace KardashevAscent.AdvisorTests
             TestContext.WriteLine(a?.Text);
             StringAssert.DoesNotContain("Sodium backlog", a?.Text ?? "");
         }
+
+        /// <summary>A full base with one finished plain wire to a neighbouring tile, whose line was too thin for its panels over the last day.</summary>
+        static PlanetSimulation ThinLineColony(out int far)
+        {
+            var sim = NewMars();
+            FillTheBase(sim);
+            int home = sim.BaseTileId;
+            far = sim.Sphere.Neighbors[home].First(n => sim.GetTile(n).IsBuildableLand && sim.PlaceWire(home, n, false));
+            int to = far;
+            Run(sim, () => sim.IsPowered(to) && sim.BatteryCapacityWh >= NextStepAdvisor.NightGoalWh(sim));
+            sim.WireAllBuildings();
+            sim.DebugAddMaterials(5000.0);
+            void Set(string name, object value) => typeof(PlanetSimulation).GetProperty(name).SetValue(sim, value);
+            Set(nameof(PlanetSimulation.ThinLinesShare), 0.4); Set(nameof(PlanetSimulation.ThinLinesMeanW), 20e6); Set(nameof(PlanetSimulation.ThinLinesTile), far);
+            Assert.Less(sim.DemandTargetW, KardashevAscent.Simulation.Civilization.Kardashev.PowerForMilestone(2, sim.TypeITargetW), "milestone 2 is still ahead");
+            return sim;
+        }
+
+        [Test]
+        public void ALineTooThinForItsPanels_IsUpgraded_BeforeMorePanels()
+        {
+            var sim = ThinLineColony(out int far);
+            var a = Card(sim);
+            HasRealButton(a);
+            Assert.AreEqual("Upgrade line", a.ButtonLabel, a.Text);
+            a.ButtonAction();
+            Assert.IsNull(a.Result);
+            Assert.IsTrue(sim.WireLinks().Any(w => w.HighVoltage && (w.From == far || w.To == far)), "the high-voltage line is ordered");
+            var next = Card(sim);
+            StringAssert.Contains("high-voltage line is being built", next.Text);
+            Assert.AreNotEqual("Upgrade line", next.ButtonLabel, "it is not ordered twice");
+        }
+
+        [Test]
+        public void ALineWithRoomToSpare_IsNotUpgraded()
+        {
+            var sim = ThinLineColony(out _);
+            typeof(PlanetSimulation).GetProperty(nameof(PlanetSimulation.ThinLinesShare)).SetValue(sim, PlanetSimulation.ThinLinesWarnShare);
+            Assert.AreNotEqual("Upgrade line", Card(sim)?.ButtonLabel);
+        }
+
+        [Test]
+        public void ThinLineWithNoSlotForThePost_TakesDownOnePanel_Once()
+        {
+            var sim = ThinLineColony(out int far);
+            sim.DebugAddMaterials(200000.0);
+            for (int s = 0; s < sim.SlotCount(far); s++)
+                if (sim.GetBuilding(far, s) == BuildingType.None && sim.CanPlace(BuildingType.SolarPanel, far, s)) sim.PlacePanel(far, s, 0.0, 0.0);
+            int home = sim.BaseTileId;
+            for (int s = 0; s < sim.SlotCount(home); s++)
+                if (sim.GetBuilding(home, s) == BuildingType.None && sim.CanPlace(BuildingType.SolarPanel, home, s)) sim.PlacePanel(home, s, 0.0, 0.0);
+            var a = ThinLineStep.Step(sim, _ => { });
+            HasRealButton(a);
+            Assert.AreEqual("Take down 1 panel", a.ButtonLabel, a.Text);
+            int Standing() => new[] { home, far }.Sum(t => Enumerable.Range(0, sim.SlotCount(t)).Count(s => sim.GetBuilding(t, s) == BuildingType.SolarPanel && !sim.IsSalvageOrdered(t, s)));
+            int before = Standing();
+            a.ButtonAction();
+            Assert.AreEqual(before - 1, Standing(), "one panel is taken down (at once when a robot stands there) or ordered down");
+            Assert.AreNotEqual("Take down 1 panel", ThinLineStep.Step(sim, _ => { })?.ButtonLabel, "one panel is enough");
+        }
     }
 }

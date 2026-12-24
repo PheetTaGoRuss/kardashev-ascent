@@ -460,3 +460,19 @@ Pacing alone passes on both worlds. The post-room rule costs Viridia 20 % of its
 - Main, same seed, 5 years: Viridia Transport on 861 panels / 297.6 MW used (years 3-5) vs off 1270 / 303.9 MW (68% panels, 98% MW); Mars on 1113 / 256.2 MW vs pacing-only 1397 / 289.9 MW. M1/M2 and deaths unchanged.
 - Cause: 8 Transport robots take 28-32% of haul robot-hours and 8 robots' worth of copper, so panels lag and used MW does not rise. The earlier Mars gain (1473 vs 882 panels) was against an old base.
 - Not merged 2026-12-01, cold-world-only dropped too; branch `feat/bot-transport` kept.
+
+## 2026-12-24: advice-only Mars replay without Unity; thin lines and the forward sodium backlog
+
+`tools/advice-replay` plays Mars by pressing only the NEXT STEP card, outside Unity (about 10 s a run). On main (`87034d7`) it reaches milestone 2 at 4,600 h with 25 h steps; the Unity replay r26 gave 4,692 h.
+
+**One run is noise.** Changing only the hours between card presses (22 to 28 h, 18 values) moves milestone 2 on main from 2,888 h to never within 8,000 h. Compare medians and failures over several step lengths (`sweep.py`), not single replays. Earlier single-replay comparisons (r21 to r26) carry this uncertainty.
+
+| Version | Median M2, 9 step lengths | Not reached by 8,000 h | Median M2, 9 fresh step lengths | Not reached |
+| --- | --- | --- | --- | --- |
+| main | 4,692 h | 3 of 9 | 4,604 h | 0 of 9 |
+| Forward sodium backlog only | 4,182 h | 4 of 9 | - | - |
+| Forward sodium backlog + thin-line step | 3,330 h | 0 of 9 | 3,322 h | 0 of 9 |
+
+- **Dead end A (thin line):** the card kept asking for panels behind a full plain line (200+ panels, about 40 MW not getting through, used power stuck near 10.7 MW). `ThinLineStep` now asks for the high-voltage upgrade first, as the bot does.
+- **Dead end B (one cell):** one electrolysis cell, no metal, a wire waiting for copper. The forward backlog asks for more cells before the metal is gone.
+- Not seen yet: the same change played in Unity.
