@@ -460,3 +460,34 @@ Pacing alone passes on both worlds. The post-room rule costs Viridia 20 % of its
 - Main, same seed, 5 years: Viridia Transport on 861 panels / 297.6 MW used (years 3-5) vs off 1270 / 303.9 MW (68% panels, 98% MW); Mars on 1113 / 256.2 MW vs pacing-only 1397 / 289.9 MW. M1/M2 and deaths unchanged.
 - Cause: 8 Transport robots take 28-32% of haul robot-hours and 8 robots' worth of copper, so panels lag and used MW does not rise. The earlier Mars gain (1473 vs 882 panels) was against an old base.
 - Not merged 2026-12-01, cold-world-only dropped too; branch `feat/bot-transport` kept.
+
+## 2026-12-24: advice-only Mars replay without Unity; thin lines and the forward sodium backlog
+
+`tools/advice-replay` plays Mars by pressing only the NEXT STEP card, outside Unity (about 10 s a run). On main (`87034d7`) it reaches milestone 2 at 4,600 h with 25 h steps; the Unity replay r26 gave 4,692 h.
+
+**One run is noise.** Changing only the hours between card presses (22 to 28 h, 18 values) moves milestone 2 on main from 2,888 h to never within 8,000 h. Compare medians and failures over several step lengths (`sweep.py`), not single replays. Earlier single-replay comparisons (r21 to r26) carry this uncertainty.
+
+| Version | Median M2, 9 step lengths | Not reached by 8,000 h | Median M2, 9 fresh step lengths | Not reached |
+| --- | --- | --- | --- | --- |
+| main | 4,692 h | 3 of 9 | 4,604 h | 0 of 9 |
+| Forward sodium backlog only | 4,182 h | 4 of 9 | - | - |
+| Forward sodium backlog + thin-line step | 3,330 h | 0 of 9 | 3,322 h | 0 of 9 |
+
+- **Dead end A (thin line):** the card kept asking for panels behind a full plain line (200+ panels, about 40 MW not getting through, used power stuck near 10.7 MW). `ThinLineStep` now asks for the high-voltage upgrade first, as the bot does.
+- **Dead end B (one cell):** one electrolysis cell, no metal, a wire waiting for copper. The forward backlog asks for more cells before the metal is gone.
+- **Copper survey while waiting:** runs that found the copper at tile 4242 finished sooner than runs that waited on aluminium at about 3 kg a day. The card now offers the survey while an aluminium batch runs. Over all 18 step lengths: median 2,995 h, range 2,507 to 3,493 h, none missed; waits with no button fell from about 32 % to 26 % of the cards.
+- **Line for more cells waiting for copper:** the card said only "wait"; it now offers the copper step. Median 2,822 h over the 18 step lengths (2,507 to 3,248 h, none missed), 21 % of cards without a button.
+- Tried and dropped: the copper step under "a sodium batch is running: wait". Median 2,844 h, mean 2,843 h against 2,854 h: no difference beyond noise.
+- **Other landing sites** (six random legal ones, steps 23, 25 and 27 h, 8,000 h cap). All the tuning above was done at tile 4325, so this is the independent check:
+
+| Landing tile | Latitude | main | All changes |
+| --- | --- | --- | --- |
+| 4613 | 24° | none, 7,650, none | 4,439, 4,550, 4,914 |
+| 5643 | 5° | 5,888, 5,925, none | 4,393, 4,500, 4,050 |
+| 2336 | -5° | 4,945, none, 5,697 | 4,600, 4,250, 3,969 |
+| 324 | 0° | none, none, none | 4,209, 4,300, 4,239 |
+| 1779 | 25° | 5,520, 7,700, none | 4,531, 5,175, 4,887 |
+| 381 | 84° | none, none, none | none, none, none |
+
+- Still open: the polar site never reaches milestone 2, and these sites take about 4,440 h (median of the first five) against 2,822 h at tile 4325.
+- Not seen yet: the same changes played in Unity.

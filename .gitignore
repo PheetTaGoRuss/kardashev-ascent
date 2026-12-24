@@ -55,3 +55,9 @@ __pycache__/
 /tools/simtests/bin/
 /tools/simtests/obj/
 tools/nasa_power/cache/daily_variability_points.json
+!/tools/advice-replay/AdviceReplay.csproj
+!/tools/advicetests/AdviceTests.csproj
+/tools/advice-replay/bin/
+/tools/advice-replay/obj/
+/tools/advicetests/bin/
+/tools/advicetests/obj/

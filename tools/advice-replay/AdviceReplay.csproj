@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Plays a Mars colony by pressing only the NEXT STEP card, without Unity: the real simulation and advisor, with stand-ins for the three views they touch.
+    See sweep.py. The Unity replay stays authoritative.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <RepoRoot Condition="'$(RepoRoot)'==''">$(MSBuildThisFileDirectory)../..</RepoRoot>
+    <NoWarn>CS0067;CS0414;CS0649;CS0162;SYSLIB0050</NoWarn>
+    <OutputType>Exe</OutputType>
+    <Optimize>true</Optimize>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(RepoRoot)/Assets/_Project/Scripts/Simulation/**/*.cs" />
+    <Compile Include="$(RepoRoot)/Assets/_Project/Scripts/Presentation/UI/NextStepAdvisor.cs" />
+    <Compile Include="$(RepoRoot)/Assets/_Project/Scripts/Presentation/UI/SitesShortAdvice.cs" />
+    <Compile Include="$(RepoRoot)/Assets/_Project/Scripts/Presentation/UI/ReachAdviceCache.cs" />
+    <Compile Include="$(RepoRoot)/Assets/_Project/Scripts/Presentation/UI/DeadEndPlan.cs" />
+    <Compile Include="$(RepoRoot)/Assets/_Project/Scripts/Presentation/UI/DestructiveGuard.cs" />
+    <Compile Include="$(RepoRoot)/Assets/_Project/Scripts/Presentation/UI/PanelRoom.cs" />
+    <Compile Include="$(RepoRoot)/Assets/_Project/Scripts/Presentation/UI/RefineryLoad.cs" />
+    <Compile Include="$(RepoRoot)/Assets/_Project/Scripts/Presentation/UI/RefineryReserve.cs" />
+    <Compile Include="$(RepoRoot)/Assets/_Project/Scripts/Presentation/UI/StallReport.cs" />
+    <Compile Include="$(RepoRoot)/Assets/_Project/Scripts/Presentation/UI/ThinLineStep.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)../advice-replay/ViewStandIns.cs" />
+    <Compile Include="Program.cs" />
+  </ItemGroup>
+</Project>

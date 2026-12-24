@@ -43,6 +43,7 @@ namespace KardashevAscent.Presentation.UI
         //  2. A building is unwired and can be wired here: Wire (outranks the milestone card).
         //  3. Milestone card:
         //     3a. battery capacity under a night at the target x 1.15: batteries (waiting yard sites and their sodium route, else a yard or its material);
+        //     3a'. else, with demand short of the target, a power line too thin for its panels (ThinLineStep): its high-voltage upgrade, its copper, or one slot for its post;
         //     3b. else a brownout within the last day: Storage;
         //     3c. demand short of the target and 3a/3b gave nothing: panels: no powered slot takes one = a power line to a tile with room (and its copper),
         //         else their material's step, else Solar panel (only with a real spot);
@@ -270,6 +271,12 @@ namespace KardashevAscent.Presentation.UI
             Action action = null;
             if (NightStep(sim, head, other, showStorage, selectTile, out supply) is Advice night)
                 return night;
+            if (sim.DemandTargetW < target && ThinLineStep.Step(sim, selectTile) is Advice thin)
+            {
+                thin.Text = head + thin.Text;
+                if (thin.ButtonAction == null && other != null && !other.MorePanels) { thin.ButtonLabel = other.ButtonLabel; thin.ButtonAction = other.ButtonAction; thin.Text += "\n" + other.Text; }
+                return thin;
+            }
             if (sim.HoursSinceBrownout < day && supply == null && showStorage != null && CanBuildNow(sim, BuildingType.Battery))
             {
                 step = "A brownout in the last day stops the colony growing: build battery yards.";
