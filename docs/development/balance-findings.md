@@ -478,4 +478,16 @@ Pacing alone passes on both worlds. The post-room rule costs Viridia 20 % of its
 - **Copper survey while waiting:** runs that found the copper at tile 4242 finished sooner than runs that waited on aluminium at about 3 kg a day. The card now offers the survey while an aluminium batch runs. Over all 18 step lengths: median 2,995 h, range 2,507 to 3,493 h, none missed; waits with no button fell from about 32 % to 26 % of the cards.
 - **Line for more cells waiting for copper:** the card said only "wait"; it now offers the copper step. Median 2,822 h over the 18 step lengths (2,507 to 3,248 h, none missed), 21 % of cards without a button.
 - Tried and dropped: the copper step under "a sodium batch is running: wait". Median 2,844 h, mean 2,843 h against 2,854 h: no difference beyond noise.
+- **Other landing sites** (six random legal ones, steps 23, 25 and 27 h, 8,000 h cap). All the tuning above was done at tile 4325, so this is the independent check:
+
+| Landing tile | Latitude | main | All changes |
+| --- | --- | --- | --- |
+| 4613 | 24° | none, 7,650, none | 4,439, 4,550, 4,914 |
+| 5643 | 5° | 5,888, 5,925, none | 4,393, 4,500, 4,050 |
+| 2336 | -5° | 4,945, none, 5,697 | 4,600, 4,250, 3,969 |
+| 324 | 0° | none, none, none | 4,209, 4,300, 4,239 |
+| 1779 | 25° | 5,520, 7,700, none | 4,531, 5,175, 4,887 |
+| 381 | 84° | none, none, none | none, none, none |
+
+- Still open: the polar site never reaches milestone 2, and these sites take about 4,440 h (median of the first five) against 2,822 h at tile 4325.
 - Not seen yet: the same changes played in Unity.

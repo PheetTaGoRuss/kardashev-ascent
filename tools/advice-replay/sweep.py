@@ -4,6 +4,8 @@ One run is noise: on main (87034d7) milestone 2 fell anywhere from 2,888 h to ne
 
   dotnet build tools/advice-replay -c Release -o <dir>/out-A        (and out-B from another checkout: -p:RepoRoot=<path>)
   cd <dir> && python <repo>/tools/advice-replay/sweep.py A,B 22,22.5,23.5,24.5,25,25.5,26.5,27.5,28 8000
+
+The landing tile is 4325; set the environment variable KA_TILE to land elsewhere (the replay refuses ground the lander cannot use). Check a change at other tiles too.
 """
 import os,subprocess,sys,re,statistics as st
 from concurrent.futures import ThreadPoolExecutor as P

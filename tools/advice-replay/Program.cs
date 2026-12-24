@@ -2,14 +2,15 @@ using System;using System.Linq;using System.Collections.Generic;using System.Dia
 using KardashevAscent.Presentation.Planet;using KardashevAscent.Presentation.UI;using KardashevAscent.Simulation.Game;using KardashevAscent.Simulation.Planet;using KardashevAscent.Simulation.Resources;using KardashevAscent.Simulation.Robots;using KardashevAscent.Simulation.Energy;
 // Headless copy of the Unity advice-only replay (ka-tools/r21-commands.txt): press only the NEXT STEP button, then Place, twice per ~25 h step.
 class Program { static void Main(string[] a){
- double stepH=a.Length>0?double.Parse(a[0]):25.0, maxH=a.Length>1?double.Parse(a[1]):14000; string cards=a.Length>2?a[2]:null;
+ double stepH=a.Length>0?double.Parse(a[0]):25.0, maxH=a.Length>1?double.Parse(a[1]):14000; string cards=a.Length>2?a[2]:null; int tile=int.TryParse(Environment.GetEnvironmentVariable("KA_TILE"),out int kt)?kt:4325;
  var r=new PlanetRecord{id="mars",displayName="Mars"};
  r.solar.luminosityW=3.828e26;r.solar.semiMajorAxisM=227956038589.6944;r.solar.eccentricity=0.0935;r.solar.yearLengthHours=16487.52;r.solar.dayLengthHours=24.6597;r.solar.obliquityDeg=25.19;r.solar.perihelionLongitudeDeg=250.87;r.solar.opticalDepth=0.5;r.solar.surfacePressureEarth=0.00628;r.solar.diffuseK=0.3;r.solar.airTemperatureC=-59.0;
  r.star.teffK=5772;r.star.count=1;r.planet.radiusM=3393149.2;r.planet.massKg=6.390254e23;r.planet.surfaceGravityMs2=3.7044004790761145;r.planet.bondAlbedo=0.25;r.flags.clouds="none";r.flags.surface="rocky";r.look.terrainSeed=1964534311;r.look.water="none";r.look.oceanFraction=0.33;r.chemistry.ironMassFraction=0.32;r.chemistry.ancientWater=true;
- var sphere=HexSphere.Create(24);var sim=new PlanetSimulation(sphere,PlanetSurface.Generate(sphere,r.ToSurfaceSettings()),r,4325){WiredGrid=true,LogisticsEnabled=true};sim.InstallStarterRulebook();
+ var sphere=HexSphere.Create(24);var sim=new PlanetSimulation(sphere,PlanetSurface.Generate(sphere,r.ToSurfaceSettings()),r,tile){WiredGrid=true,LogisticsEnabled=true};sim.InstallStarterRulebook();
+ if(Terrains.LandingProblem(sim.GetTile(tile).Terrain) is string noLanding){Console.WriteLine($"tile {tile}: {noLanding}");return;}
  var site=new SiteView{Sim=sim};var placer=new PanelPlacer{simulation=sim,siteView=site};site.Placer=placer;var picker=new TilePicker{View=site};
  UnityEngine.Object.Found[typeof(TilePicker)]=picker;UnityEngine.Object.Found[typeof(PanelPlacer)]=placer;UnityEngine.Object.Found[typeof(SiteView)]=site;
- picker.Select(4325);
+ picker.Select(tile);
  foreach(var m in new[]{BuildMode.ChargingStation,BuildMode.SolarPanel,BuildMode.Battery,BuildMode.Workshop,BuildMode.ResearchStation}) placer.AutoPlace(m);
  placer.AutoPanels(Math.Max(sim.DemandW,PowerGrid.Lander().DemandW)); sim.WireAllBuildings();
  void BuildAt(BuildMode mode,BuildingType type){int home=sim.BaseTileId;if(NextStepAdvisor.FreeSpot(sim,type,out int spot,out _))home=spot;picker.Select(home);placer.Mode=mode;
