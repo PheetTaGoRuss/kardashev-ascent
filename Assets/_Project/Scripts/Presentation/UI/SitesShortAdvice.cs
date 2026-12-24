@@ -1339,6 +1339,13 @@ namespace KardashevAscent.Presentation.UI
                         if (wire == null) return null;
                         more.Text += " No powered tile has room for another Workshop and cell. " + wire.Line;
                         more.ButtonLabel = wire.Label; more.ButtonAction = wire.Action;
+                        // the line is ordered but waits for copper: the copper step is what moves it
+                        double owed = LineCopperShortKg(sim);
+                        if (more.ButtonAction == null && owed > 1e-9 && CopperStep(sim, home, owed, select, null, null) is NextStepAdvisor.Advice metal)
+                        {
+                            more.Text += metal.Text;
+                            more.ButtonLabel = metal.ButtonLabel; more.ButtonAction = metal.ButtonAction;
+                        }
                     }
                     card = more;
                 }
@@ -1498,6 +1505,15 @@ namespace KardashevAscent.Presentation.UI
                 if (first == null && plan.Label != null) first = plan;
             }
             return first;
+        }
+
+        /// <summary>Copper the power lines being built still owe beyond the stock, kg.</summary>
+        static double LineCopperShortKg(IPlanetSimulation sim)
+        {
+            double owed = 0.0;
+            foreach (BuildingRecord r in sim.CaptureState().Buildings)
+                if (r.Type == BuildingType.PowerLine && r.UnderConstruction) owed += sim.ConstructionRemainingAt(r.Tile, r.Slot)[Material.Copper];
+            return Math.Max(0.0, owed - sim.Materials[Material.Copper]);
         }
 
         static bool NextToGrid(IPlanetSimulation sim, int tile)

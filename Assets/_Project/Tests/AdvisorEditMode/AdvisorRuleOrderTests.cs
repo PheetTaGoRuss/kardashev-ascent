@@ -638,5 +638,25 @@ namespace KardashevAscent.AdvisorTests
             StringAssert.Contains("is being built: wait", a.Text);
             StringAssert.Contains("Meanwhile look for copper to mine", a.Text);
         }
+
+        [Test]
+        public void ACellLineWaitingForCopper_OffersTheCopperStep()
+        {
+            var sim = CellsWithTargets(2);
+            int home = sim.BaseTileId;
+            // panels only (FillTheBase puts yards first, and then the night is covered and no cell is asked for)
+            for (int s = 0; s < sim.SlotCount(home); s++)
+                if (sim.GetBuilding(home, s) == BuildingType.None && sim.CanPlace(BuildingType.SolarPanel, home, s)) sim.PlacePanel(home, s, 0.0, 0.0);
+            var a = SitesShortAdvice.SodiumPlan(sim, home, _ => { }, _ => { });
+            HasRealButton(a);
+            StringAssert.StartsWith("Wire tile", a.ButtonLabel, a.Text);
+            Empty(sim, Material.Copper, Material.Aluminium);
+            a.ButtonAction();
+            Assert.IsTrue(sim.WireLinks().Any(w => !w.Built), "the line is ordered and unpaid");
+            var next = SitesShortAdvice.SodiumPlan(sim, home, _ => { }, _ => { });
+            HasRealButton(next);
+            StringAssert.Contains("No powered tile has room", next.Text);
+            Assert.IsFalse(next.ButtonLabel.StartsWith("Wire tile"), "not ordered twice");
+        }
     }
 }
