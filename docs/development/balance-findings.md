@@ -475,4 +475,5 @@ Pacing alone passes on both worlds. The post-room rule costs Viridia 20 % of its
 
 - **Dead end A (thin line):** the card kept asking for panels behind a full plain line (200+ panels, about 40 MW not getting through, used power stuck near 10.7 MW). `ThinLineStep` now asks for the high-voltage upgrade first, as the bot does.
 - **Dead end B (one cell):** one electrolysis cell, no metal, a wire waiting for copper. The forward backlog asks for more cells before the metal is gone.
-- Not seen yet: the same change played in Unity.
+- **Copper survey while waiting:** runs that found the copper at tile 4242 finished sooner than runs that waited on aluminium at about 3 kg a day. The card now offers the survey while an aluminium batch runs. Over all 18 step lengths: median 2,995 h, range 2,507 to 3,493 h, none missed; waits with no button fell from about 32 % to 26 % of the cards.
+- Not seen yet: the same changes played in Unity.

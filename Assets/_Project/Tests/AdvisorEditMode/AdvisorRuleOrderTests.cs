@@ -626,5 +626,17 @@ namespace KardashevAscent.AdvisorTests
             Assert.AreEqual(before - 1, Standing(), "one panel is taken down (at once when a robot stands there) or ordered down");
             Assert.AreNotEqual("Take down 1 panel", ThinLineStep.Step(sim, _ => { })?.ButtonLabel, "one panel is enough");
         }
+
+        [Test]
+        public void WhileAluminiumIsOnItsWay_TheCopperStepStillOffersASurvey()
+        {
+            var sim = NewMars(surveyAll: false);
+            BuildWorkshop(sim);
+            Place(sim, BuildingType.AluminaPlant, s => sim.PlaceRefinery(BuildingType.AluminaPlant, sim.BaseTileId, s));
+            var a = SitesShortAdvice.CopperStep(sim, sim.BaseTileId, 10.0, _ => { }, null, null);
+            HasRealButton(a);
+            StringAssert.Contains("is being built: wait", a.Text);
+            StringAssert.Contains("Meanwhile look for copper to mine", a.Text);
+        }
     }
 }

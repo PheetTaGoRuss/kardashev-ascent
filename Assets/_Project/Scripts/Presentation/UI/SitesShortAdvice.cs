@@ -183,10 +183,13 @@ namespace KardashevAscent.Presentation.UI
             double alNeed = shortKg * StandIns.AluminiumPerCopperKg;
             if (proceed != null && alNeed > 0.0 && sim.Materials[Material.Aluminium] - RefineryReserve.AluminiumKg(sim) >= alNeed - 1e-9)
                 return new NextStepAdvisor.Advice { Text = $" Aluminium in stock covers it ({NextStepAdvisor.MassText(alNeed)}): order it, the site takes aluminium.", ButtonLabel = proceedLabel, ButtonAction = proceed };
-            if (wait != null) return wait;
-            // (e) survey
+            // (e) survey: also while a batch runs (a few kg of aluminium a day), as long as no copper is being mined
             var look = new NextStepAdvisor.Advice { Text = "" };
-            SurveyStep(sim, home, Material.Copper, "copper", select, look, new Far());
+            if (wait == null || (wait.ButtonAction == null && NextStepAdvisor.MiningTile(sim, home, Material.Copper) < 0))
+                SurveyStep(sim, home, Material.Copper, "copper", select, look, new Far());
+            if (wait != null)
+                return look.ButtonAction != null && look.ButtonLabel != "Guide"
+                    ? new NextStepAdvisor.Advice { Text = wait.Text + " Meanwhile look for copper to mine." + look.Text, ButtonLabel = look.ButtonLabel, ButtonAction = look.ButtonAction } : wait;
             return look.ButtonAction != null && look.ButtonLabel != "Guide" ? look : Recover(sim, home);
         }
 
