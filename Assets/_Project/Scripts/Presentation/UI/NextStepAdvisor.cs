@@ -1,10 +1,12 @@
 using KardashevAscent.Simulation.Energy;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using KardashevAscent.Simulation.Civilization;
 using KardashevAscent.Simulation.Game;
 using KardashevAscent.Simulation.Resources;
 using KardashevAscent.Simulation.Robots;
+using KardashevAscent.Simulation.Solar;
 
 namespace KardashevAscent.Presentation.UI
 {
@@ -1070,6 +1072,9 @@ namespace KardashevAscent.Presentation.UI
         /// </summary>
         public static string BrownoutText(IPlanetSimulation sim, out bool storage)
         {
+            storage = false;
+            if (PolarNight(sim))
+                return PolarNightText;
             DayFlow(sim, out double made, out double need);
             storage = made > need && made > 0.0;
             return storage
@@ -1077,12 +1082,37 @@ namespace KardashevAscent.Presentation.UI
                 : "Brownout: the colony needs more power than it makes. Build solar panels.";
         }
 
+        public const string PolarNightText = "Brownout: the sun doesn't rise here at this time of the year, so more solar panels would make nothing. "
+                                             + "Speed up time until it comes back, or start a new colony where it rises.";
+
+        /// <summary>
+        /// The sun stays below the horizon all day on every tile of the colony that holds a building (<see cref="SunPath.DaylightFraction"/> = 0). It says only what the player can see:
+        /// not the latitude, which stays hidden until it is measured. False on a tidally locked planet, which has no days.
+        /// </summary>
+        public static bool PolarNight(IPlanetSimulation sim)
+        {
+            if (sim.BaseTileId < 0 || !NoSunrise(sim, sim.BaseTileId))
+                return false;
+            var seen = new HashSet<int> { sim.BaseTileId };
+            foreach (var b in sim.WireableBuildings())
+                if (seen.Add(b.Tile) && !NoSunrise(sim, b.Tile))
+                    return false;
+            return true;
+        }
+
+        static bool NoSunrise(IPlanetSimulation sim, int tile)
+        {
+            const double rad = Math.PI / 180.0;
+            SkyReport sky = sim.DescribeSky(tile, 0.0, 0.0);
+            return sky.Valid && !sky.TidallyLocked && SunPath.DaylightFraction(sky.LatitudeDeg * rad, sky.DeclinationDeg * rad) <= 0.0;
+        }
+
         static Advice BrownoutAdvice(IPlanetSimulation sim, Action showStorage, Action showSolar)
         {
             if (!BrownoutNow(sim))
                 return null;
             string text = BrownoutText(sim, out bool storage);
-            Action act = storage ? showStorage : showSolar;
+            Action act = storage ? showStorage : text == PolarNightText ? null : showSolar;
             return new Advice { Text = text, ButtonLabel = act != null ? (storage ? "Storage" : "Solar") : null, ButtonAction = act };
         }
 

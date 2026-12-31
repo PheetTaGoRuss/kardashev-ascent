@@ -491,3 +491,12 @@ Pacing alone passes on both worlds. The post-room rule costs Viridia 20 % of its
 
 - Still open: the polar site never reaches milestone 2, and these sites take about 4,440 h (median of the first five) against 2,822 h at tile 4325.
 - Not seen yet: the same changes played in Unity.
+
+## 2026-12-31: why the polar Mars site is slow
+
+Tile 381 (84 degrees) is landed on in polar night. In the replay with 25 h steps, milestone 1 came at 5,975 h (700 h at tile 1779). For about the first 3,875 h the sun never rose, and the card
+asked for solar panels all that time. The card now says that the sun doesn't rise at this time of the year (UI-28). That corrects the advice, not the speed: milestone 1 is still at 5,975 h
+and milestone 2 is still not reached by 8,000 h.
+
+Open: for about 1,575 h after the first sunrise the brownout goes on and the card asks for panels, and the colony still doesn't grow. The cause has not been looked into.
+Open question for the game director: should the landing screen warn that the sun is not rising at a site now, or refuse it?

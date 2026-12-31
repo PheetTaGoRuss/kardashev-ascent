@@ -12,7 +12,7 @@ namespace KardashevAscent.AdvisorTests
     public class AdvisorRuleOrderTests
     {
         /// <summary>A new landing on the Mars record of Data/Planets/mars.asset, after the first milestone.</summary>
-        static PlanetSimulation NewMars(bool surveyAll = true)
+        static PlanetSimulation NewMars(bool surveyAll = true, int tile = -1)
         {
             var r = new PlanetRecord { id = "mars", displayName = "Mars" };
             r.solar.luminosityW = 3.828e26; r.solar.semiMajorAxisM = 227956038589.6944; r.solar.eccentricity = 0.0935;
@@ -25,7 +25,9 @@ namespace KardashevAscent.AdvisorTests
             r.look.terrainSeed = 1964534311; r.look.water = "none"; r.look.oceanFraction = 0.33;
             r.chemistry.ironMassFraction = 0.32; r.chemistry.ancientWater = true;
             var sphere = HexSphere.Create(24);
-            var sim = new PlanetSimulation(sphere, PlanetSurface.Generate(sphere, r.ToSurfaceSettings()), r) { WiredGrid = true, LogisticsEnabled = true };
+            var surface = PlanetSurface.Generate(sphere, r.ToSurfaceSettings());
+            var sim = tile < 0 ? new PlanetSimulation(sphere, surface, r) { WiredGrid = true, LogisticsEnabled = true }
+                               : new PlanetSimulation(sphere, surface, r, tile) { WiredGrid = true, LogisticsEnabled = true };
             sim.InstallStarterRulebook();
             if (surveyAll) sim.DebugSurveyAll();
             typeof(PlanetSimulation).GetProperty(nameof(PlanetSimulation.MilestonesReached)).SetValue(sim, 1);
@@ -657,6 +659,66 @@ namespace KardashevAscent.AdvisorTests
             HasRealButton(next);
             StringAssert.Contains("No powered tile has room", next.Text);
             Assert.IsFalse(next.ButtonLabel.StartsWith("Wire tile"), "not ordered twice");
+        }
+
+        // ---- polar night ----
+
+        /// <summary>A buildable tile near a pole of Mars (84 degrees); the sun stays down there for the first months after landing.</summary>
+        const int PolarTile = 381;
+
+        static void BlackOut(PlanetSimulation sim)
+        {
+            sim.Grid.DemandW = 1e9;
+            sim.Grid.Step(0.0, 10.0, 0.0);
+            Assert.IsTrue(NextStepAdvisor.BrownoutNow(sim));
+        }
+
+        [Test]
+        public void InPolarNight_TheBrownoutCardDoesNotAskForSolarPanels()
+        {
+            var sim = NewMars(tile: PolarTile);
+            Assert.IsNull(Terrains.LandingProblem(sim.GetTile(PolarTile).Terrain), "a player can land here");
+            BlackOut(sim);
+            Assert.IsTrue(NextStepAdvisor.PolarNight(sim));
+            var a = Card(sim);
+            Assert.AreEqual(NextStepAdvisor.PolarNightText, a.Text);
+            Assert.IsNull(a.ButtonAction, "no panel button while the sun is down");
+        }
+
+        [Test]
+        public void WhereTheSunRises_TheBrownoutCardIsUnchanged_AlsoAtNight()
+        {
+            var sim = NewMars();
+            for (int h = 0; h < 25; h++)
+            {
+                Assert.IsFalse(NextStepAdvisor.PolarNight(sim), $"hour {h}");
+                sim.Tick(1.0);
+            }
+            BlackOut(sim);
+            Assert.AreNotEqual(NextStepAdvisor.PolarNightText, Card(sim).Text);
+        }
+
+        [Test]
+        public void PolarNight_IsTrueExactlyWhileTheSunNeverRises()
+        {
+            var sim = NewMars(tile: PolarTile);
+            int dark = 0, light = 0;
+            for (int day = 0; day < 340 && light < 20; day++)
+            {
+                bool night = NextStepAdvisor.PolarNight(sim);
+                bool sun = false;
+                for (int h = 0; h < 25; h++)
+                {
+                    sun |= sim.DescribeSky(PolarTile, 0.0, 0.0).SunAltitudeDeg > 0.0;
+                    sim.Tick(sim.DayLengthHours / 25.0);
+                }
+                bool after = NextStepAdvisor.PolarNight(sim);
+                if (night != after) continue;   // the day the season turns
+                Assert.AreEqual(!sun, night, $"day {day}");
+                if (night) dark++; else light++;
+            }
+            Assert.Greater(dark, 100, "months of darkness");
+            Assert.AreEqual(20, light, "then the sun comes back");
         }
     }
 }
