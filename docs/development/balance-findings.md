@@ -498,5 +498,11 @@ Tile 381 (84 degrees) is landed on in polar night. In the replay with 25 h steps
 asked for solar panels all that time. The card now says that the sun doesn't rise at this time of the year (UI-28). That corrects the advice, not the speed: milestone 1 is still at 5,975 h
 and milestone 2 is still not reached by 8,000 h.
 
-Open: for about 1,575 h after the first sunrise the brownout goes on and the card asks for panels, and the colony still doesn't grow. The cause has not been looked into.
+For about 1,575 h after the first sunrise the brownout goes on. Nothing ordered then is built, because the robot network is down in a brownout; the colony waits until its one panel makes
+enough. The card's "Solar" button only opened the panel tool, so in the replay every press did nothing. It now picks a free spot, as the milestone card does. With only that change the card
+ordered 44 panels, which filled the base and blocked everything after (milestone 1 not reached by 8,000 h), so it now stops once the panels on order cover the shortfall with a 30 % margin [rule].
+Milestone 1 at the polar site: 5,950 h (5,975 h before), so this too corrects the advice rather than the speed.
+
+Check at six other sites (tiles 1779, 2336, 2600, 324, 4613, 5643; steps 23, 25 and 27 h): all 18 runs reach milestone 2, as before; 13 at the same hour, 4 earlier (46 to 207 h), 1 later (161 h).
+
 Open question for the game director: should the landing screen warn that the sun is not rising at a site now, or refuse it?

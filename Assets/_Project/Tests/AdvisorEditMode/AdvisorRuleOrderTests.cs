@@ -720,5 +720,31 @@ namespace KardashevAscent.AdvisorTests
             Assert.Greater(dark, 100, "months of darkness");
             Assert.AreEqual(20, light, "then the sun comes back");
         }
+
+        [Test]
+        public void InABrownout_TheCardStopsAskingForPanelsOnceEnoughAreOnOrder()
+        {
+            var sim = NewMars();
+            sim.DebugAddMaterials(5000.0);
+            double each = NextStepAdvisor.PanelDayAverageW(sim, sim.BaseTileId);
+            sim.Grid.DemandW = 2.0 * each;   // with the 30 % margin: three panels
+            typeof(PlanetSimulation).GetProperty(nameof(PlanetSimulation.DemandW)).SetValue(sim, sim.Grid.DemandW);   // the simulation copies it on its next tick
+            sim.Grid.Step(0.0, 1e6, 0.0);
+            Assert.IsTrue(NextStepAdvisor.BrownoutNow(sim));
+            bool pressed = false;
+            NextStepAdvisor.Advice Ask() => NextStepAdvisor.Evaluate(sim, sim.BaseTileId, _ => { }, () => { }, () => { }, () => { }, () => pressed = true, () => { }, _ => { });
+
+            for (int i = 0; i < 3; i++)
+            {
+                var a = Ask();
+                Assert.AreEqual("Solar panel", a.ButtonLabel, $"{i} ordered, need {sim.DemandW:0} W, each {each:0} W: {a.Text}");
+                a.ButtonAction();
+                Assert.IsTrue(pressed, "the button picks a free spot, as on the milestone card");
+                Place(sim, BuildingType.SolarPanel, s => sim.PlacePanel(sim.BaseTileId, s, 0.35, Math.PI));
+            }
+            var enough = Ask();
+            Assert.IsNull(enough.ButtonAction, enough.Text);
+            StringAssert.Contains("3 solar panels are on order", enough.Text);
+        }
     }
 }
