@@ -541,8 +541,27 @@ needs the planet's own map restored first, or a tile number is a different place
 | 0 to 39 degrees | 30 | 30 | 2,675 to 4,700 |
 | 55 to 84 degrees | 6 | 1 (6,575 h) | - |
 
-No sampled site lies between 39 and 55 degrees. At 58 and 62 degrees the colony passes 9 MW in summer and then falls to 5.3 and 2.4 MW in winter while its panels double, so more panels are not the answer there.
+No site in this sample lies between 39 and 55 degrees (see the next section). At 58 and 62 degrees the colony passes 9 MW in summer and then falls to 5.3 and 2.4 MW in winter while its panels double, so more panels are not the answer there.
 
 Tile 1714 on Mars's own map: a short brownout every night kept the demand at about 1.1 MW for 800 h, because the colony only grows after a full day without one, and the card asked for one more panel
 again and again. It now asks for a battery yard (UI-30). Milestone 2 at steps 23, 25 and 27 h: 7,015, 7,000 and 5,049 h before, 5,244, 5,200 and 4,779 h after. The card came up on three of the 36 random
 maps: one reached milestone 2 375 h sooner, and the other two did not change.
+
+## 2026-12-31: how far from the equator a colony can live on the sun
+
+Twelve more random maps with a site between 39 and 60 degrees, one run each at step 25, 8,000 h cap:
+
+| Latitude | Milestone 1 | Milestone 2 |
+| --- | --- | --- |
+| 39 to 44 degrees (5 sites) | 350 to 1,525 h | 4,150 to 5,450 h |
+| 48 to 53 degrees (5 sites) | 375 to 3,575 h | 4,875 to 7,100 h |
+| 58 degrees (1 site) | 3,925 h | 7,750 h |
+| 60 degrees (1 site) | 4,000 h | not reached |
+
+The slowest sites are the ones that reach milestone 1 late (after 2,500 h). That fits a landing at the start of winter, but the season was not checked site by site.
+
+No advice card can close the gap in a dark winter with what the game has. A 100 kW wind turbine in Mars's air (about 1.3 % of the density of its power curve) tops out near 1.3 kW, and a fission reactor makes
+40 kW and opens only after milestone 2, which needs 12.2 MW (about 305 reactors).
+
+Open question for the game director: should the landing panel warn, without blocking, that a site has long dark winters, next to the metal warning it already shows
+(`TileInfoView.ShowLandingWarning`)? Such a line hints at the latitude, which stays hidden until it is measured (UI-11a, CONFIRMED).
