@@ -332,6 +332,14 @@ namespace KardashevAscent.EditorTools
                     Log($"REACH kind={advice.Kind} tile={advice.Tile} chargers={advice.Chargers}");
                     return true;
                 }
+                case "ownmap":
+                {
+                    // ownmap: put the planet's own map back (every new game rolls a random one), so "land N" means the same tile as in tools/advice-replay.
+                    SimulationRunner runner = Runner();
+                    runner?.UseOriginalMap();
+                    Log($"ownmap seed={runner?.TerrainSeed}");
+                    return true;
+                }
                 case "land":
                 {
                     // land: put the lander on the buildable land tile nearest the equator (or on tile N when given).

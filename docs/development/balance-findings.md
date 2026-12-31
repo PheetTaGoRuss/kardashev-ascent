@@ -527,4 +527,22 @@ from rock. Milestone 1 at 322 to 378 h and milestone 2 at 3,864, 4,400 and 4,185
 Sixteen more random landing tiles, one run each at step 25: all reach milestone 2, fifteen between 2,750 and 4,175 h. Tile 1714 takes 7,000 h: it has one cell until milestone 1 (1,775 h) and its nearest likely
 copper is 15 tiles away. Tiles 789 and 426 start in a long polar night like tile 381 and do not reach milestone 2 by 8,000 h.
 
-Not seen yet: these changes played in Unity.
+Played in Unity by cards only, on Mars's own map: tile 4613 reaches milestone 2 at 4,147 h, tile 2511 at 4,895 h.
+
+## 2026-12-31: random maps, latitude, and brownouts between two looks at the card
+
+Every new game rolls a random map, while the replays above all use Mars's own map (seed 1964534311). `tools/advice-replay` now takes `KA_SEED` and prints the site's latitude. In Play mode the dev driver
+needs the planet's own map restored first, or a tile number is a different place.
+
+36 random maps, one random legal tile each, one run at step 25, 8,000 h cap:
+
+| Latitude | Sites | Reach milestone 2 | Hours |
+| --- | --- | --- | --- |
+| 0 to 39 degrees | 30 | 30 | 2,675 to 4,700 |
+| 55 to 84 degrees | 6 | 1 (6,575 h) | - |
+
+No sampled site lies between 39 and 55 degrees. At 58 and 62 degrees the colony passes 9 MW in summer and then falls to 5.3 and 2.4 MW in winter while its panels double, so more panels are not the answer there.
+
+Tile 1714 on Mars's own map: a short brownout every night kept the demand at about 1.1 MW for 800 h, because the colony only grows after a full day without one, and the card asked for one more panel
+again and again. It now asks for a battery yard (UI-30). Milestone 2 at steps 23, 25 and 27 h: 7,015, 7,000 and 5,049 h before, 5,244, 5,200 and 4,779 h after. The card came up on three of the 36 random
+maps: one reached milestone 2 375 h sooner, and the other two did not change.

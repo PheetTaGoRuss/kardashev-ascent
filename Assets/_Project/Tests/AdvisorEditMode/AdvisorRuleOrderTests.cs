@@ -836,5 +836,36 @@ namespace KardashevAscent.AdvisorTests
             var b = SitesShortAdvice.SodiumPlan(sim, sim.BaseTileId, _ => { }, _ => { });
             Assert.IsFalse(b != null && (b.ButtonLabel == "Sodium from rock" || b.Text.Contains("likely spot to survey")), b?.Text);
         }
+
+        // ---- brownouts between two looks at the card ----
+
+        /// <summary>Panels for twice the next milestone, this share of it used, the last brownout this many hours ago.</summary>
+        static PlanetSimulation BlackedOut(double usedShare, double hoursSince)
+        {
+            var sim = NewMars();
+            for (int d = 0; d < 3; d++) sim.Tick(24.0);
+            double target = KardashevAscent.Simulation.Civilization.Kardashev.PowerForMilestone(sim.MilestonesReached + 1, sim.TypeITargetW);
+            sim.Colony.Restore(usedShare * target, hoursSince, 2.0 * target, 0.0, 0.0);
+            typeof(PlanetSimulation).GetProperty(nameof(PlanetSimulation.DayAveragePowerW)).SetValue(sim, usedShare * target);
+            return sim;
+        }
+
+        [Test]
+        public void EnoughPanelsButABrownoutLastNight_AsksForStorage()
+        {
+            var a = NextStepAdvisor.NightlyBrownout(BlackedOut(0.9, 5.0), () => { });
+            Assert.AreEqual("Storage", a?.ButtonLabel);
+            Assert.IsNull(NextStepAdvisor.NightlyBrownout(BlackedOut(0.9, 100.0), () => { }), "no brownout in the last day");
+        }
+
+        [Test]
+        public void NearlyAtTheMilestone_AYardThatCannotBePaid_IsNotAskedFor()
+        {
+            var sim = BlackedOut(0.98, 5.0);
+            Empty(sim, Material.Lithium, Material.Sodium);
+            Assert.IsNull(NextStepAdvisor.NightlyBrownout(sim, () => { }));
+            sim.Materials.Set(Material.Sodium, 500.0);
+            Assert.AreEqual("Storage", NextStepAdvisor.NightlyBrownout(sim, () => { })?.ButtonLabel);
+        }
     }
 }

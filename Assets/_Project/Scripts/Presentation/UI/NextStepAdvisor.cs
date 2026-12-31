@@ -527,7 +527,28 @@ namespace KardashevAscent.Presentation.UI
                 line.Text = line.Text.TrimStart();
                 return line;
             }
-            return PanelsAdvice(sim, home, buildPanels);
+            return NightlyBrownout(sim, showStorage) ?? PanelsAdvice(sim, home, buildPanels);
+        }
+
+        const double NearlyThere = 0.95;   // [rule]
+
+        /// <summary>
+        /// The panels already carry the next milestone, but a brownout in the last planet day keeps the colony from growing (<see cref="KardashevAscent.Simulation.Energy.ColonyDemand"/>): storage is
+        /// what is missing, not another panel. Shown also in the hours without a brownout, when nothing else would tell the player about it.
+        /// </summary>
+        public static Advice NightlyBrownout(IPlanetSimulation sim, Action showStorage)
+        {
+            int n = sim.MilestonesReached;
+            if (n >= 10 || showStorage == null || sim.TimeHours <= 0.0) return null;
+            double target = Kardashev.PowerForMilestone(n + 1, sim.TypeITargetW), day = sim.DayLengthHours > 0.0 ? sim.DayLengthHours : 24.0;
+            if (sim.DemandTargetW < target || sim.DayAveragePowerW >= target || sim.TimeHours < 2.0 * day || sim.HoursSinceBrownout >= day) return null;
+            // nearly there: one more panel tips it, while a yard may wait weeks for its lithium or sodium
+            if (sim.DayAveragePowerW >= NearlyThere * target && !YardPayableSoon(sim, out _, out _)) return null;
+            return new Advice
+            {
+                Text = $"The battery ran empty in the last day, so the colony stops growing. Your panels make enough for milestone {n + 1} (now {Format.Power(sim.DayAveragePowerW)} of {Format.Power(target)}). Build a battery yard.",
+                ButtonLabel = "Storage", ButtonAction = showStorage
+            };
         }
 
         /// <summary>
