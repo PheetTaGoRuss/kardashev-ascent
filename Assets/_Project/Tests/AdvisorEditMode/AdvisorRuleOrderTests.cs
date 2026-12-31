@@ -757,7 +757,7 @@ namespace KardashevAscent.AdvisorTests
             var sim = CellsWithTargets(cells);
             SetCapacity(sim, NextStepAdvisor.NightGoalWh(sim) + sim.BatteryUnitWh);
             sim.SetAutoRefine(RefineProcess.SodiumFromSalt, sodiumTarget);
-            Assert.Less(NextStepAdvisor.MiningTile(sim, sim.BaseTileId, Material.Copper), 0, "no copper is mined");
+            Assert.IsFalse(sim.IsMiningOrdered(sim.BaseTileId, Material.Copper), "no copper is mined");
             return sim;
         }
 
