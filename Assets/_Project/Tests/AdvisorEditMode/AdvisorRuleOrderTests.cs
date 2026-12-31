@@ -12,7 +12,7 @@ namespace KardashevAscent.AdvisorTests
     public class AdvisorRuleOrderTests
     {
         /// <summary>A new landing on the Mars record of Data/Planets/mars.asset, after the first milestone.</summary>
-        static PlanetSimulation NewMars(bool surveyAll = true)
+        static PlanetSimulation NewMars(bool surveyAll = true, int tile = -1)
         {
             var r = new PlanetRecord { id = "mars", displayName = "Mars" };
             r.solar.luminosityW = 3.828e26; r.solar.semiMajorAxisM = 227956038589.6944; r.solar.eccentricity = 0.0935;
@@ -25,7 +25,9 @@ namespace KardashevAscent.AdvisorTests
             r.look.terrainSeed = 1964534311; r.look.water = "none"; r.look.oceanFraction = 0.33;
             r.chemistry.ironMassFraction = 0.32; r.chemistry.ancientWater = true;
             var sphere = HexSphere.Create(24);
-            var sim = new PlanetSimulation(sphere, PlanetSurface.Generate(sphere, r.ToSurfaceSettings()), r) { WiredGrid = true, LogisticsEnabled = true };
+            var surface = PlanetSurface.Generate(sphere, r.ToSurfaceSettings());
+            var sim = tile < 0 ? new PlanetSimulation(sphere, surface, r) { WiredGrid = true, LogisticsEnabled = true }
+                               : new PlanetSimulation(sphere, surface, r, tile) { WiredGrid = true, LogisticsEnabled = true };
             sim.InstallStarterRulebook();
             if (surveyAll) sim.DebugSurveyAll();
             typeof(PlanetSimulation).GetProperty(nameof(PlanetSimulation.MilestonesReached)).SetValue(sim, 1);
@@ -491,6 +493,258 @@ namespace KardashevAscent.AdvisorTests
             Assert.IsNotNull(a);
             Assert.AreNotEqual("Build electrolysis cell", a.ButtonLabel, a.Text);
             StringAssert.StartsWith(NextStepAdvisor.BrownoutText(sim, out _).Substring(0, 12), a.Text);
+        }
+
+        // ---- the forward sodium backlog (r28) ----
+
+        /// <summary>No lithium, a workshop, this many cells with the targets those cells need already set (so only the backlog rule is left).</summary>
+        static PlanetSimulation CellsWithTargets(int cells)
+        {
+            var sim = NoLithium();
+            for (int i = 0; i < 9; i++) sim.DebugAddRobot(KardashevAscent.Simulation.Robots.RobotKind.General);   // robots are not what is short here
+            for (int i = 0; i < cells; i++) { sim.DebugAddMaterials(20000.0); BuildCellAnywhere(sim); }
+            Assert.AreEqual(cells, sim.RefineryCount(RefineryKind.Electrolyser));
+            int extras = Math.Min(cells - 1, SitesShortAdvice.PlanExtraCells);
+            sim.SetAutoRefine(RefineProcess.SodiumFromSalt, Math.Min(2000.0, 200.0 * (1 + extras)));
+            sim.SetStockTarget(sim.BaseTileId, Material.Salt, 600.0 * (1 + extras));
+            Empty(sim, Material.Lithium, Material.Sodium, Material.Salt);
+            return sim;
+        }
+
+        static void BuildCellAnywhere(PlanetSimulation sim)
+        {
+            int home = sim.BaseTileId;
+            bool TryCell(out int cell)
+            {
+                for (cell = 0; cell < sim.SlotCount(home); cell++)
+                    if (sim.RefineryBlocker(BuildingType.Electrolyser, home, cell) == null && sim.PlaceRefinery(BuildingType.Electrolyser, home, cell)) return true;
+                return false;
+            }
+            if (!TryCell(out int slot))
+            {
+                for (int ws = 0; ws < sim.SlotCount(home); ws++)
+                {
+                    if (!sim.CanPlace(BuildingType.Workshop, home, ws) || !sim.PlaceWorkshop(home, ws)) continue;
+                    Run(sim, () => !sim.IsUnderConstruction(home, ws));
+                    sim.PlaceBuildingWire(home, ws);
+                    if (TryCell(out slot)) break;
+                }
+                Assert.Less(slot, sim.SlotCount(home), "a cell placed");
+            }
+            int c = slot;
+            Run(sim, () => !sim.IsUnderConstruction(home, c));
+            sim.PlaceBuildingWire(home, c);
+        }
+
+        [Test]
+        public void TwoCellsAndNoWaitingSite_ButAShortNight_AsksForAnotherCell()
+        {
+            var sim = CellsWithTargets(2);
+            Assert.AreEqual(0.0, SitesShortAdvice.SodiumBacklog(sim).NeedKg, 1e-6, "no site waits");
+            Assert.Greater(NextStepAdvisor.NightGoalWh(sim), sim.BatteryCapacityWh + 4 * sim.BatteryUnitWh);
+            Assert.Greater(SitesShortAdvice.ForwardBacklogDays(sim, out _), SitesShortAdvice.BacklogDays);
+            var a = Card(sim);
+            TestContext.WriteLine($"{a?.Text} [{a?.ButtonLabel}]");
+            StringAssert.Contains("Sodium backlog", a.Text);
+            Assert.IsNotNull(a.ButtonAction, a.Text);
+        }
+
+        [Test]
+        public void ANightAlreadyCovered_AsksForNoExtraCell()
+        {
+            var sim = CellsWithTargets(2);
+            while (sim.BatteryCapacityWh < NextStepAdvisor.NightGoalWh(sim)) sim.Grid.Battery.AddCapacity(sim.BatteryUnitWh);
+            Assert.AreEqual(0.0, SitesShortAdvice.ForwardBacklogDays(sim, out int yards));
+            Assert.AreEqual(0, yards);
+            var a = Card(sim);
+            StringAssert.DoesNotContain("Sodium backlog", a?.Text ?? "");
+        }
+
+        [Test]
+        public void SixExtraCells_AskForNoMore()
+        {
+            var sim = CellsWithTargets(1 + SitesShortAdvice.PlanExtraCells);
+            var a = Card(sim);
+            TestContext.WriteLine(a?.Text);
+            StringAssert.DoesNotContain("Sodium backlog", a?.Text ?? "");
+        }
+
+        /// <summary>A full base with one finished plain wire to a neighbouring tile, whose line was too thin for its panels over the last day.</summary>
+        static PlanetSimulation ThinLineColony(out int far)
+        {
+            var sim = NewMars();
+            FillTheBase(sim);
+            int home = sim.BaseTileId;
+            far = sim.Sphere.Neighbors[home].First(n => sim.GetTile(n).IsBuildableLand && sim.PlaceWire(home, n, false));
+            int to = far;
+            Run(sim, () => sim.IsPowered(to) && sim.BatteryCapacityWh >= NextStepAdvisor.NightGoalWh(sim));
+            sim.WireAllBuildings();
+            sim.DebugAddMaterials(5000.0);
+            void Set(string name, object value) => typeof(PlanetSimulation).GetProperty(name).SetValue(sim, value);
+            Set(nameof(PlanetSimulation.ThinLinesShare), 0.4); Set(nameof(PlanetSimulation.ThinLinesMeanW), 20e6); Set(nameof(PlanetSimulation.ThinLinesTile), far);
+            Assert.Less(sim.DemandTargetW, KardashevAscent.Simulation.Civilization.Kardashev.PowerForMilestone(2, sim.TypeITargetW), "milestone 2 is still ahead");
+            return sim;
+        }
+
+        [Test]
+        public void ALineTooThinForItsPanels_IsUpgraded_BeforeMorePanels()
+        {
+            var sim = ThinLineColony(out int far);
+            var a = Card(sim);
+            HasRealButton(a);
+            Assert.AreEqual("Upgrade line", a.ButtonLabel, a.Text);
+            a.ButtonAction();
+            Assert.IsNull(a.Result);
+            Assert.IsTrue(sim.WireLinks().Any(w => w.HighVoltage && (w.From == far || w.To == far)), "the high-voltage line is ordered");
+            var next = Card(sim);
+            StringAssert.Contains("high-voltage line is being built", next.Text);
+            Assert.AreNotEqual("Upgrade line", next.ButtonLabel, "it is not ordered twice");
+        }
+
+        [Test]
+        public void ALineWithRoomToSpare_IsNotUpgraded()
+        {
+            var sim = ThinLineColony(out _);
+            typeof(PlanetSimulation).GetProperty(nameof(PlanetSimulation.ThinLinesShare)).SetValue(sim, PlanetSimulation.ThinLinesWarnShare);
+            Assert.AreNotEqual("Upgrade line", Card(sim)?.ButtonLabel);
+        }
+
+        [Test]
+        public void ThinLineWithNoSlotForThePost_TakesDownOnePanel_Once()
+        {
+            var sim = ThinLineColony(out int far);
+            sim.DebugAddMaterials(200000.0);
+            for (int s = 0; s < sim.SlotCount(far); s++)
+                if (sim.GetBuilding(far, s) == BuildingType.None && sim.CanPlace(BuildingType.SolarPanel, far, s)) sim.PlacePanel(far, s, 0.0, 0.0);
+            int home = sim.BaseTileId;
+            for (int s = 0; s < sim.SlotCount(home); s++)
+                if (sim.GetBuilding(home, s) == BuildingType.None && sim.CanPlace(BuildingType.SolarPanel, home, s)) sim.PlacePanel(home, s, 0.0, 0.0);
+            var a = ThinLineStep.Step(sim, _ => { });
+            HasRealButton(a);
+            Assert.AreEqual("Take down 1 panel", a.ButtonLabel, a.Text);
+            int Standing() => new[] { home, far }.Sum(t => Enumerable.Range(0, sim.SlotCount(t)).Count(s => sim.GetBuilding(t, s) == BuildingType.SolarPanel && !sim.IsSalvageOrdered(t, s)));
+            int before = Standing();
+            a.ButtonAction();
+            Assert.AreEqual(before - 1, Standing(), "one panel is taken down (at once when a robot stands there) or ordered down");
+            Assert.AreNotEqual("Take down 1 panel", ThinLineStep.Step(sim, _ => { })?.ButtonLabel, "one panel is enough");
+        }
+
+        [Test]
+        public void WhileAluminiumIsOnItsWay_TheCopperStepStillOffersASurvey()
+        {
+            var sim = NewMars(surveyAll: false);
+            BuildWorkshop(sim);
+            Place(sim, BuildingType.AluminaPlant, s => sim.PlaceRefinery(BuildingType.AluminaPlant, sim.BaseTileId, s));
+            var a = SitesShortAdvice.CopperStep(sim, sim.BaseTileId, 10.0, _ => { }, null, null);
+            HasRealButton(a);
+            StringAssert.Contains("is being built: wait", a.Text);
+            StringAssert.Contains("Meanwhile look for copper to mine", a.Text);
+        }
+
+        [Test]
+        public void ACellLineWaitingForCopper_OffersTheCopperStep()
+        {
+            var sim = CellsWithTargets(2);
+            int home = sim.BaseTileId;
+            // panels only (FillTheBase puts yards first, and then the night is covered and no cell is asked for)
+            for (int s = 0; s < sim.SlotCount(home); s++)
+                if (sim.GetBuilding(home, s) == BuildingType.None && sim.CanPlace(BuildingType.SolarPanel, home, s)) sim.PlacePanel(home, s, 0.0, 0.0);
+            var a = SitesShortAdvice.SodiumPlan(sim, home, _ => { }, _ => { });
+            HasRealButton(a);
+            StringAssert.StartsWith("Wire tile", a.ButtonLabel, a.Text);
+            Empty(sim, Material.Copper, Material.Aluminium);
+            a.ButtonAction();
+            Assert.IsTrue(sim.WireLinks().Any(w => !w.Built), "the line is ordered and unpaid");
+            var next = SitesShortAdvice.SodiumPlan(sim, home, _ => { }, _ => { });
+            HasRealButton(next);
+            StringAssert.Contains("No powered tile has room", next.Text);
+            Assert.IsFalse(next.ButtonLabel.StartsWith("Wire tile"), "not ordered twice");
+        }
+
+        // ---- polar night ----
+
+        /// <summary>A buildable tile near a pole of Mars (84 degrees); the sun stays down there for the first months after landing.</summary>
+        const int PolarTile = 381;
+
+        static void BlackOut(PlanetSimulation sim)
+        {
+            sim.Grid.DemandW = 1e9;
+            sim.Grid.Step(0.0, 10.0, 0.0);
+            Assert.IsTrue(NextStepAdvisor.BrownoutNow(sim));
+        }
+
+        [Test]
+        public void InPolarNight_TheBrownoutCardDoesNotAskForSolarPanels()
+        {
+            var sim = NewMars(tile: PolarTile);
+            Assert.IsNull(Terrains.LandingProblem(sim.GetTile(PolarTile).Terrain), "a player can land here");
+            BlackOut(sim);
+            Assert.IsTrue(NextStepAdvisor.PolarNight(sim));
+            var a = Card(sim);
+            Assert.AreEqual(NextStepAdvisor.PolarNightText, a.Text);
+            Assert.IsNull(a.ButtonAction, "no panel button while the sun is down");
+        }
+
+        [Test]
+        public void WhereTheSunRises_TheBrownoutCardIsUnchanged_AlsoAtNight()
+        {
+            var sim = NewMars();
+            for (int h = 0; h < 25; h++)
+            {
+                Assert.IsFalse(NextStepAdvisor.PolarNight(sim), $"hour {h}");
+                sim.Tick(1.0);
+            }
+            BlackOut(sim);
+            Assert.AreNotEqual(NextStepAdvisor.PolarNightText, Card(sim).Text);
+        }
+
+        [Test]
+        public void PolarNight_IsTrueExactlyWhileTheSunNeverRises()
+        {
+            var sim = NewMars(tile: PolarTile);
+            int dark = 0, light = 0;
+            for (int day = 0; day < 340 && light < 20; day++)
+            {
+                bool night = NextStepAdvisor.PolarNight(sim);
+                bool sun = false;
+                for (int h = 0; h < 25; h++)
+                {
+                    sun |= sim.DescribeSky(PolarTile, 0.0, 0.0).SunAltitudeDeg > 0.0;
+                    sim.Tick(sim.DayLengthHours / 25.0);
+                }
+                bool after = NextStepAdvisor.PolarNight(sim);
+                if (night != after) continue;   // the day the season turns
+                Assert.AreEqual(!sun, night, $"day {day}");
+                if (night) dark++; else light++;
+            }
+            Assert.Greater(dark, 100, "months of darkness");
+            Assert.AreEqual(20, light, "then the sun comes back");
+        }
+
+        [Test]
+        public void InABrownout_TheCardStopsAskingForPanelsOnceEnoughAreOnOrder()
+        {
+            var sim = NewMars();
+            sim.DebugAddMaterials(5000.0);
+            double each = NextStepAdvisor.PanelDayAverageW(sim, sim.BaseTileId);
+            sim.Grid.DemandW = 2.0 * each;   // with the 30 % margin: three panels
+            typeof(PlanetSimulation).GetProperty(nameof(PlanetSimulation.DemandW)).SetValue(sim, sim.Grid.DemandW);   // the simulation copies it on its next tick
+            sim.Grid.Step(0.0, 1e6, 0.0);
+            Assert.IsTrue(NextStepAdvisor.BrownoutNow(sim));
+            bool pressed = false;
+            NextStepAdvisor.Advice Ask() => NextStepAdvisor.Evaluate(sim, sim.BaseTileId, _ => { }, () => { }, () => { }, () => { }, () => pressed = true, () => { }, _ => { });
+
+            for (int i = 0; i < 3; i++)
+            {
+                var a = Ask();
+                Assert.AreEqual("Solar panel", a.ButtonLabel, $"{i} ordered, need {sim.DemandW:0} W, each {each:0} W: {a.Text}");
+                a.ButtonAction();
+                Assert.IsTrue(pressed, "the button picks a free spot, as on the milestone card");
+                Place(sim, BuildingType.SolarPanel, s => sim.PlacePanel(sim.BaseTileId, s, 0.35, Math.PI));
+            }
+            var enough = Ask();
+            Assert.IsNull(enough.ButtonAction, enough.Text);
+            StringAssert.Contains("3 solar panels are on order", enough.Text);
         }
     }
 }

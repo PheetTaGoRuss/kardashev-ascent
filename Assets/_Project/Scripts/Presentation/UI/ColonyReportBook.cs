@@ -307,8 +307,8 @@ namespace KardashevAscent.Presentation.UI
                 string text = NextStepAdvisor.BrownoutText(sim, out bool storage);
                 list.Add(new Problem
                 {
-                    Text = text, ButtonLabel = storage ? "Storage" : "Solar",
-                    Go = () => { PanelPlacer placer = FindFirstObjectByType<PanelPlacer>(); if (placer != null) placer.Mode = storage ? BuildMode.Battery : BuildMode.SolarPanel; },
+                    Text = text, ButtonLabel = storage ? "Storage" : text == NextStepAdvisor.PolarNightText ? null : "Solar",
+                    Go = text == NextStepAdvisor.PolarNightText ? null : (Action)(() => { PanelPlacer placer = FindFirstObjectByType<PanelPlacer>(); if (placer != null) placer.Mode = storage ? BuildMode.Battery : BuildMode.SolarPanel; }),
                 });
             }
             var unwired = new List<(int Tile, int Slot, BuildingType Type)>(sim.UnwiredBuildings());

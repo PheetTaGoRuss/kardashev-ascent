@@ -1,10 +1,12 @@
 using KardashevAscent.Simulation.Energy;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using KardashevAscent.Simulation.Civilization;
 using KardashevAscent.Simulation.Game;
 using KardashevAscent.Simulation.Resources;
 using KardashevAscent.Simulation.Robots;
+using KardashevAscent.Simulation.Solar;
 
 namespace KardashevAscent.Presentation.UI
 {
@@ -43,6 +45,7 @@ namespace KardashevAscent.Presentation.UI
         //  2. A building is unwired and can be wired here: Wire (outranks the milestone card).
         //  3. Milestone card:
         //     3a. battery capacity under a night at the target x 1.15: batteries (waiting yard sites and their sodium route, else a yard or its material);
+        //     3a'. else, with demand short of the target, a power line too thin for its panels (ThinLineStep): its high-voltage upgrade, its copper, or one slot for its post;
         //     3b. else a brownout within the last day: Storage;
         //     3c. demand short of the target and 3a/3b gave nothing: panels: no powered slot takes one = a power line to a tile with room (and its copper),
         //         else their material's step, else Solar panel (only with a real spot);
@@ -270,6 +273,12 @@ namespace KardashevAscent.Presentation.UI
             Action action = null;
             if (NightStep(sim, head, other, showStorage, selectTile, out supply) is Advice night)
                 return night;
+            if (sim.DemandTargetW < target && ThinLineStep.Step(sim, selectTile) is Advice thin)
+            {
+                thin.Text = head + thin.Text;
+                if (thin.ButtonAction == null && other != null && !other.MorePanels) { thin.ButtonLabel = other.ButtonLabel; thin.ButtonAction = other.ButtonAction; thin.Text += "\n" + other.Text; }
+                return thin;
+            }
             if (sim.HoursSinceBrownout < day && supply == null && showStorage != null && CanBuildNow(sim, BuildingType.Battery))
             {
                 step = "A brownout in the last day stops the colony growing: build battery yards.";
@@ -437,7 +446,7 @@ namespace KardashevAscent.Presentation.UI
                                     Action buildPanels, Action showWorkshop, Action<BuildingType> showBuild, out bool afterStall)
         {
             afterStall = false;
-            Advice dark = BrownoutAdvice(sim, showStorage, showSolar);
+            Advice dark = BrownoutAdvice(sim, showStorage, buildPanels ?? showSolar, buildPanels != null ? "Solar panel" : "Solar");
             if (dark != null)
                 return dark;
             int home = sim.BaseTileId;
@@ -1063,6 +1072,9 @@ namespace KardashevAscent.Presentation.UI
         /// </summary>
         public static string BrownoutText(IPlanetSimulation sim, out bool storage)
         {
+            storage = false;
+            if (PolarNight(sim))
+                return PolarNightText;
             DayFlow(sim, out double made, out double need);
             storage = made > need && made > 0.0;
             return storage
@@ -1070,13 +1082,61 @@ namespace KardashevAscent.Presentation.UI
                 : "Brownout: the colony needs more power than it makes. Build solar panels.";
         }
 
-        static Advice BrownoutAdvice(IPlanetSimulation sim, Action showStorage, Action showSolar)
+        public const string PolarNightText = "Brownout: the sun doesn't rise here at this time of the year, so more solar panels would make nothing. "
+                                             + "Speed up time until it comes back, or start a new colony where it rises.";
+
+        /// <summary>
+        /// The sun stays below the horizon all day on every tile of the colony that holds a building (<see cref="SunPath.DaylightFraction"/> = 0). It says only what the player can see:
+        /// not the latitude, which stays hidden until it is measured. False on a tidally locked planet, which has no days.
+        /// </summary>
+        public static bool PolarNight(IPlanetSimulation sim)
+        {
+            if (sim.BaseTileId < 0 || !NoSunrise(sim, sim.BaseTileId))
+                return false;
+            var seen = new HashSet<int> { sim.BaseTileId };
+            foreach (var b in sim.WireableBuildings())
+                if (seen.Add(b.Tile) && !NoSunrise(sim, b.Tile))
+                    return false;
+            return true;
+        }
+
+        static bool NoSunrise(IPlanetSimulation sim, int tile)
+        {
+            const double rad = Math.PI / 180.0;
+            SkyReport sky = sim.DescribeSky(tile, 0.0, 0.0);
+            return sky.Valid && !sky.TidallyLocked && SunPath.DaylightFraction(sky.LatitudeDeg * rad, sky.DeclinationDeg * rad) <= 0.0;
+        }
+
+        static Advice BrownoutAdvice(IPlanetSimulation sim, Action showStorage, Action showSolar, string solarLabel)
         {
             if (!BrownoutNow(sim))
                 return null;
             string text = BrownoutText(sim, out bool storage);
-            Action act = storage ? showStorage : showSolar;
-            return new Advice { Text = text, ButtonLabel = act != null ? (storage ? "Storage" : "Solar") : null, ButtonAction = act };
+            if (!storage && text != PolarNightText && PanelsOnOrderCover(sim, out int ordered))
+                return new Advice { Text = $"Brownout: the colony needs more power than it makes. {ordered} solar panel{(ordered == 1 ? " is" : "s are")} on order, enough to cover it. "
+                                           + "Robots take no orders while the power is out: speed up time until there is enough sun." };
+            Action act = storage ? showStorage : text == PolarNightText ? null : showSolar;
+            return new Advice { Text = text, ButtonLabel = act != null ? (storage ? "Storage" : solarLabel) : null, ButtonAction = act };
+        }
+
+        /// <summary>Margin on the panels ordered against a brownout: the 30 % the landing setup's Skip button uses (KI-36) [rule].</summary>
+        const double BrownoutPanelMargin = 1.3;
+
+        /// <summary>The panels still being built make up for what the last day lacked, by their yearly average. More would only use up the free slots: the robot network is down in a brownout.</summary>
+        static bool PanelsOnOrderCover(IPlanetSimulation sim, out int ordered)
+        {
+            ordered = 0;
+            double watts = 0.0;
+            foreach (BuildingRecord b in sim.CaptureState().Buildings)
+                if (b.Type == BuildingType.SolarPanel && b.UnderConstruction)
+                {
+                    ordered++;
+                    watts += PanelDayAverageW(sim, b.Tile);
+                }
+            if (ordered == 0)
+                return false;
+            DayFlow(sim, out double made, out double need);
+            return watts >= BrownoutPanelMargin * Math.Max(0.0, Math.Max(need, sim.DemandW) - made);
         }
 
         /// <summary>The History average of power made and needed over the last day, W (0 when nothing is recorded).</summary>

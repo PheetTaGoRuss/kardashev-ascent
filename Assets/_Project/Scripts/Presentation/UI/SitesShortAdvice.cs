@@ -183,10 +183,13 @@ namespace KardashevAscent.Presentation.UI
             double alNeed = shortKg * StandIns.AluminiumPerCopperKg;
             if (proceed != null && alNeed > 0.0 && sim.Materials[Material.Aluminium] - RefineryReserve.AluminiumKg(sim) >= alNeed - 1e-9)
                 return new NextStepAdvisor.Advice { Text = $" Aluminium in stock covers it ({NextStepAdvisor.MassText(alNeed)}): order it, the site takes aluminium.", ButtonLabel = proceedLabel, ButtonAction = proceed };
-            if (wait != null) return wait;
-            // (e) survey
+            // (e) survey: also while a batch runs (a few kg of aluminium a day), as long as no copper is being mined
             var look = new NextStepAdvisor.Advice { Text = "" };
-            SurveyStep(sim, home, Material.Copper, "copper", select, look, new Far());
+            if (wait == null || (wait.ButtonAction == null && NextStepAdvisor.MiningTile(sim, home, Material.Copper) < 0))
+                SurveyStep(sim, home, Material.Copper, "copper", select, look, new Far());
+            if (wait != null)
+                return look.ButtonAction != null && look.ButtonLabel != "Guide"
+                    ? new NextStepAdvisor.Advice { Text = wait.Text + " Meanwhile look for copper to mine." + look.Text, ButtonLabel = look.ButtonLabel, ButtonAction = look.ButtonAction } : wait;
             return look.ButtonAction != null && look.ButtonLabel != "Guide" ? look : Recover(sim, home);
         }
 
@@ -1233,6 +1236,33 @@ namespace KardashevAscent.Presentation.UI
         }
 
         /// <summary>
+        /// The sodium backlog looking forward (r28): what the waiting sites owe, plus the sodium of the battery yards still missing for the night the card names
+        /// (<see cref="NextStepAdvisor.NightGoalWh"/>, less the capacity built and on order), minus the stock, over the cells' rate. Out: the yards still missing.
+        /// The waiting sites alone never passed <see cref="BacklogDays"/> with two cells, so no third was asked for while the night stayed short.
+        /// </summary>
+        public static double ForwardBacklogDays(IPlanetSimulation sim, out int missingYards)
+        {
+            missingYards = 0;
+            BacklogInfo b = SodiumBacklog(sim);
+            int sites = BuildingsUnderConstruction(sim, BuildingType.Battery);
+            double unit = sim.BatteryUnitWh;
+            double shortWh = NextStepAdvisor.NightGoalWh(sim) - sim.BatteryCapacityWh - sites * unit;
+            if (unit > 0.0 && shortWh > 0.0) missingYards = (int)Math.Ceiling(shortWh / unit);
+            double yardNa = (sim.BuildBill(BuildingType.Battery)?[Material.Lithium] ?? 0.0) * StandIns.SodiumPerLithiumKg;
+            double kg = b.NeedKg + missingYards * yardNa - b.HaveKg;
+            double rate = b.KgPerHourPerCell * b.Cells;
+            return kg <= 1e-9 ? 0.0 : rate > 0.0 ? kg / rate / 24.0 : double.PositiveInfinity;
+        }
+
+        static int BuildingsUnderConstruction(IPlanetSimulation sim, BuildingType type)
+        {
+            int n = 0;
+            foreach (BuildingRecord r in sim.CaptureState().Buildings)
+                if (r.Type == type && r.UnderConstruction) n++;
+            return n;
+        }
+
+        /// <summary>
         /// The sodium plan where batteries need the stand-in (lithium out of reach), as the replay bot plays it (BalanceBot.cs SodiumRule, lines ~631-674): a Workshop and electrolysis cell at home
         /// as soon as sodium is unlocked; then auto-refine sodium from salt to keep <see cref="PlanSodiumKg"/>, and a salt stock of <see cref="PlanSaltKg"/> at the base; then, while the backlog
         /// tops <see cref="BacklogDays"/> and fewer than <see cref="PlanExtraCells"/> extras stand, one more Workshop and cell, each extra raising the sodium target by 200 kg (to 2,000) and the salt
@@ -1288,10 +1318,10 @@ namespace KardashevAscent.Presentation.UI
                     else if (salt == SaltState.Unsurveyed && SaltSurvey(sim, home, select) is NextStepAdvisor.Advice look && look.ButtonAction != null)
                         card = new NextStepAdvisor.Advice { Text = "No lithium in reach: batteries run on sodium." + look.Text, ButtonLabel = look.ButtonLabel, ButtonAction = look.ButtonAction };
                 }
-                else if (cells - 1 < PlanExtraCells && SodiumBacklog(sim) is BacklogInfo b && b.Days > BacklogDays)
+                else if (cells - 1 < PlanExtraCells && ForwardBacklogDays(sim, out int yards) is double backlog && backlog > BacklogDays)
                 {
-                    string days = b.Days > 999.0 ? ">999" : b.Days.ToString("0");
-                    string head = $"Sodium backlog: {days} days with {cells} cell{(cells == 1 ? "" : "s")}.";
+                    string days = backlog > 999.0 ? ">999" : backlog.ToString("0");
+                    string head = $"Sodium backlog: {days} days with {cells} cell{(cells == 1 ? "" : "s")}" + (yards > 0 ? $", {yards} battery yard{(yards == 1 ? "" : "s")} still to build for the night." : ".");
                     var more = new NextStepAdvisor.Advice { Text = head };
                     if (WorkshopWithoutCell(sim, out int wt, out int ws) && CellSlotNextTo(sim, wt, ws) >= 0)
                     {
@@ -1309,6 +1339,13 @@ namespace KardashevAscent.Presentation.UI
                         if (wire == null) return null;
                         more.Text += " No powered tile has room for another Workshop and cell. " + wire.Line;
                         more.ButtonLabel = wire.Label; more.ButtonAction = wire.Action;
+                        // the line is ordered but waits for copper: the copper step is what moves it
+                        double owed = LineCopperShortKg(sim);
+                        if (more.ButtonAction == null && owed > 1e-9 && CopperStep(sim, home, owed, select, null, null) is NextStepAdvisor.Advice metal)
+                        {
+                            more.Text += metal.Text;
+                            more.ButtonLabel = metal.ButtonLabel; more.ButtonAction = metal.ButtonAction;
+                        }
                     }
                     card = more;
                 }
@@ -1468,6 +1505,15 @@ namespace KardashevAscent.Presentation.UI
                 if (first == null && plan.Label != null) first = plan;
             }
             return first;
+        }
+
+        /// <summary>Copper the power lines being built still owe beyond the stock, kg.</summary>
+        static double LineCopperShortKg(IPlanetSimulation sim)
+        {
+            double owed = 0.0;
+            foreach (BuildingRecord r in sim.CaptureState().Buildings)
+                if (r.Type == BuildingType.PowerLine && r.UnderConstruction) owed += sim.ConstructionRemainingAt(r.Tile, r.Slot)[Material.Copper];
+            return Math.Max(0.0, owed - sim.Materials[Material.Copper]);
         }
 
         static bool NextToGrid(IPlanetSimulation sim, int tile)
