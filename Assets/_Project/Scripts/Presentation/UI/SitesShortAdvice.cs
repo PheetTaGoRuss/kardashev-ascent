@@ -157,7 +157,9 @@ namespace KardashevAscent.Presentation.UI
                         return new NextStepAdvisor.Advice { Text = $" The {what} comes first. {other.Text}", ButtonLabel = other.ButtonLabel, ButtonAction = other.ButtonAction };
                 }
             }
-            // (c) queue a batch
+            // (c) standing orders when no copper is mined, else queue a batch
+            else if (NextStepAdvisor.MiningTile(sim, home, Material.Copper) < 0 && KeepAluminium(sim) is NextStepAdvisor.Advice keep)
+                return keep;
             else
             {
                 foreach (Material output in new[] { Material.Aluminium, Material.Alumina })
@@ -194,6 +196,23 @@ namespace KardashevAscent.Presentation.UI
         }
 
         const double LongWaitDays = 10.0;   // [rule]
+
+        /// <summary>The standing orders of a colony that lives on aluminium, kg (BalanceBot: <c>SetAutoRefine(AluminaFromRock, 80 per plant)</c>, <c>SetAutoRefine(Aluminium, 400)</c>) [rule].</summary>
+        public const double KeepAluminiumKg = 400.0, KeepAluminaKgPerPlant = 80.0;
+
+        /// <summary>One button for both standing orders, so every free cell makes aluminium instead of one ordered batch at a time. Null once both are set.</summary>
+        static NextStepAdvisor.Advice KeepAluminium(IPlanetSimulation sim)
+        {
+            double alumina = KeepAluminaKgPerPlant * Math.Max(1, sim.RefineryCount(PlanetSimulation.KindOf(BuildingType.AluminaPlant)));
+            if (sim.AutoRefineTarget(RefineProcess.SodiumFromSalt) > 0.0 && ForwardBacklogDays(sim, out _) > 0.0) return null;   // the batteries' sodium first: both come from the same cells
+            if (sim.AutoRefineTarget(RefineProcess.Aluminium) >= KeepAluminiumKg - 1e-9 && sim.AutoRefineTarget(RefineProcess.AluminaFromRock) >= alumina - 1e-9) return null;
+            return new NextStepAdvisor.Advice
+            {
+                Text = $" Make aluminium instead: keep {NextStepAdvisor.MassText(KeepAluminiumKg)} of it and {NextStepAdvisor.MassText(alumina)} of alumina in stock, so the refineries run on their own.",
+                ButtonLabel = "Keep aluminium",
+                ButtonAction = () => { sim.SetAutoRefine(RefineProcess.AluminaFromRock, alumina); sim.SetAutoRefine(RefineProcess.Aluminium, KeepAluminiumKg); }
+            };
+        }
 
         static NextStepAdvisor.Advice SecondRefinery(IPlanetSimulation sim, int home)
         {
@@ -1254,6 +1273,18 @@ namespace KardashevAscent.Presentation.UI
             return kg <= 1e-9 ? 0.0 : rate > 0.0 ? kg / rate / 24.0 : double.PositiveInfinity;
         }
 
+        /// <summary>
+        /// The sodium worth keeping, kg: what the waiting sites owe, the yards still missing for the night and one yard to spare, rounded up to whole 200 kg steps and never below
+        /// <see cref="PlanSodiumKg"/> [rule]. The cells that make sodium also make aluminium, so a target far above this holds back a colony that lives on aluminium.
+        /// </summary>
+        public static double SodiumWorthKeepingKg(IPlanetSimulation sim)
+        {
+            ForwardBacklogDays(sim, out int yards);
+            double yardNa = (sim.BuildBill(BuildingType.Battery)?[Material.Lithium] ?? 0.0) * StandIns.SodiumPerLithiumKg;
+            double kg = SodiumBacklog(sim).NeedKg + (yards + 1) * yardNa;
+            return Math.Max(PlanSodiumKg, Math.Ceiling(kg / PlanSodiumKg - 1e-9) * PlanSodiumKg);
+        }
+
         static int BuildingsUnderConstruction(IPlanetSimulation sim, BuildingType type)
         {
             int n = 0;
@@ -1294,8 +1325,17 @@ namespace KardashevAscent.Presentation.UI
             else
             {
                 int extras = Math.Min(cells - 1, PlanExtraCells);
-                double wantNa = Math.Min(PlanSodiumMaxKg, PlanSodiumKg * (1 + extras)), wantSalt = PlanSaltKg * (1 + extras);
-                if (sim.AutoRefineTarget(RefineProcess.SodiumFromSalt) < wantNa - 1e-9)
+                double planNa = Math.Min(PlanSodiumMaxKg, PlanSodiumKg * (1 + extras)), wantSalt = PlanSaltKg * (1 + extras);
+                double keeps = sim.AutoRefineTarget(RefineProcess.SodiumFromSalt);
+                bool livesOnAluminium = NextStepAdvisor.MiningTile(sim, home, Material.Copper) < 0;
+                double wantNa = livesOnAluminium ? Math.Min(planNa, SodiumWorthKeepingKg(sim)) : planNa;
+                if (livesOnAluminium && keeps > wantNa + 1e-9 && sim.Materials[Material.Sodium] >= wantNa)
+                    card = new NextStepAdvisor.Advice
+                    {
+                        Text = $"{NextStepAdvisor.MassText(sim.Materials[Material.Sodium])} of sodium is enough for the batteries still to build. Keep {NextStepAdvisor.MassText(wantNa)} instead of {NextStepAdvisor.MassText(keeps)}, so the cells make aluminium.",
+                        ButtonLabel = "Keep less sodium", ButtonAction = () => sim.SetAutoRefine(RefineProcess.SodiumFromSalt, wantNa)
+                    };
+                else if (keeps < wantNa - 1e-9)
                     card = new NextStepAdvisor.Advice
                     {
                         Text = $"No lithium in reach: keep {NextStepAdvisor.MassText(wantNa)} of sodium in stock so the cell{(cells == 1 ? "" : "s")} run{(cells == 1 ? "s" : "")} on their own.",

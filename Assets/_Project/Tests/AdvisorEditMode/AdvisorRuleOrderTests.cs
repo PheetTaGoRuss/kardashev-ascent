@@ -746,5 +746,71 @@ namespace KardashevAscent.AdvisorTests
             Assert.IsNull(enough.ButtonAction, enough.Text);
             StringAssert.Contains("3 solar panels are on order", enough.Text);
         }
+
+        // ---- sodium and aluminium share the cells ----
+
+        static void SetCapacity(PlanetSimulation sim, double wh) => sim.Grid.Battery.GetType().GetProperty("CapacityWh").SetValue(sim.Grid.Battery, wh);
+
+        /// <summary>Lithium and copper out of reach, this many cells, the night covered: nothing more needs sodium.</summary>
+        static PlanetSimulation NightCovered(double sodiumTarget, int cells = 7)
+        {
+            var sim = CellsWithTargets(cells);
+            SetCapacity(sim, NextStepAdvisor.NightGoalWh(sim) + sim.BatteryUnitWh);
+            sim.SetAutoRefine(RefineProcess.SodiumFromSalt, sodiumTarget);
+            Assert.Less(NextStepAdvisor.MiningTile(sim, sim.BaseTileId, Material.Copper), 0, "no copper is mined");
+            return sim;
+        }
+
+        [Test]
+        public void WithTheBatteriesBuilt_TheCardLowersTheSodiumTarget()
+        {
+            var sim = NightCovered(1400.0);
+            sim.Materials.Set(Material.Sodium, 900.0);
+            double worth = SitesShortAdvice.SodiumWorthKeepingKg(sim);
+            Assert.Less(worth, 900.0);
+            var a = SitesShortAdvice.SodiumPlan(sim, sim.BaseTileId, _ => { }, _ => { });
+            Assert.AreEqual("Keep less sodium", a.ButtonLabel, a.Text);
+            a.ButtonAction();
+            Assert.AreEqual(worth, sim.AutoRefineTarget(RefineProcess.SodiumFromSalt), 1e-6);
+            var b = SitesShortAdvice.SodiumPlan(sim, sim.BaseTileId, _ => { }, _ => { });
+            Assert.IsFalse(b?.ButtonLabel == "Keep less sodium" || b?.ButtonLabel == "Keep sodium", "pressed once, neither raised nor lowered again");
+        }
+
+        [Test]
+        public void WithLittleSodiumInStock_TheTargetIsNotLowered()
+        {
+            var sim = NightCovered(1400.0);
+            sim.Materials.Set(Material.Sodium, 10.0);
+            Assert.AreNotEqual("Keep less sodium", SitesShortAdvice.SodiumPlan(sim, sim.BaseTileId, _ => { }, _ => { })?.ButtonLabel);
+        }
+
+        [Test]
+        public void AluminiumIsKeptInStock_OnlyOnceTheBatteriesHaveTheirSodium()
+        {
+            var sim = NightCovered(200.0, 1);
+            sim.Materials.Set(Material.Sodium, 200.0);
+            if (sim.RefineryCount(PlanetSimulation.KindOf(BuildingType.AluminaPlant)) == 0)
+            {
+                sim.DebugAddMaterials(5000.0);
+                int plant = Place(sim, BuildingType.AluminaPlant, s => sim.PlaceRefinery(BuildingType.AluminaPlant, sim.BaseTileId, s));
+                Run(sim, () => !sim.IsUnderConstruction(sim.BaseTileId, plant));
+                sim.PlaceBuildingWire(sim.BaseTileId, plant);
+            }
+            Empty(sim, Material.Copper, Material.Aluminium);
+            sim.Materials.Set(Material.Sodium, 200.0);
+            Assert.AreEqual(0.0, SitesShortAdvice.ForwardBacklogDays(sim, out _), "the batteries have their sodium");
+            var a = SitesShortAdvice.CopperStep(sim, sim.BaseTileId, 100.0, _ => { }, null, null);
+            Assert.AreEqual("Keep aluminium", a.ButtonLabel, a.Text);
+
+            SetCapacity(sim, sim.BatteryUnitWh);   // the night is short again: sodium first
+            sim.Materials.Set(Material.Sodium, 0.0);
+            Assert.Greater(SitesShortAdvice.ForwardBacklogDays(sim, out _), 0.0);
+            var early = SitesShortAdvice.CopperStep(sim, sim.BaseTileId, 100.0, _ => { }, null, null);
+            Assert.AreNotEqual("Keep aluminium", early?.ButtonLabel, early?.Text);
+
+            a.ButtonAction();
+            Assert.AreEqual(SitesShortAdvice.KeepAluminiumKg, sim.AutoRefineTarget(RefineProcess.Aluminium), 1e-6);
+            Assert.Greater(sim.AutoRefineTarget(RefineProcess.AluminaFromRock), 0.0);
+        }
     }
 }
