@@ -506,3 +506,25 @@ Milestone 1 at the polar site: 5,950 h (5,975 h before), so this too corrects th
 Check at six other sites (tiles 1779, 2336, 2600, 324, 4613, 5643; steps 23, 25 and 27 h): all 18 runs reach milestone 2, as before; 13 at the same hour, 4 earlier (46 to 207 h), 1 later (161 h).
 
 Open question for the game director: should the landing screen warn that the sun is not rising at a site now, or refuse it?
+
+## 2026-12-31: sites without copper, and a dead end without salt
+
+Advice-only replays outside Unity (`tools/advice-replay`), hours to milestone 2, median of steps 23, 25 and 27 h. Where copper is out of reach the colony lives on aluminium, which comes from the same
+cells as sodium. The sodium target only ever rose (to 1.4 t at some sites), so the cells kept making sodium the batteries no longer needed.
+
+| Change | Six sites (1779, 2336, 2600, 324, 4613, 5643) | Tile 4325 (nine steps) |
+| --- | --- | --- |
+| Before | 4,424 | 2,900 |
+| Sodium kept to what the batteries need | 4,313 | 2,900 |
+| The same, plus standing aluminium orders from the start | 4,063 | 3,519 (worse) |
+| The same, plus standing aluminium orders once the batteries have their sodium (kept) | 3,966 | 2,900 (same in all nine runs) |
+
+Two sites not used while choosing the rule: 2442 went from 3,725 to 3,525 h, and 1374 from 4,500 to 3,969 h.
+
+Dead end: at tile 2511 the likely salt is five chargers away, and the card said "Go to tile 2492" from hour 125 to 8,000 (milestone 1 never reached at any of the three steps). The card now offers sodium
+from rock. Milestone 1 at 322 to 378 h and milestone 2 at 3,864, 4,400 and 4,185 h. Tiles 1779, 2336, 4613 and 4325 (step 25) are unchanged by this rule.
+
+Sixteen more random landing tiles, one run each at step 25: all reach milestone 2, fifteen between 2,750 and 4,175 h. Tile 1714 takes 7,000 h: it has one cell until milestone 1 (1,775 h) and its nearest likely
+copper is 15 tiles away. Tiles 789 and 426 start in a long polar night like tile 381 and do not reach milestone 2 by 8,000 h.
+
+Not seen yet: these changes played in Unity.

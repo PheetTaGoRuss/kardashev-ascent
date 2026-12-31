@@ -1341,7 +1341,13 @@ namespace KardashevAscent.Presentation.UI
                         Text = $"No lithium in reach: keep {NextStepAdvisor.MassText(wantNa)} of sodium in stock so the cell{(cells == 1 ? "" : "s")} run{(cells == 1 ? "s" : "")} on their own.",
                         ButtonLabel = "Keep sodium", ButtonAction = () => sim.SetAutoRefine(RefineProcess.SodiumFromSalt, wantNa)
                     };
-                else if (sim.StockTarget(home, Material.Salt) < wantSalt - 1e-9)
+                else if (SaltOutOfReach(sim, home) && sim.AutoRefineTarget(RefineProcess.SodiumFromRock) < wantNa - 1e-9)
+                    card = new NextStepAdvisor.Advice
+                    {
+                        Text = $"No lithium or salt in reach: make sodium from rock instead, slowly. Keep {NextStepAdvisor.MassText(wantNa)} in stock.",
+                        ButtonLabel = "Sodium from rock", ButtonAction = () => sim.SetAutoRefine(RefineProcess.SodiumFromRock, wantNa)
+                    };
+                else if (sim.StockTarget(home, Material.Salt) < wantSalt - 1e-9 && !SaltOutOfReach(sim, home))
                 {
                     SaltState salt = SaltSource(sim, home, out int saltTile, out _);
                     if (salt == SaltState.Ordered || salt == SaltState.Minable)
@@ -1415,6 +1421,21 @@ namespace KardashevAscent.Presentation.UI
             }
             SurveyStep(sim, home, Material.Salt, "salt", select, step, new Far());
             return step;
+        }
+
+        /// <summary>No salt can be mined and the nearest tile likely to hold it needs a chain of chargers or has no route: rock is the only sodium source now.</summary>
+        static bool SaltOutOfReach(IPlanetSimulation sim, int home)
+        {
+            SaltState salt = SaltSource(sim, home, out int tile, out _);
+            if (salt == SaltState.None) return true;
+            if (salt == SaltState.Ordered || salt == SaltState.Minable) return false;
+            if (salt == SaltState.Unsurveyed)
+            {
+                DepositMap map = sim.Deposits;
+                if (map == null || (!map.IsSurveyed(home) && map.GradeOf(home, Material.Salt) > 0.0)) return false;
+                tile = Candidate(sim, home, Material.Salt).Tile;
+            }
+            return tile >= 0 && tile != home && Unreachable(ReachAdviceCache.For(sim, tile));
         }
 
         static string DaysLeft(double hours)

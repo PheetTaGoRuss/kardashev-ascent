@@ -812,5 +812,29 @@ namespace KardashevAscent.AdvisorTests
             Assert.AreEqual(SitesShortAdvice.KeepAluminiumKg, sim.AutoRefineTarget(RefineProcess.Aluminium), 1e-6);
             Assert.Greater(sim.AutoRefineTarget(RefineProcess.AluminaFromRock), 0.0);
         }
+
+        [Test]
+        public void WithSaltManyChargersAway_ThePlanMakesSodiumFromRock_InsteadOfPointingAtTheSaltForever()
+        {
+            var sim = NewMars(false, 2511);   // the likely salt is six tiles away, five chargers
+            BuildWorkshop(sim);
+            sim.DebugAddMaterials(20000.0);
+            BuildCellAnywhere(sim);
+            Empty(sim, Material.Lithium, Material.Sodium, Material.Salt);
+            sim.SetAutoRefine(RefineProcess.SodiumFromSalt, 200.0);
+            NextStepAdvisor.Advice a = null;
+            for (int d = 0; d < 40 && a?.ButtonLabel != "Sodium from rock"; d++)   // the first step is a power line; the charger chain shows once it stands
+            {
+                if (a?.ButtonLabel != null && a.ButtonLabel.StartsWith("Wire")) a.ButtonAction();
+                sim.Grid.Battery.SetStored(sim.BatteryCapacityWh);   // power is not what is short here
+                for (int h = 0; h < 24; h += 3) { sim.Tick(3.0); sim.Grid.Battery.SetStored(sim.BatteryCapacityWh); }
+                a = SitesShortAdvice.SodiumPlan(sim, sim.BaseTileId, _ => { }, _ => { });
+            }
+            Assert.AreEqual("Sodium from rock", a?.ButtonLabel, a?.Text);
+            a.ButtonAction();
+            Assert.Greater(sim.AutoRefineTarget(RefineProcess.SodiumFromRock), 0.0);
+            var b = SitesShortAdvice.SodiumPlan(sim, sim.BaseTileId, _ => { }, _ => { });
+            Assert.IsFalse(b != null && (b.ButtonLabel == "Sodium from rock" || b.Text.Contains("likely spot to survey")), b?.Text);
+        }
     }
 }
