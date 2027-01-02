@@ -630,3 +630,23 @@ Six Mars maps, advice-only replay at 25 h steps to 14,000 h (`KA_STOP=3`). Miles
 | 697656075, 317 | 257, 4, 50 | 368, 9, 66 |
 
 Two bugs held the colonies back: the robot card priced a robot in copper only (UI-35), and loaded robots skipped their planned chargers (KI-50). The power at one moment also follows the season, so compare the panels too. What limits growth next: each card press places one panel and about 300 more are needed.
+
+### Panel batches, far sodium and panels first (same maps, to 20,000 h)
+
+Hour of milestone 3 ("-": not by 20,000 h). Each column adds to the one before it.
+
+| Base | 1 panel per press | 3 per press (UI-36) | + no sodium in far cells (KI-51) | + panels first (UI-37) |
+| --- | --- | --- | --- | --- |
+| 1497 | - | 16,300 | 18,200 | 16,150 |
+| 1011 | - | - | - | 19,725 |
+| 2697 | - | - | - | - (101 MW) |
+| 4310 | - | 16,700 | 16,825 | - (98 MW) |
+| 4494 | - | 18,750 | 17,800 | 18,175 |
+| 317 | - | - | - | - (105 MW) |
+
+- Six per press reached milestone 3 on the same three maps as three, with more blackouts (76 against 31 over the six maps). Twelve was stopped early: not ahead by 15,000 h.
+- The sodium fix alone gave more batteries but fewer panels: the card said "a sodium batch is running: wait" three times as often with 300 to 400 kg of aluminium in stock. UI-37 answers that.
+- Milestone 2 with all of it, against main: 135 h earlier (se 32, 32 pairs) on the PP lists and 157 h earlier (se 38, 32 pairs) on the pick lists; no colony lost it. Milestone 1 is unchanged.
+- Blackouts go up with panels first: 81 over the six maps to 20,000 h or milestone 3, against 38 with the sodium fix alone.
+- Tried and dropped: a charger suggestion for orders that are "too far" (changed nothing on any map); the charger-near-work card ahead of the battery step after milestone 2 (one map 425 h later, two 300 and 775 h earlier, the three others still short).
+- Next limits: on map 1011 robots are out of contact more than half the time between 10,000 and 12,000 h, and a robot cut off from the network takes no new order. No card suggests a relay.

@@ -349,6 +349,38 @@ namespace KardashevAscent.AdvisorTests
             Assert.AreEqual("Build electrolysis cell", a.ButtonLabel);
         }
 
+        [TestCase(true)]
+        [TestCase(false)]
+        public void WhileASodiumBatchRuns_ForTheNextBattery_PanelsTheStockPaysForLead(bool metalForPanels)
+        {
+            var sim = NewMars();
+            BuildWorkshop(sim);
+            int cell = Place(sim, BuildingType.Electrolyser, s => sim.PlaceRefinery(BuildingType.Electrolyser, sim.BaseTileId, s));
+            Run(sim, () => !sim.IsUnderConstruction(sim.BaseTileId, cell));
+            sim.PlaceBuildingWire(sim.BaseTileId, cell);
+            sim.Materials.Set(Material.Salt, 1000.0);
+            Assert.IsNull(sim.OrderRefine(RefineProcess.SodiumFromSalt));
+            sim.Tick(0.25);
+            Assert.IsTrue(sim.CaptureState().RefineBatches.Any(b => b.Process == RefineProcess.SodiumFromSalt), "the batch runs");
+            Empty(sim, Material.Lithium);
+            sim.Materials.Set(Material.Sodium, sim.BuildBill(BuildingType.Battery)[Material.Lithium] * StandIns.SodiumPerLithiumKg - 1.0);
+            if (!metalForPanels) Empty(sim, Material.Copper, Material.Aluminium);
+            Assert.IsTrue(NextStepAdvisor.YardPayableSoon(sim, out _, out _), "the battery can be paid within days");
+            NextStepAdvisor.Advice a = NextStepAdvisor.NightStep(sim, "Milestone 2.", null, () => { }, _ => { }, out NextStepAdvisor.Advice supply);
+            TestContext.WriteLine($"{a?.Text} [{a?.ButtonLabel}] / {supply?.Text}");
+            if (metalForPanels)
+            {
+                Assert.IsNull(a, "the batteries give way to the panel step");
+                StringAssert.Contains("sodium batch is running", supply.Text, "the wait rides along as the second line");
+                StringAssert.DoesNotContain("Milestone 2.", supply.Text);
+            }
+            else
+            {
+                StringAssert.Contains("sodium batch is running", a.Text, "nothing else to build: wait");
+                Assert.IsNull(supply);
+            }
+        }
+
         [Test]
         public void ASiteOwingCopper_WithNoneComing_NeverGetsAWaitWithNoButton()
         {

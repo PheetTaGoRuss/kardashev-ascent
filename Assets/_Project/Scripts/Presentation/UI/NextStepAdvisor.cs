@@ -117,7 +117,7 @@ namespace KardashevAscent.Presentation.UI
         /// <summary>Days within which a battery yard must be payable for batteries to lead the milestone card.</summary>
         public const double YardPayableDays = 5.0;
 
-        static Advice NightStep(IPlanetSimulation sim, string head, Advice other, Action showStorage, Action<int> selectTile, out Advice supply)
+        public static Advice NightStep(IPlanetSimulation sim, string head, Advice other, Action showStorage, Action<int> selectTile, out Advice supply)
         {
             supply = null;
             if (sim.BatteryCapacityWh >= NightGoalWh(sim)) return null;
@@ -133,7 +133,13 @@ namespace KardashevAscent.Presentation.UI
                 yards.Text = head + why + yards.Text;
                 return yards.ButtonAction != null ? yards : null;
             }
-            if (StuckOnMaterial(sim, BuildingType.Battery, "Batteries", head + why, other, selectTile) is Advice stuck) return stuck;
+            if (StuckOnMaterial(sim, BuildingType.Battery, "Batteries", head + why, other, selectTile) is Advice stuck)
+            {
+                if (stuck.ButtonAction != null || !CanBuildNow(sim, BuildingType.SolarPanel)) return stuck;
+                // the battery's material is on its way and the stock pays for a panel: panels lead, the wait is the second line
+                supply = new Advice { Text = (stuck.Text.StartsWith(head) ? stuck.Text.Substring(head.Length) : stuck.Text).Trim() };
+                return null;
+            }
             if (showStorage != null && CanBuildNow(sim, BuildingType.Battery))
                 return new Advice { Text = head + why + " Build battery yards.", ButtonLabel = "Storage", ButtonAction = showStorage };
             return null;
