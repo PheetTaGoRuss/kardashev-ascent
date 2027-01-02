@@ -590,3 +590,6 @@ On Mars's own map the gain is small: 4613, 2511, 1714 and 4325 at steps 24, 25 a
 
 Tried and dropped: setting the standing aluminium order (UI-29) before the batteries have all their sodium. On the 8 maps, as soon as one yard's sodium is in stock: 2 faster, 6 slower; from three cells on: 3 faster,
 4 slower. The sodium stays first.
+
+In Unity by cards alone on Mars's own map: 4613 reaches milestone 2 at 4,221 h (4,147 h before), 1714 at 4,647 h (4,678 h) and 2511 at 4,492 h (4,895 h). The new cards never appeared at 2511, so that difference
+is noise, and these single runs do not show a gain by themselves; the replay medians above do.
