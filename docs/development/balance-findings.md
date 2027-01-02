@@ -644,7 +644,7 @@ Hour of milestone 3 ("-": not by 20,000 h). Each column adds to the one before i
 | 4494 | - | 18,750 | 17,800 | 18,175 |
 | 317 | - | - | - | - (105 MW) |
 
-- Six per press reached milestone 3 on the same three maps as three, with more blackouts (76 against 31 over the six maps). Twelve was stopped early: not ahead by 15,000 h.
+- Six per press reached milestone 3 on the same three maps as three, with more blackouts (73 against 44 over the six maps). Twelve was stopped early: not ahead by 15,000 h.
 - The sodium fix alone gave more batteries but fewer panels: the card said "a sodium batch is running: wait" three times as often with 300 to 400 kg of aluminium in stock. UI-37 answers that.
 - Milestone 2 with all of it, against main: 135 h earlier (se 32, 32 pairs) on the PP lists and 157 h earlier (se 38, 32 pairs) on the pick lists; no colony lost it. Milestone 1 is unchanged.
 - Blackouts go up with panels first: 81 over the six maps to 20,000 h or milestone 3, against 38 with the sodium fix alone.
