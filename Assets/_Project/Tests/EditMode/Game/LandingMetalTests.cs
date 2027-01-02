@@ -51,5 +51,39 @@ namespace KardashevAscent.Simulation.Tests.Game
             StringAssert.Contains("You can still land.", warning);
             Assert.Less(sim.LandingMetalScore(sim.BaseTileId), 2);
         }
+
+        static int TileNear(double latDeg) => Enumerable.Range(0, Sphere.TileCount).OrderBy(t => System.Math.Abs(Sphere.Latitude(t) * 180.0 / System.Math.PI - latDeg)).ThenBy(t => t).First();
+
+        [Test]
+        public void HighLatitudesOnMars_AreWarnedOfDarkWinters_WithoutANumber()
+        {
+            var sim = Colony(Mars(true));
+            foreach (double lat in new[] { 0.0, 40.0, -50.0, 53.0 }) Assert.IsNull(sim.LandingWinterWarning(TileNear(lat)), $"{lat}");
+            foreach (double lat in new[] { 60.0, -60.0, 84.0 })
+            {
+                string warning = sim.LandingWinterWarning(TileNear(lat));
+                StringAssert.Contains("Long, dark winters", warning);
+                Assert.IsFalse(warning.Any(char.IsDigit), "the latitude stays hidden (UI-11a)");
+            }
+        }
+
+        [Test]
+        public void WithoutSeasons_NoWinterWarning()
+        {
+            var flat = Mars(true); flat.solar.obliquityDeg = 0.0;
+            Assert.IsNull(Colony(flat).LandingWinterWarning(TileNear(60.0)));
+            var locked = Mars(true); locked.flags.tidallyLocked = true;
+            Assert.IsNull(Colony(locked).LandingWinterWarning(TileNear(84.0)));
+        }
+
+        [Test]
+        public void LowNoonHours_OnACircularOrbit_MatchesTheClosedForm()
+        {
+            // noon below 10 deg at 60 deg N with a tilt of 25.19 deg: declination under -20 deg, so cos x > sin 20 / sin 25.19 either side of the solstice
+            const double rad = System.Math.PI / 180.0;
+            double share = System.Math.Acos(System.Math.Sin(20.0 * rad) / System.Math.Sin(25.19 * rad)) / System.Math.PI;
+            double hours = KardashevAscent.Simulation.Solar.SunPath.LowNoonHours(60.0 * rad, 25.19 * rad, 0.0, 0.0, 1000.0, 10.0, 3600);
+            Assert.AreEqual(1000.0 * share, hours, 1.0);
+        }
     }
 }
