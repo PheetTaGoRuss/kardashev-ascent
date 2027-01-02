@@ -204,7 +204,16 @@ namespace KardashevAscent.Presentation.UI
         static NextStepAdvisor.Advice KeepAluminium(IPlanetSimulation sim)
         {
             double alumina = KeepAluminaKgPerPlant * Math.Max(1, sim.RefineryCount(PlanetSimulation.KindOf(BuildingType.AluminaPlant)));
-            if (sim.AutoRefineTarget(RefineProcess.SodiumFromSalt) > 0.0 && ForwardBacklogDays(sim, out _) > 0.0) return null;   // the batteries' sodium first: both come from the same cells
+            if (sim.AutoRefineTarget(RefineProcess.SodiumFromSalt) > 0.0 && ForwardBacklogDays(sim, out _) > 0.0)
+            {
+                // the batteries' sodium first: both come from the same cells. The alumina plant is free meanwhile, so it runs on its own and no cell waits for alumina later
+                if (sim.AutoRefineTarget(RefineProcess.AluminaFromRock) >= alumina - 1e-9) return null;
+                return new NextStepAdvisor.Advice
+                {
+                    Text = $" Make aluminium instead: keep {NextStepAdvisor.MassText(alumina)} of alumina in stock, so the alumina plant runs on its own while the cells make sodium.",
+                    ButtonLabel = "Keep alumina", ButtonAction = () => sim.SetAutoRefine(RefineProcess.AluminaFromRock, alumina)
+                };
+            }
             if (sim.AutoRefineTarget(RefineProcess.Aluminium) >= KeepAluminiumKg - 1e-9 && sim.AutoRefineTarget(RefineProcess.AluminaFromRock) >= alumina - 1e-9) return null;
             return new NextStepAdvisor.Advice
             {

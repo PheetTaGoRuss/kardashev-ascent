@@ -593,3 +593,9 @@ Tried and dropped: setting the standing aluminium order (UI-29) before the batte
 
 In Unity by cards alone on Mars's own map: 4613 reaches milestone 2 at 4,221 h (4,147 h before), 1714 at 4,647 h (4,678 h) and 2511 at 4,492 h (4,895 h). The new cards never appeared at 2511, so that difference
 is noise, and these single runs do not show a gain by themselves; the replay medians above do.
+
+## 2027-01-02: alumina in stock while the cells make sodium
+
+The alumina plant stood idle between single ordered batches until the batteries had their sodium, though it shares nothing with the cells. UI-33 sets its standing order at once. On the 16 maps used to choose it:
+9 faster, 3 slower, median 3,750 to 3,613 h. On 16 maps not used for that, at steps 25 and 24 (32 pairs): 16 faster, 7 slower, 60 h faster on average (standard error 25 h), and 23 presses of the aluminium
+and alumina buttons instead of 30. Twice the amount (160 kg per plant) did no better.
