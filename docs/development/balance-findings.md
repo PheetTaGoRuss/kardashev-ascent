@@ -599,3 +599,19 @@ is noise, and these single runs do not show a gain by themselves; the replay med
 The alumina plant stood idle between single ordered batches until the batteries had their sodium, though it shares nothing with the cells. UI-33 sets its standing order at once. On the 16 maps used to choose it:
 9 faster, 3 slower, median 3,750 to 3,613 h. On 16 maps not used for that, at steps 25 and 24 (32 pairs): 16 faster, 7 slower, 60 h faster on average (standard error 25 h), and 23 presses of the aluminium
 and alumina buttons instead of 30. Twice the amount (160 kg per plant) did no better.
+
+## 2027-01-02: four ideas that did not hold up, and one dead-end button
+
+Measured with the advice-only replays as pairs (same map, same step) against the cards with UI-33. Negative is faster.
+
+| Idea | Result |
+| --- | --- |
+| Ask for more cells at a 40-day backlog instead of 60 | 2 faster, 10 slower of 16 |
+| Allow up to 9 extra cells instead of 6, or keep counting the aluminium once the base is full | no run changed |
+| No Workshop at all while the first line waits for its metal | 4 faster, 8 slower of 16: those Workshops earn their metal back |
+| Before milestone 1, stop adding panels once they suffice and start the cells for milestone 2 | -103 h (standard error 45) on the 16 maps used to choose the limits, but -12 h (37) on 16 others, and milestone 1 came later in two runs there |
+
+The last one shows why a change picked from several variants needs maps that had no part in the choice. What prompted it is real: before milestone 1 the card asks for one more panel at every look, so a colony that
+needs about 5 panels builds 9 to 16. They are used later, so it costs little.
+
+UI-34 removes a button that led nowhere: while aluminium was on its way, the copper step offered "Go to tile N", the first of up to 17 chargers toward a likely copper tile.
