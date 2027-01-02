@@ -505,7 +505,7 @@ Milestone 1 at the polar site: 5,950 h (5,975 h before), so this too corrects th
 
 Check at six other sites (tiles 1779, 2336, 2600, 324, 4613, 5643; steps 23, 25 and 27 h): all 18 runs reach milestone 2, as before; 13 at the same hour, 4 earlier (46 to 207 h), 1 later (161 h).
 
-Open question for the game director: should the landing screen warn that the sun is not rising at a site now, or refuse it?
+Decided on 2027-01-02: the landing panel warns and does not refuse (UI-31, last section).
 
 ## 2026-12-31: sites without copper, and a dead end without salt
 
@@ -563,8 +563,9 @@ The slowest sites are the ones that reach milestone 1 late (after 2,500 h). That
 No advice card can close the gap in a dark winter with what the game has. A 100 kW wind turbine in Mars's air (about 1.3 % of the density of its power curve) tops out near 1.3 kW, and a fission reactor makes
 40 kW and opens only after milestone 2, which needs 12.2 MW (about 305 reactors).
 
-Open question for the game director: should the landing panel warn, without blocking, that a site has long dark winters, next to the metal warning it already shows
-(`TileInfoView.ShowLandingWarning`)? Such a line hints at the latitude, which stays hidden until it is measured (UI-11a, CONFIRMED).
+Decided by the game director on 2027-01-02: the landing panel warns, without blocking, that a site has long dark winters (UI-31). The line hints at the latitude in words only; otherwise the latitude stays hidden
+until it is measured (UI-11a). The limit, a noon sun below 10 degrees, starts at about 55 degrees on Mars. Of the 48 random sites above, the 40 nearer the equator than that all reach milestone 2, and two of the
+eight beyond it do.
 
 ## 2027-01-02: the line to the second tile, and cells for aluminium
 

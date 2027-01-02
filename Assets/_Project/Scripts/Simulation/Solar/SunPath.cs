@@ -57,5 +57,20 @@ namespace KardashevAscent.Simulation.Solar
         /// <summary>Highest elevation of the day (at local noon), degrees: 90° − |φ − δ|.</summary>
         public static double NoonElevationDeg(double latitude, double declination) =>
             90.0 - Math.Abs(latitude - declination) * SolarConstants.RadToDeg;
+
+        /// <summary>
+        /// Hours a year in which the noon sun stays below <paramref name="noonDeg"/>: <see cref="NoonElevationDeg"/> over the orbit in equal steps of time (Kepler, so an
+        /// eccentric orbit's long winter counts as long as it is). Angles in radians, the limit in degrees.
+        /// </summary>
+        public static double LowNoonHours(double latitude, double obliquity, double eccentricity, double perihelionLongitude, double yearHours, double noonDeg, int steps = 360)
+        {
+            int low = 0;
+            for (int i = 0; i < steps; i++)
+            {
+                double nu = Orbit.TrueAnomaly(Orbit.SolveKepler(2.0 * Math.PI * i / steps, eccentricity), eccentricity);
+                if (NoonElevationDeg(latitude, SunPosition.Declination(obliquity, nu + perihelionLongitude)) < noonDeg) low++;
+            }
+            return yearHours * low / steps;
+        }
     }
 }
