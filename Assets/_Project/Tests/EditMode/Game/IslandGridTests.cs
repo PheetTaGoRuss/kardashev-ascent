@@ -417,6 +417,40 @@ namespace KardashevAscent.Simulation.Tests.Game
             Assert.GreaterOrEqual(through, direct * 0.95, $"at the charger it counts the way through the shelter to the drop, not only to the shelter (direct {direct:0.000}, through {through:0.000})");
         }
 
+        [Test]
+        public void ALoadedRobot_DrivesThroughTheChargersItsHaulWasPlannedThrough()
+        {
+            // Found 2027-01-02 (Mars, tile 1011): the plan's stops were checked but never driven. The robots took the quickest way past them, turned back for charge halfway and set out again for ever.
+            var sim = new PlanetSimulation(Sphere, Surface, Earthlike) { LogisticsEnabled = true, WeatherEnabled = false, DiurnalTemperature = false };
+            sim.Debug.FreeBuilding = true;
+            sim.PlaceChargingStation(sim.BaseTileId, 0); sim.PlacePanel(sim.BaseTileId, 1, 0.35, Math.PI); sim.PlaceBattery(sim.BaseTileId, 2); sim.WireAllBuildings();
+            sim.Debug.FreeBuilding = false;
+            sim.Tick(0.1);
+            var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            var r = sim.Workforce.Robots[0];
+            int home = sim.BaseTileId;
+            var ways = sim.Workforce.Movement.RoutesFor(r);
+            int far = Enumerable.Range(0, sim.TileCount).First(q => ways.Route(home, q) is System.Collections.Generic.List<int> w && w.Count == 2);
+            int mid = Sphere.Neighbors[home].First(q => ways.Route(home, q) != null && ways.Route(q, far) != null && !ways.Route(home, far).Contains(q));
+            var book = typeof(PlanetSimulation).GetField("haulBook", flags).GetValue(sim);
+            var order = (KardashevAscent.Simulation.Logistics.HaulOrder)book.GetType().GetMethod("Add").Invoke(book, new object[] { home, far, KardashevAscent.Simulation.Resources.Material.Rock, 100.0 });
+            order.Stage = 1; order.RobotId = r.Id;
+            System.Collections.Generic.List<int> Drive(int at, int from, params int[] stops)
+            {
+                order.FromTile = from; order.Stops = new System.Collections.Generic.List<int>(stops);
+                r.Activity = RobotActivity.None; r.Tile = at; r.Route.Clear(); r.Task = new WorkTask(TaskKind.Haul, far, 0);
+                typeof(Workforce).GetMethod("Head", flags).Invoke(sim.Workforce, new object[] { r, far });
+                return new System.Collections.Generic.List<int>(r.Route);
+            }
+            var planned = Drive(home, home, mid);
+            CollectionAssert.Contains(planned, mid, "it calls at the planned charger");
+            Assert.AreEqual(far, planned[planned.Count - 1], "and ends at the drop");
+            CollectionAssert.DoesNotContain(Drive(mid, home, mid), mid, "a stop it stands at is behind it");
+            CollectionAssert.AreEqual(ways.Route(home, far), Drive(home, home), "with no stops it drives the quickest way");
+            Drive(home, mid);   // charging off the plan, as in saves from before this change
+            Assert.AreEqual(home, order.Stops[0], "a charger off the plan becomes the first stop of a new plan");
+        }
+
         [TestCase(true)]
         [TestCase(false)]
         public void ALoadedRobotGoingBackToTheSameChargerThreeTimes_GivesTheHaulUp_AndTheLogSaysWhy(bool roomWhereItStands)

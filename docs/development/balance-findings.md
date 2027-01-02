@@ -615,3 +615,18 @@ The last one shows why a change picked from several variants needs maps that had
 needs about 5 panels builds 9 to 16. They are used later, so it costs little.
 
 UI-34 removes a button that led nowhere: while aluminium was on its way, the copper step offered "Go to tile N", the first of up to 17 chargers toward a likely copper tile.
+
+## 2027-01-02: following the cards from milestone 2 toward milestone 3
+
+Six Mars maps, advice-only replay at 25 h steps to 14,000 h (`KA_STOP=3`). Milestone 3 needs 122 MW. None arrives yet. Milestones 1 and 2 come at the same hour in every version.
+
+| Map, base | Before: panels, robots, MW | Robot card and planned stops fixed |
+| --- | --- | --- |
+| 1098068489, 1497 | 251, 6, 35 | 308, 12, 44 |
+| 1274064369, 1011 | 126, 5, 33 | 214, 10, 58 |
+| 244489075, 2697 | 131, 4, 15 | 200, 13, 26 |
+| 370947045, 4310 | 275, 5, 59 | 333, 11, 70 |
+| 670758076, 4494 | 299, 5, 75 | 316, 11, 83 |
+| 697656075, 317 | 257, 4, 50 | 368, 9, 66 |
+
+Two bugs held the colonies back: the robot card priced a robot in copper only (UI-35), and loaded robots skipped their planned chargers (KI-50). The power at one moment also follows the season, so compare the panels too. What limits growth next: each card press places one panel and about 300 more are needed.

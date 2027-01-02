@@ -107,3 +107,9 @@ An island grid (a wired source network not joined to the lander) serves its char
 With logistics on, an ore that needs a sealed store (lithium, sodium) or a gas tank is not stored on a mine tile without one, but the robots kept mining and the work was wasted (only an industrial report said why). Fixed: the order is refused up front with the reason, and the Operations window shows a Why? chain with a Build sealed store action.
 
 Update 2026-11-26 (KI-49): a mine order whose ore cannot be hauled home (not even a 5 kg load from that tile to the base and back) is still accepted, with a warning ("No haul route home: ore stays at tile N.") on the tile panel and an Operations log entry. The bot never issues such an order; it extends the charger chain toward the ore first.
+
+## KI-50: Loaded robots drove past the chargers their haul was planned through: CLOSED (2027-01-02)
+
+Found following the cards past milestone 2 (Mars, map 1274064369, base 1011): from 11,000 h nothing was built on tile 1048, with 845 t of iron in stock and every robot busy. The haul planner staged each load through a charger (tile 1049 or 1050), as KI-46 decides, but the stops were only used to check charge; the robot drove the quickest way, which has no charger. The direct leg from the charger at 1031 takes 1,059 Wh with an empty robot and a leg may use 922 Wh, so the robots turned back halfway, charged and set out again. The loop guard (three trips to the same charger) found no room to put the load down and only planned the haul again from the same road.
+
+Fix: a loaded robot drives through the stops of its plan (`Workforce.RouteVia`, `PlanetSimulation.HaulViaFor`). A robot that charges off its plan gets a new plan from that charger, which also frees robots in older saves. That colony now has 214 panels and 58 MW at 14,000 h instead of 126 and 33 MW. Test: `ALoadedRobot_DrivesThroughTheChargersItsHaulWasPlannedThrough`.
