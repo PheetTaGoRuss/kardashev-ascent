@@ -187,8 +187,15 @@ namespace KardashevAscent.Presentation.UI
                 return new NextStepAdvisor.Advice { Text = $" Aluminium in stock covers it ({NextStepAdvisor.MassText(alNeed)}): order it, the site takes aluminium.", ButtonLabel = proceedLabel, ButtonAction = proceed };
             // (e) survey: also while a batch runs (a few kg of aluminium a day), as long as no copper is being mined
             var look = new NextStepAdvisor.Advice { Text = "" };
+            var far = new Far();
             if (wait == null || (wait.ButtonAction == null && NextStepAdvisor.MiningTile(sim, home, Material.Copper) < 0))
-                SurveyStep(sim, home, Material.Copper, "copper", select, look, new Far());
+                SurveyStep(sim, home, Material.Copper, "copper", select, look, far);
+            if (wait != null && far.Is && look.ButtonLabel != null && look.ButtonLabel.StartsWith("Go to tile"))
+            {
+                // the first of many chargers is no step toward this metal: the aluminium on its way comes long before
+                if (far.Chargers >= ReachAdviceCache.FarChargers) wait.Text += $" The nearest likely copper needs {far.Chargers} chargers, so the aluminium comes first.";
+                return wait;
+            }
             if (wait != null)
                 return look.ButtonAction != null && look.ButtonLabel != "Guide"
                     ? new NextStepAdvisor.Advice { Text = wait.Text + " Meanwhile look for copper to mine." + look.Text, ButtonLabel = look.ButtonLabel, ButtonAction = look.ButtonAction } : wait;

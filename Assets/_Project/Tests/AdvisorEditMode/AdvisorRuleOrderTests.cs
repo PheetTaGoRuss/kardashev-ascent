@@ -670,6 +670,30 @@ namespace KardashevAscent.AdvisorTests
             StringAssert.Contains("Meanwhile look for copper to mine", a.Text);
         }
 
+        [TestCase(4613)]
+        [TestCase(1714)]
+        public void CopperManyChargersAway_IsNamedButNeverTheButton_WhileAluminiumIsOnItsWay(int tile)
+        {
+            var sim = NewMars(surveyAll: false, tile: tile);
+            BuildWorkshop(sim);
+            Place(sim, BuildingType.AluminaPlant, s => sim.PlaceRefinery(BuildingType.AluminaPlant, sim.BaseTileId, s));
+            sim.DebugAddMaterials(5000.0);
+            NextStepAdvisor.Advice Step() => SitesShortAdvice.CopperStep(sim, sim.BaseTileId, 1e6, _ => { }, null, null);
+            var a = Step();
+            StringAssert.StartsWith("Wire tile", a.ButtonLabel, a.Text);
+            int next = int.Parse(a.ButtonLabel.Substring("Wire tile ".Length));
+            a.ButtonAction();
+            Run(sim, () => sim.IsPowered(next));
+            Assert.IsTrue(sim.IsPowered(next));
+            if (sim.RefineryCount(PlanetSimulation.KindOf(BuildingType.Electrolyser)) == 0) Place(sim, BuildingType.Electrolyser, s => sim.PlaceRefinery(BuildingType.Electrolyser, sim.BaseTileId, s));
+            a = Step();
+            for (int i = 0; i < 4 && a.ButtonLabel != null && a.ButtonLabel.StartsWith("Wire the"); i++) { a.ButtonAction(); a = Step(); }   // the finished plant wants its wire first
+            TestContext.WriteLine($"{a?.Text} [{a?.ButtonLabel}]");
+            StringAssert.Contains("nearest likely copper needs", a.Text);
+            StringAssert.Contains("wait", a.Text);
+            Assert.IsNull(a.ButtonAction, a.Text);
+        }
+
         [Test]
         public void ACellLineWaitingForCopper_OffersTheCopperStep()
         {
