@@ -717,4 +717,5 @@ Away from the lander, electrolysis cells stood idle for 12 to 46 % of all cell t
 
 - The fix: sooner on seven of the ten that reach it, the same on two, 275 h later on one. Single replays, so the small differences mean nothing.
 - Dropped: a card asking for a sealed store on the tile with the most idle cells, so they can make sodium too. Two bases lose milestone 3 with it. Why is not shown; cells making sodium make less aluminium, which panels need.
-- The cells still wait for alumina where the tile has no sealed store and alumina is short. Alumina supply is the next thing to look at.
+- The cells still wait for alumina where the tile has no sealed store. Two alumina plants run without a pause on bases 2697, 727 and 1497 (until about 12,000 h on 1497), beside about 500 t of rock.
+- Tried and dropped: a card for a third to sixth alumina plant after milestone 2, asked while every plant runs and a cell stands idle (six maps, limits of 3, 4 and 6). Later on four of the six at most limits (1497: 12,450 to 16,225 h or more), about equal on 317, and blackouts go from 71 to 94, 109 and 115. Likely because a cell takes aluminium before sodium when it has alumina, so fewer batteries are built; not shown.
