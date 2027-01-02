@@ -651,3 +651,21 @@ Hour of milestone 3 ("-": not by 20,000 h). Each column adds to the one before i
 - Tried and dropped: a charger suggestion for orders that are "too far" (changed nothing on any map); the charger-near-work card ahead of the battery step after milestone 2 (one map 425 h later, two 300 and 775 h earlier, the three others still short).
 - On map 1011 robots were out of contact more than half the time between 10,000 and 12,000 h, and a robot cut off from the network takes no new order. The relay card (UI-38) brings milestone 3 to 16,075 h (1497), 19,575 h (1011) and 17,975 h (4494): 75, 150 and 200 h earlier. The other three maps still miss it. Blackouts are the same (81). Six single replays: a small gain, not proof.
 - With relays robots are out of contact 1 to 5% of the time on maps 4310, 2697 and 317 (6,000 to 18,000 h). Next limit on 4310: 22 to 29% of robot time goes to driving to the one charger, against 4% on charging itself.
+
+### Robots that turned back too early (KI-52, same maps, to 20,000 h)
+
+Hauls given up by the loop guard, and the hour of milestone 3. Six single replays: read the loop counts as the result, the hours as rough.
+
+| Base | Hauls given up, before | after | Milestone 3, before | after |
+| --- | --- | --- | --- | --- |
+| 1497 | not counted | 0 | 16,075 | 16,300 |
+| 1011 | not counted | 6 | 19,575 | 19,000 |
+| 2697 | 206 by 18,000 h (fixes 2 to 5 in) | 0 | - | - (106 MW) |
+| 4310 | 845 by 14,000 h (storm fix in) | 5 | - (98 MW) | 16,600 |
+| 4494 | not counted | 1 | 17,975 | 19,200 |
+| 317 | not counted | 1 | - | - (101 MW) |
+
+- Milestone 2 against the rules before: +55 h (se 45) and -3 h (se 19), 32 pairs each, no colony lost it. The worst single run (+1,025 h, base 4881) is 288 h earlier with the other step length, so it is noise.
+- Blackouts up to milestone 2 are the same (533 before, 534 after, 64 runs). On the way to milestone 3 they are higher on all six maps (107 against 81). Cause not found yet.
+- No robot ran empty in the six runs.
+- Tried and dropped: the charger-near-work card in the lead when it saves at least 10% or 6% of robot time. Maps moved both ways by up to 450 h.
