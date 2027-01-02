@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using KardashevAscent.Simulation.Planet;
 using KardashevAscent.Simulation.Resources;
+using KardashevAscent.Simulation.Solar;
 using System.Numerics;
 
 namespace KardashevAscent.Simulation.Game
@@ -96,6 +97,21 @@ namespace KardashevAscent.Simulation.Game
             if (!found.ContainsKey(Material.Copper)) missing.Add("copper");
             if (!found.ContainsKey(Material.Lithium) && !found.ContainsKey(Material.Salt)) missing.Add("a battery metal (lithium, or salt for sodium cells)");
             return missing.Count == 0 ? null : $"Out of reach from here, even with {LandingChargers} chargers: {string.Join(" and ", missing)}. You can still land.";
+        }
+
+        /// <summary>A winter counts as dark while the noon sun stays below this, degrees ([rule]; on Mars it starts at about 55 degrees of latitude, see docs/development/balance-findings.md).</summary>
+        public const double DarkWinterNoonDeg = 10.0;
+
+        /// <summary>
+        /// A warning for the landing screen: the noon sun stays very low for part of the year here, or null. In words, not numbers: the latitude itself stays hidden until the
+        /// colony measures it (UI-11a; the director accepted this hint on 2027-01-02). Null on a tidally locked planet, which has no seasons, and when it lasts under two days.
+        /// </summary>
+        public string LandingWinterWarning(int tile)
+        {
+            if (tile < 0 || tile >= TileCount || planet.TidallyLocked || YearLengthHours <= 0.0) return null;
+            double days = SunPath.LowNoonHours(Sphere.Latitude(tile), planet.Obliquity, planet.Eccentricity, planet.PerihelionLongitude, YearLengthHours, DarkWinterNoonDeg) / 24.0;
+            if (days < 2.0) return null;
+            return $"{(days >= 60.0 ? "Long, dark" : "Dark")} winters here: solar power may fail for {(days >= 60.0 ? "months" : days >= 14.0 ? "weeks" : "days")}.";
         }
 
         /// <summary>

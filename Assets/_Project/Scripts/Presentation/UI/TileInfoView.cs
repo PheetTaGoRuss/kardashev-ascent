@@ -262,7 +262,7 @@ namespace KardashevAscent.Presentation.UI
         readonly System.Collections.Generic.Dictionary<int, string> landingWarnCache = new System.Collections.Generic.Dictionary<int, string>();
 
         /// <summary>
-        /// The metal warning under the landing line (<c>PlanetSimulation.LandingMetalWarning</c>). It can take about 2 s on Mars, so it runs once per tile, after the panel
+        /// The warnings under the landing line: dark winters (<c>PlanetSimulation.LandingWinterWarning</c>, at once) and metals (<c>PlanetSimulation.LandingMetalWarning</c>). The metal one can take about 2 s on Mars, so it runs once per tile, after the panel
         /// has drawn "Checking metals", never on the per-frame refresh; the answer is cached for this landing choice. It never blocks the button.
         /// </summary>
         void ShowLandingWarning(IPlanetSimulation sim, int tile, bool choosing, string shape)
@@ -280,15 +280,18 @@ namespace KardashevAscent.Presentation.UI
             if (!ReferenceEquals(sim, landingWarnSim)) { landingWarnSim = sim; landingWarnCache.Clear(); }
             if (!choosing || real == null) { landingWarn.style.display = DisplayStyle.None; return; }
             if (landingWarnCache.TryGetValue(tile, out string known)) { SetLandingWarning(known); return; }
-            SetLandingWarning("Checking metals in reach…");
+            string winter = real.LandingWinterWarning(tile);
+            SetLandingWarning(Lines(winter, "Checking metals in reach…"));
             landingWarn.schedule.Execute(() =>
             {
                 if (landingShape != shape || !ReferenceEquals(sim, landingWarnSim)) return;   // another tile was picked meanwhile
-                string warning = real.LandingMetalWarning(tile);
+                string warning = Lines(winter, real.LandingMetalWarning(tile));
                 landingWarnCache[tile] = warning;
                 SetLandingWarning(warning);
             }).StartingIn(80);
         }
+
+        static string Lines(string a, string b) => a == null ? b : b == null ? a : a + "\n" + b;
 
         void SetLandingWarning(string text)
         {
