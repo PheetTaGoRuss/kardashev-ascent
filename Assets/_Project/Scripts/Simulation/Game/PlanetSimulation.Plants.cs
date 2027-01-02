@@ -86,19 +86,33 @@ namespace KardashevAscent.Simulation.Game
             return report;
         }
 
-        /// <summary>The batch the next idle plant of this kind would take: the first queued one, else an auto one below its target; null if none.</summary>
-        RefineProcess? PendingProcess(RefineryKind kind)
+        /// <summary>
+        /// The batch whose input an idle plant on this tile should be sent: the first wanted one that it may make there and whose input the colony has for a batch, else the first it may make there. Before
+        /// (found 2027-01-02, Mars), every idle cell was sent the input of the first wanted batch: with alumina short, cells waited for it beside tonnes of salt.
+        /// </summary>
+        RefineProcess? PendingProcessAt(RefineryKind kind, int tileId)
+        {
+            RefineProcess? first = null;
+            foreach (RefineProcess p in WantedProcesses(kind))
+            {
+                if (NoStoreForOutput(tileId, p) != null) continue;
+                RefineRecipe r = Refining.Of(p);
+                if (Materials[r.Input] >= r.InputKg - 1e-9) return p;
+                first ??= p;
+            }
+            return first;
+        }
+
+        /// <summary>The queued batches of this kind in order, then the auto ones below their target.</summary>
+        IEnumerable<RefineProcess> WantedProcesses(RefineryKind kind)
         {
             foreach (RefineProcess q in refineQueue)
-                if (Refining.Of(q).Module == kind) return q;
+                if (Refining.Of(q).Module == kind) yield return q;
             foreach (RefineProcess p in Refining.Processes)
             {
                 RefineRecipe r = Refining.Of(p);
-                if (r.Module != kind || AutoRefineTarget(p) <= 0.0) continue;
-                if (Materials[r.Output] + Running(r.Output) >= AutoRefineTarget(p)) continue;
-                return p;
+                if (r.Module == kind && AutoRefineTarget(p) > 0.0 && Materials[r.Output] + Running(r.Output) < AutoRefineTarget(p)) yield return p;
             }
-            return null;
         }
 
         // ---- starting a batch ----

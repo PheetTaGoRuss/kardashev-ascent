@@ -695,3 +695,26 @@ After about 10,000 h the colonies stood at seven or eight cells, because the car
 - Blackouts halve with more storage. Why the robot fixes (KI-52) raised them on the way to milestone 3 is still not shown.
 - Tried and dropped: 24 extra (later than 12 on all five maps that reached it); 12 without the busy test (base 727 ended at 32 MW, base 1087 later than before); asking only after a week without a blackout (base 1087 missed milestone 3).
 - Looked at and left alone: the "wire N buildings" card takes about a third of the looks. Nothing is wired automatically by decision (EN-22), and the replay presses only twice per 25 h, so it overstates the cost.
+
+### Idle cells are sent what they can use (KI-53, twelve maps, to 20,000 h)
+
+Away from the lander, electrolysis cells stood idle for 12 to 46 % of all cell time, waiting for alumina beside hundreds of tonnes of salt. Hour of milestone 3 ("-": not by 20,000 h, with the mean power then), blackouts in brackets. "Before" is with UI-39:
+
+| Base | Before | KI-53 fixed | And a "build a sealed store" card |
+| --- | --- | --- | --- |
+| 727 | - 36 MW (42) | - 54 MW (40) | - 54 MW (40) |
+| 2697 | - 115 MW (13) | - 113 MW (17) | - 113 MW (10) |
+| 317 | 19,450 (16) | 18,750 (12) | 14,750 (3) |
+| 4494 | 14,850 (3) | 14,425 (1) | 14,075 (1) |
+| 1497 | 12,450 (0) | 12,450 (0) | 12,675 (1) |
+| 1087 | 17,600 (2) | 15,000 (1) | 17,850 (2) |
+| 4310 | 14,850 (1) | 14,850 (1) | 14,675 (1) |
+| 4250 | 15,525 (1) | 14,550 (2) | 14,575 (1) |
+| 4881 | 15,075 (2) | 14,925 (2) | - 107 MW (4) |
+| 1011 | 13,150 (2) | 12,950 (1) | 12,800 (2) |
+| 2401 | 15,825 (14) | 16,100 (11) | - 104 MW (9) |
+| 5311 | 12,300 (2) | 12,225 (2) | 16,425 (3) |
+
+- The fix: sooner on seven of the ten that reach it, the same on two, 275 h later on one. Single replays, so the small differences mean nothing.
+- Dropped: a card asking for a sealed store on the tile with the most idle cells, so they can make sodium too. Two bases lose milestone 3 with it. Why is not shown; cells making sodium make less aluminium, which panels need.
+- The cells still wait for alumina where the tile has no sealed store and alumina is short. Alumina supply is the next thing to look at.
