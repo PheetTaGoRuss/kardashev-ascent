@@ -451,6 +451,133 @@ namespace KardashevAscent.Simulation.Tests.Game
             Assert.AreEqual(home, order.Stops[0], "a charger off the plan becomes the first stop of a new plan");
         }
 
+        [Test]
+        public void ARobotThatLoadedAtACharger_ChargesForTheLegWithEverythingAboard_AndWaitsForPower()
+        {
+            // Found 2027-01-02 (Mars, base 2697): the charge was checked for the load a robot was sent for, other loads were added, and it left too low: it turned back one tile out, again and again.
+            // With no spare power it left the charger early as well.
+            var sim = new PlanetSimulation(Sphere, Surface, Earthlike) { LogisticsEnabled = true, WeatherEnabled = false, DiurnalTemperature = false };
+            sim.Debug.FreeBuilding = true;
+            sim.PlaceChargingStation(sim.BaseTileId, 0); sim.PlacePanel(sim.BaseTileId, 1, 0.35, Math.PI); sim.PlaceBattery(sim.BaseTileId, 2); sim.WireAllBuildings();
+            sim.Debug.FreeBuilding = false;
+            var rock = KardashevAscent.Simulation.Resources.Material.Rock;
+            sim.Materials.Add(rock, 400.0);
+            sim.Tick(0.1);
+            var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            Robot r = sim.Workforce.Robots[0];
+            int home = sim.BaseTileId;
+            int near = Sphere.Neighbors[home].First(q => sim.Routes.Route(home, q) != null);
+            var book = typeof(PlanetSimulation).GetField("haulBook", flags).GetValue(sim);
+            var order = (KardashevAscent.Simulation.Logistics.HaulOrder)book.GetType().GetMethod("Add").Invoke(book, new object[] { home, near, rock, 400.0 });
+            order.Stage = 1; order.RobotId = r.Id;
+            var inventories = typeof(PlanetSimulation).GetField("inventories", flags).GetValue(sim);
+            inventories.GetType().GetMethod("Move").Invoke(inventories, new object[] { KardashevAscent.Simulation.Logistics.PlaceId.Depot(home), KardashevAscent.Simulation.Logistics.PlaceId.Cargo(r.Id), rock, 400.0 });
+            void Loaded(int at, double charge)
+            {
+                r.Activity = RobotActivity.None; r.Facility = null; r.Task = null; r.Route.Clear(); r.Tile = at; r.LegChargeShare = 0.0; r.Battery = new RobotBattery(r.Battery.CapacityWh, charge);
+                typeof(PlanetSimulation).GetMethod("ChargeForFirstLeg", flags).Invoke(sim, new object[] { order, r });
+            }
+            Loaded(home, 1.0);
+            Assert.AreEqual(0.0, r.LegChargeShare, "charged enough: it goes at once");
+            Loaded(home, 0.21);
+            Assert.Greater(r.LegChargeShare, 0.21, "it charges for the leg first");
+            Assert.IsTrue(r.NeedsCharge);
+            double leg = r.LegChargeShare;
+            // a haul too long for one battery, staged through a charger next door: the first leg is checked, not the whole way (which never fits, so nothing was asked)
+            sim.Debug.FreeBuilding = true;
+            sim.PlaceChargingStation(near, 0); sim.PlacePanel(near, 1, 0.35, Math.PI); sim.PlaceBattery(near, 2); sim.WireAllBuildings();
+            sim.Debug.FreeBuilding = false;
+            sim.Tick(0.1);
+            order.ToTile = Enumerable.Range(0, Sphere.TileCount).Where(q => sim.Routes.Route(near, q) != null).OrderByDescending(q => sim.Routes.HoursBetween(near, q)).First();
+            order.Stops = new System.Collections.Generic.List<int> { near };
+            Loaded(home, 0.21);
+            Assert.AreEqual(leg, r.LegChargeShare, 0.2, "the first leg of a staged haul is checked");
+            Assert.Greater(r.LegChargeShare, 0.21);
+            order.ToTile = near; order.Stops.Clear();
+            bool StaysWithNoSparePower(double share)
+            {
+                r.Activity = RobotActivity.Charging; r.Facility = (home, 0); r.LastChargeW = 0.0; r.ChargedBefore = true; r.LegChargeShare = share; r.Task = null; r.Route.Clear();
+                sim.Upkeep.Plan(sim.Workforce, sim.RobotFacilities(), 0.01, sim.Workforce.Movement);
+                return r.Activity == RobotActivity.Charging;
+            }
+            Assert.IsTrue(StaysWithNoSparePower(leg), "it waits for the charge its loaded leg needs");
+            r.LegChargeShare = 0.0;
+            Assert.IsFalse(StaysWithNoSparePower(0.0), "a robot with no such leg goes back to work, as before");
+        }
+
+        [Test]
+        public void ARobotNearTheNextChargerOnItsRoute_DrivesOn_InsteadOfTurningBack()
+        {
+            // Found 2027-01-02 (Mars, base 2697): one hour short of the next charger a robot turned back to the one it had left, because only the way back counted in the charge it keeps.
+            var sim = new PlanetSimulation(Sphere, Surface, Earthlike) { LogisticsEnabled = true, WeatherEnabled = false, DiurnalTemperature = false };
+            sim.Debug.FreeBuilding = true;
+            int home = sim.BaseTileId;
+            var line = new System.Collections.Generic.List<int> { home };
+            while (line.Count < 4) line.Add(Sphere.Neighbors[line[line.Count - 1]].First(q => !line.Contains(q) && sim.Routes.Route(line[line.Count - 1], q) != null && !Sphere.Neighbors[q].Any(z => z != line[line.Count - 1] && line.Contains(z))));
+            sim.PlaceChargingStation(home, 0); sim.PlacePanel(home, 1, 0.35, Math.PI); sim.PlaceBattery(home, 2);
+            sim.PlaceChargingStation(line[3], 0); sim.PlacePanel(line[3], 1, 0.35, Math.PI); sim.PlaceBattery(line[3], 2);
+            sim.WireAllBuildings();
+            sim.Debug.FreeBuilding = false;
+            sim.Tick(0.1);
+            Robot r = sim.Workforce.Robots[0];
+            Assert.AreEqual(0.0, sim.Workforce.Movement.HoursToChargerFor(r)[line[3]], 1e-9, "the far charger counts");
+            void At(double part, params int[] route)
+            {
+                r.Activity = RobotActivity.None; r.Facility = null; r.Task = null; r.Tile = line[2]; r.Route.Clear(); r.Route.AddRange(route); r.HopProgress = part;
+                sim.Upkeep.Plan(sim.Workforce, sim.RobotFacilities(), 0.01, sim.Workforce.Movement);
+            }
+            At(0.0, line[3]);
+            double start = r.ReserveFraction;
+            At(0.9, line[3]);
+            double near = r.ReserveFraction;
+            At(0.9, line[1]);
+            double away = r.ReserveFraction;
+            Assert.Greater(start, 0.0);
+            Assert.AreEqual(0.1 * start, near, 0.02 * start, "the nearer the next charger, the less charge it must keep");
+            Assert.Greater(away, near, "with no charger on the route it keeps the whole way back");
+        }
+
+        [Test]
+        public void ARobotWithASmallerBattery_GetsItsOwnPlanThroughTheChargers()
+        {
+            // Found 2027-01-02 (Mars, base 4310): one plan for the biggest battery of the colony sent sodium robots on direct legs they could not drive; they turned back halfway, for ever.
+            var sim = new PlanetSimulation(Sphere, Surface, Earthlike) { LogisticsEnabled = true, WeatherEnabled = false, DiurnalTemperature = false };
+            var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+            int home = sim.BaseTileId;
+            sim.Tick(0.1);
+            Robot big = sim.Workforce.Robots[0], small = sim.Workforce.AddRobot(RobotKind.General, home);
+            var ways = sim.Workforce.Movement.RoutesFor(big);
+            int far = Enumerable.Range(0, sim.TileCount).First(q => ways.Route(home, q) is System.Collections.Generic.List<int> w && w.Count == 2);
+            int mid = Sphere.Neighbors[home].First(q => ways.Route(home, q) != null && ways.Route(q, far) != null && !ways.Route(home, far).Contains(q) && !sim.GetTile(q).IsWater && sim.IsOpenGround(q));
+            sim.Debug.FreeBuilding = true;
+            sim.PlaceChargingStation(home, 0); sim.PlacePanel(home, 1, 0.35, Math.PI); sim.PlaceBattery(home, 2);
+            Assert.IsTrue(sim.PlaceChargingStation(mid, 0)); sim.WireAllBuildings();
+            sim.Debug.FreeBuilding = false;
+            sim.Tick(0.1);
+            double kg = 100.0, tooSmall = 0.0;
+            foreach (Robot r in sim.Workforce.Robots) r.Battery = new RobotBattery(20000.0);
+            for (double wh = 20000.0; wh > 200.0 && tooSmall == 0.0; wh *= 0.93)
+            {
+                small.Battery = new RobotBattery(wh);
+                typeof(PlanetSimulation).GetField("ownHaulPlanCache", flags).FieldType.GetMethod("Clear").Invoke(typeof(PlanetSimulation).GetField("ownHaulPlanCache", flags).GetValue(sim), null);
+                var p = sim.PlanHaulFor(small, home, far, kg);
+                if (p.Feasible && p.Stops.Contains(mid)) tooSmall = wh;
+            }
+            Assert.Greater(tooSmall, 0.0, "some battery can only make it through the charger");
+            CollectionAssert.IsEmpty(sim.PlanHaul(home, far, kg).Stops, "the colony's biggest battery drives direct");
+            CollectionAssert.IsEmpty(sim.PlanHaulFor(big, home, far, kg).Stops);
+            // a direct plan already in the book (an older save) is made again when the small robot sets out
+            var book = typeof(PlanetSimulation).GetField("haulBook", flags).GetValue(sim);
+            var order = (KardashevAscent.Simulation.Logistics.HaulOrder)book.GetType().GetMethod("Add").Invoke(book, new object[] { home, far, KardashevAscent.Simulation.Resources.Material.Rock, kg });
+            order.Stage = 1; order.RobotId = small.Id; order.Stops = new System.Collections.Generic.List<int>();
+            sim.Materials.Add(KardashevAscent.Simulation.Resources.Material.Rock, kg);
+            var inventories = typeof(PlanetSimulation).GetField("inventories", flags).GetValue(sim);
+            inventories.GetType().GetMethod("Move").Invoke(inventories, new object[] { KardashevAscent.Simulation.Logistics.PlaceId.Depot(home), KardashevAscent.Simulation.Logistics.PlaceId.Cargo(small.Id), KardashevAscent.Simulation.Resources.Material.Rock, kg });
+            small.Activity = RobotActivity.None; small.Tile = home; small.Route.Clear(); small.Task = new WorkTask(TaskKind.Haul, far, 0);
+            typeof(Workforce).GetMethod("Head", flags).Invoke(sim.Workforce, new object[] { small, far });
+            CollectionAssert.Contains(small.Route, mid, "it drives through the charger");
+        }
+
         [TestCase(true)]
         [TestCase(false)]
         public void ALoadedRobotGoingBackToTheSameChargerThreeTimes_GivesTheHaulUp_AndTheLogSaysWhy(bool roomWhereItStands)

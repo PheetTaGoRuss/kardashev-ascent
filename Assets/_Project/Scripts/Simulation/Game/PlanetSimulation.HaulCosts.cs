@@ -297,6 +297,7 @@ namespace KardashevAscent.Simulation.Game
         /// </summary>
         Robot PlanningHauler()
         {
+            if (planningFor != null) return planningFor;
             bool insulatedColony = AnyInsulatedRobot();
             Robot best = null; double bestWh = double.NegativeInfinity;
             foreach (Robot r in Workforce.Robots)
@@ -348,6 +349,37 @@ namespace KardashevAscent.Simulation.Game
             if (!haulPlanCache.TryGetValue(key, out HaulPlan plan)) { haulPlanCache[key] = plan = ComputeHaulPlan(from, to, cargoKg); SimProfile.Stop("PlanHaul:compute", pk); }
             return plan;
         }
+
+        /// <summary>A battery this much smaller than the one hauls are planned for gets its own plan ([rule] TBD).</summary>
+        const double OwnPlanBelowShare = 0.95;
+        Robot planningFor;
+        readonly Dictionary<(int, int, int, int), HaulPlan> ownHaulPlanCache = new Dictionary<(int, int, int, int), HaulPlan>();
+
+        /// <summary>True when this robot's battery is clearly smaller than the one <see cref="PlanHaul"/> plans for (a sodium battery beside lithium ones, or a worn one).</summary>
+        bool NeedsOwnPlan(Robot r)
+        {
+            Robot big = PlanningHauler();
+            return r != null && big != null && r.Battery.CapacityWh < OwnPlanBelowShare * big.Battery.CapacityWh;
+        }
+
+        /// <summary>
+        /// The plan for the robot that carries the load. The shared plan is made for the biggest battery of the colony; a robot with a smaller one could not drive its legs, turned back halfway to
+        /// charge and set out again, for ever (found 2027-01-02, Mars: sodium robots on a 24 h direct leg beside a line of chargers 4 h apart).
+        /// </summary>
+        public HaulPlan PlanHaulFor(Robot r, int from, int to, double cargoKg)
+        {
+            HaulPlan shared = PlanHaul(from, to, cargoKg);   // also clears the remembered plans when the hour or the stops changed
+            if (ownPlanStamp != haulPlanStamp || ownPlanStops != haulPlanStops) { ownHaulPlanCache.Clear(); ownPlanStamp = haulPlanStamp; ownPlanStops = haulPlanStops; }
+            if (!shared.Feasible || !NeedsOwnPlan(r)) return shared;
+            var key = (from, to, (int)Math.Round(cargoKg / 10.0), r.Id);
+            if (ownHaulPlanCache.TryGetValue(key, out HaulPlan own)) return own;
+            planningFor = r;
+            try { own = ComputeHaulPlan(from, to, cargoKg); }
+            finally { planningFor = null; }
+            return ownHaulPlanCache[key] = own;
+        }
+
+        int ownPlanStamp = int.MinValue, ownPlanStops = -1;
 
         /// <summary>The leg rule behind every haul refusal: one charge (with its reserve and the heater) covers the drive from one tile to another carrying this much.</summary>
         bool LegFits(int a, int b, double kg) { if (a == b) return true; var leg = HaulLegCost(a, b, kg); return leg.Reachable && leg.TotalWh <= LegBudgetFor(leg); }

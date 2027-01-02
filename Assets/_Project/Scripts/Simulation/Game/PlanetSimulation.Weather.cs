@@ -90,6 +90,8 @@ namespace KardashevAscent.Simulation.Game
                 bool storm = StormAt(r.Tile);
                 r.StormHold = storm;
                 if (!storm || shelters.Contains(r.Tile) || r.ManualTarget.HasValue || Routes == null) continue;
+                // it is already on its way to a charger, which is a shelter: a second order would stop it where it stands, every step, until the battery is empty (found 2027-01-02, Mars)
+                if (r.Activity == RobotActivity.Charging && r.IsTravelling) continue;
                 int best = -1; double bestH = double.PositiveInfinity;
                 foreach (int s in shelters) { double h = Routes.HoursBetween(r.Tile, s); if (h < bestH) { bestH = h; best = s; } }
                 if (best >= 0 && !double.IsInfinity(bestH)) Workforce.SendTo(r.Id, best);

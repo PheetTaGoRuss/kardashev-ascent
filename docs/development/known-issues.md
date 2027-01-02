@@ -121,3 +121,17 @@ Found following the cards toward milestone 3 (Mars, map 697656075, base 317): ba
 Fix: a module makes no product its tile has no store for (`PlanetSimulation.NoStoreForOutput`). Those cells make aluminium, and the cells at the lander make the sodium. The storage rule itself is unchanged. Test: `ACellAwayFromTheLander_MakesNoSodiumWithoutASealedStore_ButStillMakesAluminium`.
 
 Limits: sodium already stuck in an older save leaves the cell when a sealed store is built on its tile or the cell is taken down. A colony whose only cells stand away from the lander, with no sealed store there, makes no sodium; the plant report says "Sodium needs a sealed store on tile N", but no NEXT STEP card says it yet.
+
+## KI-52: Robots turned back on trips they could finish: CLOSED (2027-01-02)
+
+Found following the cards toward milestone 3 (Mars, maps 370947045 base 4310 and 244489075 base 2697): robots spent up to 30 % of their time driving back to a charger, and the loop guard of KI-50 gave up 845 hauls by 14,000 h on base 4310 and 206 by 18,000 h on base 2697. Five causes, the first the biggest on base 2697:
+
+1. **The reserve looked only backward.** A robot goes to charge below 20 % plus the drive to the nearest charger, and that drive was counted from the last tile it reached. One hour short of its next charger it turned round at 41 % and lost an eight-hour leg. Now the charger ahead on its route counts too, with the part of the tile already crossed, and the smaller of the two is kept (`RobotUpkeep.ReserveAheadWh`). The 20 % floor stays.
+2. **One plan for every battery.** Hauls were planned for the biggest battery of the colony. A sodium robot holds about a third less, so it set out on direct legs it could not drive, beside a line of chargers. Now a robot whose battery is more than 5 % smaller gets its own plan (`PlanHaulFor`; the 5 % is [rule] TBD).
+3. **Storm against battery.** A loaded robot low on charge under a storm got two orders every step: the charger from its battery, the shelter from the storm. Each cleared the other's route, so it stood still and its battery drained. Now a robot already driving to a charger keeps driving: a charger is a shelter (`HandleStorms`).
+4. **No charge check after loading.** The charge was checked for the load a robot was sent for; other loads were then added (up to 490 kg) and it left at once. For a haul staged through chargers the check at the pick-up also counted the whole way, which never fits one battery, so it asked for nothing. Now the first leg is checked with everything aboard (`ChargeForFirstLeg`, `LegShareFor`).
+5. **Leaving a charger with no spare power.** Above 20 % a robot does not wait at a charger that gives nothing. A robot charging for a long trip was exempt, a loaded one charging for its next leg was not. Now both wait.
+
+Tests: `ARobotNearTheNextChargerOnItsRoute_DrivesOn_InsteadOfTurningBack`, `ARobotWithASmallerBattery_GetsItsOwnPlanThroughTheChargers`, `ARobotLowOnChargeUnderAStorm_DrivesToTheCharger_InsteadOfStandingStill`, `ARobotThatLoadedAtACharger_ChargesForTheLegWithEverythingAboard_AndWaitsForPower`. Nothing new is saved: plans already in an older save are made again when the robot sets out.
+
+Tried and dropped: holding a loaded robot in its shelter while the next tile of its route is under a storm (no gain on six maps).

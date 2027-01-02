@@ -103,6 +103,35 @@ namespace KardashevAscent.Simulation.Robots
                    * Logistics.HaulPhysics.ClimbEffortShare * movement.ReliefReserveScale;
         }
 
+        /// <summary>Energy to drive this many hours to a charger with what is aboard, heater and climb included, Wh.</summary>
+        double ReserveWh(Movement movement, Robot r, double hours, double climbWh) =>
+            movement.EnergyWh(hours) / r.Attribute(RobotAttribute.EnergyEfficiency) * Logistics.HaulPhysics.LoadFactor(Logistics.HaulPhysics.DefaultRobotMassKg, CargoKgOf != null ? CargoKgOf(r) : 0.0)
+            + climbWh + r.HeaterW * hours;
+
+        /// <summary>
+        /// The same to the first charger on the route it is driving, the part of the tile already crossed counted; infinite with none on it. Before (found 2027-01-02, Mars, base 2697) only the way back to
+        /// the nearest charger counted, from the last tile: a loaded robot one hour short of its next charger turned round at 41 % and lost the whole leg, again and again (KI-52).
+        /// </summary>
+        double ReserveAheadWh(Movement movement, Robot r)
+        {
+            if (!r.IsTravelling) return double.PositiveInfinity;
+            double[] toCharger = movement.HoursToChargerFor(r);
+            double hours = 0.0, up = 0.0, part = 1.0 - r.HopProgress;
+            int at = r.Tile;
+            foreach (int t in r.Route)
+            {
+                hours += part * movement.RoutesFor(r).HopHoursAt(t);
+                part = 1.0;
+                if (movement.HeightM != null) up += Math.Max(0.0, movement.HeightM[t] - movement.HeightM[at]);
+                at = t;
+                if (toCharger[t] > 1e-9) continue;
+                double climb = up > 0.0 ? Logistics.HaulPhysics.ClimbEnergyWh(Logistics.HaulPhysics.DefaultRobotMassKg, CargoKgOf != null ? CargoKgOf(r) : 0.0, movement.GravityMs2, up, r.Attribute(RobotAttribute.EnergyEfficiency))
+                                          * Logistics.HaulPhysics.ClimbEffortShare * movement.ReliefReserveScale : 0.0;
+                return ReserveWh(movement, r, hours / r.Attribute(RobotAttribute.Speed), climb);
+            }
+            return double.PositiveInfinity;
+        }
+
         /// <summary>The trip-home reserve is kept this many times over (game rule, TBD): a lumpy climb is paid when a tile is entered, and the cargo makes the drive dearer; a field campaign (Weather W8) lost robots that kept the bare estimate.</summary>
         public const double ReserveSafety = 1.0;
 
@@ -120,8 +149,9 @@ namespace KardashevAscent.Simulation.Robots
                 double toCharger = movement != null ? movement.HoursToChargerFor(r)[r.Tile] / r.Attribute(RobotAttribute.Speed) : 0.0;
                 double expectedCold = r.Battery.ColdFactor;   // one lumped body: the battery has the body temperature, so no cold lock is still to come
                 r.ExpectedColdFactor = expectedCold; r.ColdLockWh = 0.0;
+                // a cold battery holds less: the state of charge is a share of what it can hold now; the way also runs the heater (Weather W8: robots were lost on Mars driving home on an empty battery)
                 r.ReserveFraction = movement != null && r.Battery.CapacityWh > 0.0 && !double.IsInfinity(toCharger)
-                    ? ReserveSafety * (movement.EnergyWh(toCharger) / r.Attribute(RobotAttribute.EnergyEfficiency) * Logistics.HaulPhysics.LoadFactor(Logistics.HaulPhysics.DefaultRobotMassKg, CargoKgOf != null ? CargoKgOf(r) : 0.0) + ClimbReserveWh(movement, r) + r.HeaterW * toCharger) / Math.Max(1e-9, r.Battery.CapacityWh * expectedCold) : 0.0;   // a cold battery holds less: the state of charge is a share of what it can hold now   // the way back also runs the heater (Weather W8: robots were lost on Mars driving home on an empty battery)
+                    ? ReserveSafety * Math.Min(ReserveWh(movement, r, toCharger, ClimbReserveWh(movement, r)), ReserveAheadWh(movement, r)) / Math.Max(1e-9, r.Battery.CapacityWh * expectedCold) : 0.0;
                 // stranded: too little left to drive at all (an exactly empty battery was the old test; a robot with a fraction of a watt-hour sat at "hop 0.995" for 1 200 days in the five-year bot run)
                 r.IsStranded = movement != null && r.Battery.UsableWh <= Math.Max(1e-6, StrandedBelowShare * r.Battery.CapacityWh) && (toCharger > 1e-9 || r.IsTravelling);
                 r.ChargerExists = movement == null ? HasChargingFacility(facilities) : movement.HasCharger;
@@ -153,9 +183,9 @@ namespace KardashevAscent.Simulation.Robots
                     Leave(r);
                 // Above 20 % a robot doesn't wait at a charger that gave it nothing (no spare power): it goes back to
                 // work and charges again when it is below 20 % (design decision 2026-11-08: "keep working").
-                // A robot charging for a long trip waits: there is nothing else it can reach.
+                // A robot charging for a long trip, or for the next leg of a loaded haul, waits: there is nothing else it can reach.
                 if (r.Activity == RobotActivity.Charging && r.Battery.StateOfCharge >= RobotSpecs.ReturnToChargeFraction
-                    && r.LastChargeW <= 0.0 && r.ChargedBefore && r.TripCharge <= 0.0 && r.RelocateCharge <= 0.0)
+                    && r.LastChargeW <= 0.0 && r.ChargedBefore && r.TripCharge <= 0.0 && r.LegChargeShare <= 0.0 && r.RelocateCharge <= 0.0)
                     Leave(r);
                 if (r.Activity == RobotActivity.Maintenance && r.Condition >= 1.0 - 1e-12 && !r.Battery.WornOut && !r.CriticallyDamaged)
                     Leave(r);
