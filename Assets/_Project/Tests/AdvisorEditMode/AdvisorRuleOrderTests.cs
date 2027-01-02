@@ -695,6 +695,18 @@ namespace KardashevAscent.AdvisorTests
             StringAssert.Contains("Meanwhile look for copper to mine", a.Text);
         }
 
+        [TestCase("Go to tile 7", 17, null)]
+        [TestCase("Go to tile 7", 1, "Go to tile 7")]
+        [TestCase("Queue aluminium", 17, "Queue aluminium")]
+        public void WithTheStandInRefineryUp_AFarGoToButtonIsDropped(string label, int chargers, string left)
+        {
+            var a = new NextStepAdvisor.Advice { Text = "", ButtonLabel = label, ButtonAction = () => { }, SecondaryLabel = "Go to tile 7", SecondaryAction = () => { } };
+            SitesShortAdvice.DropFarGoTo(a, chargers);
+            Assert.AreEqual(left, a.ButtonLabel);
+            Assert.AreEqual(left == null, a.ButtonAction == null);
+            Assert.AreEqual(chargers >= ReachAdviceCache.FarChargers, a.SecondaryAction == null);
+        }
+
         [TestCase(4613)]
         [TestCase(1714)]
         public void CopperManyChargersAway_IsNamedButNeverTheButton_WhileAluminiumIsOnItsWay(int tile)
