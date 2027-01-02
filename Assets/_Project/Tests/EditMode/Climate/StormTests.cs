@@ -68,6 +68,42 @@ namespace KardashevAscent.Simulation.Tests.Climate
             Assert.IsTrue(r.ManualTarget.HasValue || r.Tile != far, "sent to shelter");
         }
 
+        /// <summary>Steps a probe colony until the condition holds and returns the time (the weather is a function of time only, so the same storm comes again).</summary>
+        static double TimeWhen(Func<PlanetSimulation, bool> condition)
+        {
+            var probe = new PlanetSimulation(Sphere, Surface, Earthlike);
+            for (int i = 0; i < 24 * 365 * 6; i++) { if (condition(probe)) return probe.TimeHours; probe.Tick(1.0); }
+            Assert.Fail("no such storm within six years");
+            return -1.0;
+        }
+
+        [Test]
+        public void ARobotLowOnChargeUnderAStorm_DrivesToTheCharger_InsteadOfStandingStill()
+        {
+            // Found 2027-01-02 (Mars, base 4310): the storm order and the battery order stopped each other's drive every step, until the battery was empty.
+            var map = new PlanetSimulation(Sphere, Surface, Earthlike);
+            int far = Enumerable.Range(0, map.TileCount).First(t => !map.GetTile(t).IsWater && map.Routes.HoursBetween(map.BaseTileId, t) > 8.0 && map.Routes.HoursBetween(map.BaseTileId, t) < 20.0);
+            double when = TimeWhen(p => p.StormAt(far));
+            var sim = new PlanetSimulation(Sphere, Surface, Earthlike) { LogisticsEnabled = true };
+            sim.Debug.FreeBuilding = true;
+            sim.PlacePanel(sim.BaseTileId, 1, 0.35, Math.PI); sim.PlaceBattery(sim.BaseTileId, 2); sim.WireAllBuildings();   // the charger
+            sim.Debug.FreeBuilding = false;
+            sim.Tick(when - 0.5);
+            Robot r = sim.Workforce.AddRobot(RobotKind.General, far);
+            double full = r.Battery.CapacityWh;
+            // loaded, as in the colony: the load raises what it keeps for the drive home, but not what the storm order asks for
+            var rock = KardashevAscent.Simulation.Resources.Material.Rock;
+            sim.Materials.Add(rock, 400.0);
+            var inventories = typeof(PlanetSimulation).GetField("inventories", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(sim);
+            inventories.GetType().GetMethod("Move").Invoke(inventories, new object[] { KardashevAscent.Simulation.Logistics.PlaceId.Depot(sim.BaseTileId), KardashevAscent.Simulation.Logistics.PlaceId.Cargo(r.Id), rock, 400.0 });
+            sim.Tick(0.25);
+            r.Battery = new RobotBattery(full, RobotSpecs.ReturnToChargeFraction + r.ReserveFraction - 0.01);
+            for (int i = 0; i < 6; i++) sim.Tick(0.25);
+            Assert.IsTrue(sim.StormAt(far));
+            Assert.AreEqual(RobotActivity.Charging, r.Activity, "its battery sends it to the charger, and a charger is a shelter");
+            Assert.IsTrue(r.Tile != far || r.HopProgress > 0.2, $"it keeps driving (got {r.HopProgress:0.00} of the first tile in 1.5 h)");
+        }
+
         [Test]
         public void NoStormsWithoutWeather()
         {

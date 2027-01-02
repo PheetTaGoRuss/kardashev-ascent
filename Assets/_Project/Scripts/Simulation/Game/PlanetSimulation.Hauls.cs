@@ -311,7 +311,8 @@ namespace KardashevAscent.Simulation.Game
             if (t.Slot % 2 != 0) return null;
             HaulOrder o = haulBook.Find(t.Slot / 2);
             if (o == null || o.Stage != 0 || Routes == null) return null;
-            var plan = PlanHaul(o.FromTile, o.ToTile, o.Kg);
+            var plan = PlanHaulFor(r, o.FromTile, o.ToTile, o.Kg);
+            if (!plan.Feasible) plan = PlanHaul(o.FromTile, o.ToTile, o.Kg);   // not with its battery: the shared plan's first leg says how much it lacks
             if (!plan.Feasible) return null;
             double wh = 0.0, minC = RobotThermal.ShelterBatteryC;
             if (r.Tile != o.FromTile) { var empty = HaulLegCost(r.Tile, o.FromTile, 0.0); if (!empty.Reachable) return null; wh += empty.TotalWh; minC = Math.Min(minC, empty.MinBodyC); }
@@ -388,14 +389,27 @@ namespace KardashevAscent.Simulation.Game
             foreach (HaulOrder q in haulBook.Orders) if (q.Stage == 1 && q.RobotId == r.Id && q.LeadId < 0) { o = q; break; }
             if (o == null || o.ToTile != tile || Routes == null) return null;
             int idx = o.Stops.IndexOf(r.Tile);
-            if (idx < 0 && r.Tile != o.FromTile)
+            if (NeedsOwnPlan(r) ? StagingStops().Contains(r.Tile) || (idx < 0 && r.Tile != o.FromTile) : idx < 0 && r.Tile != o.FromTile)
             {
-                HaulPlan plan = PlanHaul(r.Tile, o.ToTile, CargoKg(r));
+                HaulPlan plan = PlanHaulFor(r, r.Tile, o.ToTile, CargoKg(r));
+                if (!plan.Feasible) plan = PlanHaul(r.Tile, o.ToTile, CargoKg(r));
                 if (!plan.Feasible) return null;
                 o.Stops = new List<int>(plan.Stops);
                 if (StagingStops().Contains(r.Tile)) { o.Stops.Insert(0, r.Tile); idx = 0; }
             }
             return o.Stops.GetRange(idx + 1, o.Stops.Count - idx - 1);
+        }
+
+        /// <summary>
+        /// KI-46 for the leg that starts at the pick-up: a robot that has loaded at a charger tops up there first when its charge does not cover the leg with everything aboard. Before (found 2027-01-02,
+        /// Mars, base 2697): the charge was checked for the load it was sent for, other loads were then added, and it ran low one tile out and turned back, again and again.
+        /// </summary>
+        void ChargeForFirstLeg(HaulOrder o, Robot r)
+        {
+            double[] toCharger = Workforce.Movement?.HoursToChargerFor(r);
+            if (toCharger == null || toCharger[r.Tile] > 1e-9) return;
+            double share = LegShareFor(r, o, CargoKg(r));
+            if (share > r.Battery.StateOfCharge + 1e-6) r.LegChargeShare = share;
         }
 
         /// <summary>Everything the robot carries, kg (a lead haul and the loads riding with it).</summary>
@@ -522,6 +536,7 @@ namespace KardashevAscent.Simulation.Game
                     o.RobotId = r.Id;
                     LoadRiders(o, r);
                     Workforce.Reserve(r.Id, HaulTaskOf(o));
+                    ChargeForFirstLeg(o, r);
                 }
                 else
                 {
@@ -618,7 +633,7 @@ namespace KardashevAscent.Simulation.Game
             {
                 // no room where it stands: nothing is put where the robot is not. It keeps the load and the haul is planned again from its tile as the new source.
                 double cargo = CargoKg(r);
-                HaulPlan plan = PlanHaul(r.Tile, lead.ToTile, cargo);
+                HaulPlan plan = PlanHaulFor(r, r.Tile, lead.ToTile, cargo);
                 foreach (HaulOrder q in orders) q.FromTile = r.Tile;
                 if (plan.Feasible) lead.Stops = plan.Stops;
                 what += $"no room at tile {r.Tile}, so it keeps the load and the haul is planned again from there" + (plan.Feasible ? "." : " (no chain of legs fits the battery now: it keeps the old stops).");
@@ -658,12 +673,13 @@ namespace KardashevAscent.Simulation.Game
                     double share = LegShareFor(r, lead, cargo + take);
                     if (share <= 0.0 || share > r.Battery.StateOfCharge) continue;
                 }
+                if (NeedsOwnPlan(r) && !PlanHaulFor(r, lead.FromTile, lead.ToTile, cargo + take).Feasible) continue;   // too heavy for this robot's battery
                 double moved = inventories.Move(PlaceId.Depot(q.FromTile), PlaceId.Cargo(r.Id), q.Material, take);
                 if (moved <= 1e-9) continue;
                 q.Kg = moved; q.Stage = 1; q.RobotId = r.Id; q.LeadId = lead.Id;
                 cargo += moved; added = true; MixedLoadsCarried++;
             }
-            if (added) { HaulPlan plan = PlanHaul(lead.FromTile, lead.ToTile, cargo); if (plan.Feasible) lead.Stops = plan.Stops; }
+            if (added || NeedsOwnPlan(r)) { HaulPlan plan = PlanHaulFor(r, lead.FromTile, lead.ToTile, cargo); if (plan.Feasible) lead.Stops = new List<int>(plan.Stops); }
         }
 
         /// <summary>The loads riding with a haul are dropped with it; what the depot has no room for goes back where it came from (mass kept), so no robot is tied to a rider.</summary>
