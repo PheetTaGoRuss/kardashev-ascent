@@ -240,11 +240,38 @@ namespace KardashevAscent.Simulation.Robots
             if (r.Destination == tile)
                 return;
             Trace(r, $"Head {tile}");
-            List<int> route = Movement.RoutesFor(r).Route(r.Tile, tile);
+            List<int> route = RouteVia(r, tile) ?? Movement.RoutesFor(r).Route(r.Tile, tile);
             r.Route.Clear();
             r.HopProgress = 0.0;
             if (route != null)
                 r.Route.AddRange(route);
+        }
+
+        /// <summary>The stops a robot still has to call at before it unloads at this tile (set by the simulation from its haul's plan); null or none: it drives the quickest way.</summary>
+        public System.Func<Robot, int, IReadOnlyList<int>> HaulVia { get; set; }
+
+        /// <summary>
+        /// The way of a loaded haul through the chargers it was planned through. Before (found 2027-01-02, Mars): the plan's stops were only checked, never driven. The robot took the quickest way past
+        /// them, ran low halfway, went back to charge and set out again, for ever, and nothing was built on the far tile.
+        /// </summary>
+        List<int> RouteVia(Robot r, int tile)
+        {
+            if (HaulVia == null || !r.Task.HasValue || r.Task.Value.Kind != TaskKind.Haul) return null;
+            IReadOnlyList<int> via = HaulVia(r, tile);
+            if (via == null || via.Count == 0) return null;
+            var routes = Movement.RoutesFor(r);
+            var all = new List<int>();
+            int at = r.Tile;
+            for (int i = 0; i <= via.Count; i++)
+            {
+                int next = i < via.Count ? via[i] : tile;
+                if (next == at) continue;
+                List<int> part = routes.Route(at, next);
+                if (part == null) return null;
+                all.AddRange(part);
+                at = next;
+            }
+            return all;
         }
 
         /// <summary>The numbers behind <see cref="InRange"/> for a trip to a tile (tests and the Why? chain).</summary>

@@ -128,6 +128,7 @@ namespace KardashevAscent.Simulation.Game
             Workforce.OutdoorAirIsCold ??= tile => LiveAirTemperatureAt(tile) < Robots.RobotThermal.OperatingMinC;
             Workforce.HaulSegmentNeed ??= HaulSegmentNeedFor;
             Upkeep.LegChargeNeed ??= LegChargeShareFor;
+            Workforce.HaulVia ??= HaulViaFor;
             Workforce.OneWayOutpostOk ??= (r, tile) => OneWayVerdict(r, tile).Allowed;
             Upkeep.WindFactorAt ??= tile => HasWeather ? Robots.RobotThermal.WindFactor(AnomalyAt(tile).WindMs, planet.SurfacePressureEarth) : 1.0;
             // the same answer for the same game time: remembered per tile (a colony with hundreds of idle robots asked it for every robot and every task of every step)

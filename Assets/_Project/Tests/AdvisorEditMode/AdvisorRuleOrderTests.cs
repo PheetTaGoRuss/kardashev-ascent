@@ -658,6 +658,31 @@ namespace KardashevAscent.AdvisorTests
             Assert.AreNotEqual("Take down 1 panel", ThinLineStep.Step(sim, _ => { })?.ButtonLabel, "one panel is enough");
         }
 
+        [TestCase(0.0, 0.0)]
+        [TestCase(200.0, 0.0)]
+        [TestCase(0.0, 200.0)]
+        [TestCase(200.0, 200.0)]
+        public void TheRobotBillOnTheCard_IsWhatTheOrderTakes(double copper, double aluminium)
+        {
+            var sim = NewMars();
+            BuildWorkshop(sim);
+            foreach (Material m in new[] { Material.Copper, Material.Aluminium, Material.Lithium, Material.Sodium }) sim.Materials.TryTake(m, sim.Materials[m]);
+            sim.Materials.Add(Material.Iron, 1000.0); sim.Materials.Add(Material.Rock, 1000.0);
+            sim.Materials.Add(Material.Copper, copper); sim.Materials.Add(Material.Aluminium, aluminium);
+            sim.Materials.Add(copper > 0.0 ? Material.Lithium : Material.Sodium, 50.0);
+            MaterialBill bill = NextStepAdvisor.RobotBill(sim, KardashevAscent.Simulation.Robots.RobotKind.General);
+            var before = new[] { Material.Iron, Material.Rock, Material.Copper, Material.Aluminium, Material.Lithium, Material.Sodium }.ToDictionary(m => m, m => sim.Materials[m]);
+            string why = sim.OrderRobot(KardashevAscent.Simulation.Robots.RobotKind.General);
+            if (copper + aluminium <= 0.0)
+            {
+                StringAssert.Contains("copper", why);
+                Assert.AreEqual(40.0, bill[Material.Copper], 1e-9, "with neither metal it asks for copper, as the order does");
+                return;
+            }
+            Assert.IsNull(why);
+            foreach (var kv in before) Assert.AreEqual(kv.Value - sim.Materials[kv.Key], bill[kv.Key], 1e-6, kv.Key.ToString());
+        }
+
         [Test]
         public void WhileAluminiumIsOnItsWay_TheCopperStepStillOffersASurvey()
         {
@@ -668,6 +693,18 @@ namespace KardashevAscent.AdvisorTests
             HasRealButton(a);
             StringAssert.Contains("is being built: wait", a.Text);
             StringAssert.Contains("Meanwhile look for copper to mine", a.Text);
+        }
+
+        [TestCase("Go to tile 7", 17, null)]
+        [TestCase("Go to tile 7", 1, "Go to tile 7")]
+        [TestCase("Queue aluminium", 17, "Queue aluminium")]
+        public void WithTheStandInRefineryUp_AFarGoToButtonIsDropped(string label, int chargers, string left)
+        {
+            var a = new NextStepAdvisor.Advice { Text = "", ButtonLabel = label, ButtonAction = () => { }, SecondaryLabel = "Go to tile 7", SecondaryAction = () => { } };
+            SitesShortAdvice.DropFarGoTo(a, chargers);
+            Assert.AreEqual(left, a.ButtonLabel);
+            Assert.AreEqual(left == null, a.ButtonAction == null);
+            Assert.AreEqual(chargers >= ReachAdviceCache.FarChargers, a.SecondaryAction == null);
         }
 
         [TestCase(4613)]

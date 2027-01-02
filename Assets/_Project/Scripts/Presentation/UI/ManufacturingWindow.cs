@@ -303,8 +303,7 @@ namespace KardashevAscent.Presentation.UI
             {
                 RobotKind k = kind;
                 Recipe r = RobotTech.Robot(kind, false, false);
-                var bill = new MaterialBill();
-                foreach (var (m, kg) in r.Inputs) bill = bill.Add(m, kg);
+                MaterialBill bill = NextStepAdvisor.RobotBill(sim, kind);   // aluminium and sodium where the order would take them
                 int unlock = RobotTech.UnlockMilestone(kind);
                 string blocker = sim.MilestonesReached < unlock ? (unlock == int.MaxValue ? "Not available yet." : $"Unlocks at milestone {unlock}.")
                                : !bill.CoveredBy(sim.Materials) ? "Not enough materials (red)." : null;
@@ -313,16 +312,16 @@ namespace KardashevAscent.Presentation.UI
                 go.SetEnabled(sim.MilestonesReached >= unlock);
                 go.name = $"build-robot-{kind}";   // the dev driver's buildjobs presses this
                 content.Add(Card(null, $"{kind} robot", RobotInfo(kind), bill, sim.Materials, null,
-                                 $"Cost {CostText(r)} · {r.WorkHours:0} h of Workshop work · {r.EnergyWh / 1000.0:0} kWh", blocker, go));
+                                 $"Cost {CostText(bill)} · {r.WorkHours:0} h of Workshop work · {r.EnergyWh / 1000.0:0} kWh", blocker, go));
             }
             var note = Label("Upgrades for a robot are ordered from the Robots window (G).", "caption");
             note.style.marginTop = 4;
             content.Add(note);
         }
 
-        /// <summary>A recipe's inputs as words, read from the recipe: "400 kg iron, 200 kg rock".</summary>
-        static string CostText(Recipe r) =>
-            string.Join(", ", r.Inputs.Select(i => $"{i.Kg:0.#} kg {Materials.Name(i.Material).ToLowerInvariant()}"));
+        /// <summary>A bill as words: "400 kg iron, 200 kg rock".</summary>
+        static string CostText(MaterialBill bill) =>
+            string.Join(", ", ((Material[])System.Enum.GetValues(typeof(Material))).Where(m => bill[m] > 0.0).Select(m => $"{bill[m]:0.#} kg {Materials.Name(m).ToLowerInvariant()}"));
 
         static string RobotInfo(RobotKind k)
         {

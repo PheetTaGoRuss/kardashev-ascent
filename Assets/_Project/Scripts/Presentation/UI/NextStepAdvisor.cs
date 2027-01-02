@@ -747,14 +747,31 @@ namespace KardashevAscent.Presentation.UI
                 string key = rec == null ? "no record" : $"{rec.State}/{rec.Reason}";
                 counts[key] = counts.TryGetValue(key, out int c) ? c + 1 : 1;
             }
-            var bill = new MaterialBill();
-            foreach (var (m, kg) in RobotTech.Robot(RobotKind.General, false, false).Inputs) bill = bill.Add(m, kg);
+            MaterialBill bill = RobotBill(sim, RobotKind.General);
             return $"robotrule: open={open} waiting={TasksWaitingForRobot(sim)} jobs={sim.Jobs.Count} workshops={sim.WorkshopCount} billShort={(bill.Minus(sim.Materials)?.IsEmpty == false)} | "
                    + string.Join("; ", counts.Select(kv => $"{kv.Value}x {kv.Key}"));
         }
 
         /// <summary>The task monitor's reason for an open task no robot has taken yet (Workforce.WhyWaiting, state Available).</summary>
         const string WaitingForRobot = "waiting for a free robot";
+
+        /// <summary>
+        /// What a robot ordered now would take: copper and lithium when the stock has them, else aluminium and sodium when it has those (the same choice as <c>OrderRobot</c>). With
+        /// neither in stock it is the copper and lithium bill. Before 2027-01-02 the card only knew that one and asked for copper with 400 kg of aluminium in stock.
+        /// </summary>
+        public static MaterialBill RobotBill(IPlanetSimulation sim, RobotKind kind)
+        {
+            bool StandsIn(Material ore, Material sub)
+            {
+                double oreKg = 0.0, subKg = 0.0;
+                foreach (var (m, kg) in RobotTech.Robot(kind, false, false).Inputs) if (m == ore) oreKg += kg;
+                foreach (var (m, kg) in RobotTech.Robot(kind, true, true).Inputs) if (m == sub) subKg += kg;
+                return sim.Materials[ore] < oreKg && sim.MilestonesReached >= RobotTech.UnlockMilestone(sub) && sim.Materials[sub] >= subKg;
+            }
+            var bill = new MaterialBill();
+            foreach (var (m, kg) in RobotTech.Robot(kind, StandsIn(Material.Lithium, Material.Sodium), StandsIn(Material.Copper, Material.Aluminium)).Inputs) bill = bill.Add(m, kg);
+            return bill;
+        }
 
         /// <summary>Open orders the task monitor says wait for a free robot.</summary>
         public static int TasksWaitingForRobot(IPlanetSimulation sim)
@@ -798,9 +815,7 @@ namespace KardashevAscent.Presentation.UI
                     ButtonLabel = showWorkshop != null ? "Robot Workshop" : null,
                     ButtonAction = showWorkshop
                 };
-            Recipe recipe = RobotTech.Robot(RobotKind.General, false, false);
-            var bill = new MaterialBill();
-            foreach (var (m, kg) in recipe.Inputs) bill = bill.Add(m, kg);
+            MaterialBill bill = RobotBill(sim, RobotKind.General);
             MaterialBill missing = bill.Minus(sim.Materials);
             if (missing != null && !missing.IsEmpty && onlyBuild)
                 return null;

@@ -992,6 +992,16 @@ namespace KardashevAscent.Presentation.UI
                 LithiumCard(sim, home, select, showBuild, shortKg, advice, far);
         }
 
+        /// <summary>With the stand-in's refinery standing, a "Go to tile N" that is only the first of many chargers toward the ore is no step: no button rather than a dead end.</summary>
+        public static void DropFarGoTo(NextStepAdvisor.Advice advice, int chargers)
+        {
+            if (chargers < ReachAdviceCache.FarChargers) return;
+            if (advice.ButtonLabel != null && advice.ButtonLabel.StartsWith("Go to tile")) { advice.ButtonLabel = null; advice.ButtonAction = null; }
+            if (advice.SecondaryLabel != null && advice.SecondaryLabel.StartsWith("Go to tile")) { advice.SecondaryLabel = null; advice.SecondaryAction = null; }
+        }
+
+        static void DropFarGoTo(NextStepAdvisor.Advice advice, Far far) { if (far.Is) DropFarGoTo(advice, far.Chargers); }
+
         /// <summary>The whole stand-in advice as one long text (it becomes the tooltip of the trimmed lithium card).</summary>
         static void StandInStepFull(IPlanetSimulation sim, int home, Action<int> select, Material m, double shortKg, Action<BuildingType> showBuild, NextStepAdvisor.Advice advice, Far far)
         {
@@ -1016,6 +1026,7 @@ namespace KardashevAscent.Presentation.UI
                 // keep queuing until the stock covers the whole stand-in need of the waiting sites, not only the part still unpaid
                 double wholeNeed = Math.Max(0.0, StandInNeed(sim, m, standIn, -1, -1, out _));
                 RefineStep(sim, standIn, Math.Max(Math.Max(0.0, shortKg) * ratio, wholeNeed) - sim.Materials[standIn], advice);
+                DropFarGoTo(advice, far);
                 if (needLine != null) advice.Text += " " + needLine;
                 if (m == Material.Lithium && sim.Materials[standIn] < wholeNeed - 1e-9)
                 {

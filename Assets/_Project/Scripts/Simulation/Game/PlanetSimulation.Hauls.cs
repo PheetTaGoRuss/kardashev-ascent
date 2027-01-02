@@ -378,6 +378,26 @@ namespace KardashevAscent.Simulation.Game
             return LegShareFor(r, o, CargoKg(r));
         }
 
+        /// <summary>
+        /// The stops a loaded robot still has before the drop: those of its plan after the tile it stands on. Standing off the plan (it went to another charger, or a save from before the stops were
+        /// driven), the haul is planned again from here; a charger it stands at becomes the plan's first stop, so the next leg is checked there too. Null: no plan, the quickest way.
+        /// </summary>
+        IReadOnlyList<int> HaulViaFor(Robot r, int tile)
+        {
+            HaulOrder o = null;
+            foreach (HaulOrder q in haulBook.Orders) if (q.Stage == 1 && q.RobotId == r.Id && q.LeadId < 0) { o = q; break; }
+            if (o == null || o.ToTile != tile || Routes == null) return null;
+            int idx = o.Stops.IndexOf(r.Tile);
+            if (idx < 0 && r.Tile != o.FromTile)
+            {
+                HaulPlan plan = PlanHaul(r.Tile, o.ToTile, CargoKg(r));
+                if (!plan.Feasible) return null;
+                o.Stops = new List<int>(plan.Stops);
+                if (StagingStops().Contains(r.Tile)) { o.Stops.Insert(0, r.Tile); idx = 0; }
+            }
+            return o.Stops.GetRange(idx + 1, o.Stops.Count - idx - 1);
+        }
+
         /// <summary>Everything the robot carries, kg (a lead haul and the loads riding with it).</summary>
         double CargoKg(Robot r) => inventories.MassAt(PlaceId.Cargo(r.Id));
 
