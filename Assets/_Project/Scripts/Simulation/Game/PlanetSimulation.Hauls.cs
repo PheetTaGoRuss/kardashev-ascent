@@ -142,12 +142,12 @@ namespace KardashevAscent.Simulation.Game
             // An idle plant with a batch waiting wants its input at its tile (what its input buffer already holds counts).
             foreach (RefineryKind kind in new[] { RefineryKind.AluminaPlant, RefineryKind.Electrolyser, RefineryKind.Recycler })
             {
-                RefineProcess? pending = PendingProcess(kind);
-                if (!pending.HasValue) continue;
-                RefineRecipe r = Refining.Of(pending.Value);
                 foreach (var m in FinishedModules(kind))
                 {
                     if (batches.ContainsKey(m)) continue;
+                    RefineProcess? pending = PendingProcessAt(kind, m.Tile);
+                    if (!pending.HasValue) continue;
+                    RefineRecipe r = Refining.Of(pending.Value);
                     double need = r.InputKg - inventories.StockOf(InputOf(m))[r.Input];
                     if (need > 1e-9)
                         wanted[(m.Tile, r.Input)] = (wanted.TryGetValue((m.Tile, r.Input), out double w2) ? w2 : 0.0) + need;

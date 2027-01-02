@@ -180,6 +180,38 @@ namespace KardashevAscent.Simulation.Tests.Game
             }
         }
 
+        /// <summary>Two products are wanted and there is no alumina: the far cell, which has a sealed store, is sent salt instead of waiting for alumina (found 2027-01-02).</summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void AnIdleCell_IsSentTheInputItCanUseNow(bool store)
+        {
+            var (sim, _) = WithCell();
+            int home = sim.BaseTileId, tile = Sphere.Neighbors[home].First(n => sim.IsOpenGround(n));
+            sim.LogisticsEnabled = true;
+            sim.OpenPileCapacityKg = 5000.0;
+            BuildAt(sim, tile, BuildingType.Workshop, s => sim.CanPlace(BuildingType.Workshop, tile, s), s => sim.PlaceWorkshop(tile, s));
+            BuildAt(sim, tile, BuildingType.Electrolyser, s => sim.CanPlace(BuildingType.Electrolyser, tile, s) && sim.RefineryBlocker(BuildingType.Electrolyser, tile, s) == null, s => sim.PlaceRefinery(BuildingType.Electrolyser, tile, s));
+            if (store) BuildAt(sim, tile, BuildingType.SealedStore, s => sim.CanPlace(BuildingType.SealedStore, tile, s), s => sim.PlaceStorage(BuildingType.SealedStore, tile, s));
+            sim.Materials.Add(Material.Salt, 5000.0);
+            sim.SetAutoRefine(RefineProcess.Aluminium, 5000.0);
+            sim.SetAutoRefine(RefineProcess.SodiumFromSalt, 5000.0);
+            Assert.Less(sim.Materials[Material.Alumina], Refining.Of(RefineProcess.Aluminium).InputKg, "the setup: no alumina for a batch");
+            bool sent = false;
+            for (int i = 0; i < 48 && !sent; i++) { sim.Tick(0.25); sent = sim.HaulOrders().Any(o => o.To == tile && o.Material == Material.Salt); }
+            Assert.AreEqual(store, sent, store ? "salt is on its way" : "sodium cannot be made there, so no salt is carried");
+        }
+
+        static void BuildAt(PlanetSimulation sim, int tile, BuildingType type, System.Func<int, bool> fits, System.Func<int, bool> place)
+        {
+            int slot = Enumerable.Range(0, sim.SlotCount(tile)).First(fits);
+            void Supply() { foreach (var (m, kg) in sim.BuildBill(type).Items()) if (sim.KgAt(tile, m) < kg && sim.RoomAt(tile, m) > 0.0) sim.PutMaterials(tile, m, System.Math.Min(kg, sim.RoomAt(tile, m))); }
+            foreach (var (m, kg) in sim.BuildBill(type).Items()) sim.Materials.Add(m, kg);
+            Supply();
+            Assert.IsTrue(place(slot), type.ToString());
+            for (int i = 0; i < 4000 && sim.IsUnderConstruction(tile, slot); i++) { sim.Tick(0.25); Supply(); }
+            Assert.IsFalse(sim.IsUnderConstruction(tile, slot), type + " is finished");
+        }
+
         [Test]
         public void AModuleTakenDown_ReturnsWhatIsInItsBuffers()
         {

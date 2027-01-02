@@ -135,3 +135,10 @@ Found following the cards toward milestone 3 (Mars, maps 370947045 base 4310 and
 Tests: `ARobotNearTheNextChargerOnItsRoute_DrivesOn_InsteadOfTurningBack`, `ARobotWithASmallerBattery_GetsItsOwnPlanThroughTheChargers`, `ARobotLowOnChargeUnderAStorm_DrivesToTheCharger_InsteadOfStandingStill`, `ARobotThatLoadedAtACharger_ChargesForTheLegWithEverythingAboard_AndWaitsForPower`. Nothing new is saved: plans already in an older save are made again when the robot sets out.
 
 Tried and dropped: holding a loaded robot in its shelter while the next tile of its route is under a storm (no gain on six maps).
+
+## KI-53: Idle plants were all sent the first wanted input: CLOSED (2027-01-02)
+
+- **Seen:** with sodium and aluminium both wanted and alumina short, every idle electrolysis cell was sent alumina, also where it could have run on the salt in stock.
+- **Cause:** the haul planner asked for the input of one batch for all plants of a kind, the first wanted one.
+- **Fix:** each idle plant is sent the input of the first wanted batch it may make on its tile and whose input the colony has (`PlanetSimulation.PendingProcessAt`). Nothing new is saved.
+- **Test:** `PlantTests.AnIdleCell_IsSentTheInputItCanUseNow`. Measured on twelve maps: `balance-findings.md`.
