@@ -483,6 +483,17 @@ namespace KardashevAscent.Simulation.Tests.Game
             Assert.Greater(r.LegChargeShare, 0.21, "it charges for the leg first");
             Assert.IsTrue(r.NeedsCharge);
             double leg = r.LegChargeShare;
+            // a haul too long for one battery, staged through a charger next door: the first leg is checked, not the whole way (which never fits, so nothing was asked)
+            sim.Debug.FreeBuilding = true;
+            sim.PlaceChargingStation(near, 0); sim.PlacePanel(near, 1, 0.35, Math.PI); sim.PlaceBattery(near, 2); sim.WireAllBuildings();
+            sim.Debug.FreeBuilding = false;
+            sim.Tick(0.1);
+            order.ToTile = Enumerable.Range(0, Sphere.TileCount).Where(q => sim.Routes.Route(near, q) != null).OrderByDescending(q => sim.Routes.HoursBetween(near, q)).First();
+            order.Stops = new System.Collections.Generic.List<int> { near };
+            Loaded(home, 0.21);
+            Assert.AreEqual(leg, r.LegChargeShare, 0.2, "the first leg of a staged haul is checked");
+            Assert.Greater(r.LegChargeShare, 0.21);
+            order.ToTile = near; order.Stops.Clear();
             bool StaysWithNoSparePower(double share)
             {
                 r.Activity = RobotActivity.Charging; r.Facility = (home, 0); r.LastChargeW = 0.0; r.ChargedBefore = true; r.LegChargeShare = share; r.Task = null; r.Route.Clear();
@@ -492,6 +503,38 @@ namespace KardashevAscent.Simulation.Tests.Game
             Assert.IsTrue(StaysWithNoSparePower(leg), "it waits for the charge its loaded leg needs");
             r.LegChargeShare = 0.0;
             Assert.IsFalse(StaysWithNoSparePower(0.0), "a robot with no such leg goes back to work, as before");
+        }
+
+        [Test]
+        public void ARobotNearTheNextChargerOnItsRoute_DrivesOn_InsteadOfTurningBack()
+        {
+            // Found 2027-01-02 (Mars, base 2697): one hour short of the next charger a robot turned back to the one it had left, because only the way back counted in the charge it keeps.
+            var sim = new PlanetSimulation(Sphere, Surface, Earthlike) { LogisticsEnabled = true, WeatherEnabled = false, DiurnalTemperature = false };
+            sim.Debug.FreeBuilding = true;
+            int home = sim.BaseTileId;
+            var line = new System.Collections.Generic.List<int> { home };
+            while (line.Count < 4) line.Add(Sphere.Neighbors[line[line.Count - 1]].First(q => !line.Contains(q) && sim.Routes.Route(line[line.Count - 1], q) != null && !Sphere.Neighbors[q].Any(z => z != line[line.Count - 1] && line.Contains(z))));
+            sim.PlaceChargingStation(home, 0); sim.PlacePanel(home, 1, 0.35, Math.PI); sim.PlaceBattery(home, 2);
+            sim.PlaceChargingStation(line[3], 0); sim.PlacePanel(line[3], 1, 0.35, Math.PI); sim.PlaceBattery(line[3], 2);
+            sim.WireAllBuildings();
+            sim.Debug.FreeBuilding = false;
+            sim.Tick(0.1);
+            Robot r = sim.Workforce.Robots[0];
+            Assert.AreEqual(0.0, sim.Workforce.Movement.HoursToChargerFor(r)[line[3]], 1e-9, "the far charger counts");
+            void At(double part, params int[] route)
+            {
+                r.Activity = RobotActivity.None; r.Facility = null; r.Task = null; r.Tile = line[2]; r.Route.Clear(); r.Route.AddRange(route); r.HopProgress = part;
+                sim.Upkeep.Plan(sim.Workforce, sim.RobotFacilities(), 0.01, sim.Workforce.Movement);
+            }
+            At(0.0, line[3]);
+            double start = r.ReserveFraction;
+            At(0.9, line[3]);
+            double near = r.ReserveFraction;
+            At(0.9, line[1]);
+            double away = r.ReserveFraction;
+            Assert.Greater(start, 0.0);
+            Assert.AreEqual(0.1 * start, near, 0.02 * start, "the nearer the next charger, the less charge it must keep");
+            Assert.Greater(away, near, "with no charger on the route it keeps the whole way back");
         }
 
         [Test]

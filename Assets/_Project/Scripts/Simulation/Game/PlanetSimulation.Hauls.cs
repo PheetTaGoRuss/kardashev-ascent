@@ -431,11 +431,11 @@ namespace KardashevAscent.Simulation.Game
             int at = r.Tile, i = idx, next;
             while (true)
             {
-                next = i >= 0 && i + 1 < o.Stops.Count ? o.Stops[i + 1] : o.ToTile;
+                next = i + 1 < o.Stops.Count ? o.Stops[i + 1] : o.ToTile;   // at the pick-up (not on the list) this is the first stop
                 HaulLeg leg = HaulLegCost(at, next, cargoKg);
                 if (!leg.Reachable) { legAnomalyK = null; return 0.0; }
                 wh += leg.TotalWh; minC = Math.Min(minC, leg.MinBodyC);
-                if (next == o.ToTile || Charger(next) || i < 0) break;
+                if (next == o.ToTile || Charger(next)) break;
                 at = next; i++;
             }
             if (next == o.ToTile)
