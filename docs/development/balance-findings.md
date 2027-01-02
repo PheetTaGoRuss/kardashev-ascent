@@ -692,6 +692,6 @@ After about 10,000 h the colonies stood at seven or eight cells, because the car
 - The rule was found on the first six maps; the last six were new. The gain there is smaller (100 to 2,900 h). Single replays, so the hours are rough; the direction is the same on all ten that reach it.
 - Milestone 2 is the same on every map, since the rule starts after it.
 - Base 727 (latitude 55) grows more slowly with the rule, though it builds only one cell more. Not explained; may be chance.
-- This also answers the open point on blackouts above: they came from too little storage.
+- Blackouts halve with more storage. Why the robot fixes (KI-52) raised them on the way to milestone 3 is still not shown.
 - Tried and dropped: 24 extra (later than 12 on all five maps that reached it); 12 without the busy test (base 727 ended at 32 MW, base 1087 later than before); asking only after a week without a blackout (base 1087 missed milestone 3).
 - Looked at and left alone: the "wire N buildings" card takes about a third of the looks. Nothing is wired automatically by decision (EN-22), and the replay presses only twice per 25 h, so it overstates the cost.
