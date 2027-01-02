@@ -1209,7 +1209,7 @@ namespace KardashevAscent.Presentation.UI
                         step += $" {sod}; salt is being mined on tile {saltTile}: wait.";
                     saltSaid = true;
                 }
-                else if (b.Days > BacklogDays && b.Cells - 1 < PlanExtraCells && !(left < 0.0 && !queued && queueable == RefineProcess.SodiumFromSalt))   // an idle cell with salt in stock is queued first
+                else if (b.Days > BacklogDays && RoomForAnotherCell(sim, b.Cells) && !(left < 0.0 && !queued && queueable == RefineProcess.SodiumFromSalt))   // an idle cell with salt in stock is queued first
                 {
                     // the backlog wins over "batch running / queued", and says both
                     string status = left >= 0.0 ? $"{sod}; batch running, {DaysLeft(left)}. " : queued ? $"{sod}; batch queued. " : "";
@@ -1267,6 +1267,24 @@ namespace KardashevAscent.Presentation.UI
         public const double PlanSaltKg = 600.0;
         /// <summary>Extra cells (beyond the first) the backlog rule may ask for (BalanceBot: <c>naExtra &lt; 6</c>), and the sodium target's cap, kg.</summary>
         public const int PlanExtraCells = 6;
+        /// <summary>
+        /// The same after milestone 2 ([rule] TBD), and only while every cell standing runs a batch. Six held the colonies at seven cells from 10,000 to 20,000 h while up to 1.9 GWh a day of sun was thrown
+        /// away for want of batteries. 24 was no better, and without the busy test a dark colony with few robots built cells it could not run (balance-findings 2027-01-02).
+        /// </summary>
+        public const int PlanExtraCellsLate = 12;
+        /// <summary>Extra cells the plan counts with at this milestone.</summary>
+        public static int ExtraCells(IPlanetSimulation sim) => sim.MilestonesReached >= 2 ? PlanExtraCellsLate : PlanExtraCells;
+
+        /// <summary>One more cell may be asked for: under the limit, and past the early limit only while every cell standing runs a batch.</summary>
+        public static bool RoomForAnotherCell(IPlanetSimulation sim, int cells)
+        {
+            if (cells - 1 < PlanExtraCells) return true;
+            if (cells - 1 >= ExtraCells(sim)) return false;
+            int busy = 0;
+            foreach (RefineBatchRecord b in sim.CaptureState().RefineBatches)
+                if (Refining.Of(b.Process).Module == RefineryKind.Electrolyser) busy++;
+            return busy >= cells;
+        }
         public const double PlanSodiumMaxKg = 2000.0;
 
         /// <summary>
@@ -1343,7 +1361,7 @@ namespace KardashevAscent.Presentation.UI
         /// <summary>
         /// The sodium plan where batteries need the stand-in (lithium out of reach), as the replay bot plays it (BalanceBot.cs SodiumRule, lines ~631-674): a Workshop and electrolysis cell at home
         /// as soon as sodium is unlocked; then auto-refine sodium from salt to keep <see cref="PlanSodiumKg"/>, and a salt stock of <see cref="PlanSaltKg"/> at the base; then, while the backlog
-        /// tops <see cref="BacklogDays"/> and fewer than <see cref="PlanExtraCells"/> extras stand, one more Workshop and cell, each extra raising the sodium target by 200 kg (to 2,000) and the salt
+        /// tops <see cref="BacklogDays"/> and <see cref="RoomForAnotherCell"/>, one more Workshop and cell, each extra raising the sodium target by 200 kg (to 2,000) and the salt
         /// target to 600 x (1 + extras). One card, one button. Null when none applies.
         /// </summary>
         public static NextStepAdvisor.Advice SodiumPlan(IPlanetSimulation sim, int home, Action<int> select, Action<BuildingType> showBuild)
@@ -1371,7 +1389,7 @@ namespace KardashevAscent.Presentation.UI
             }
             else
             {
-                int extras = Math.Min(cells - 1, PlanExtraCells);
+                int extras = Math.Min(cells - 1, ExtraCells(sim));
                 double planNa = Math.Min(PlanSodiumMaxKg, PlanSodiumKg * (1 + extras)), wantSalt = PlanSaltKg * (1 + extras);
                 double keeps = sim.AutoRefineTarget(RefineProcess.SodiumFromSalt);
                 bool livesOnAluminium = NextStepAdvisor.MiningTile(sim, home, Material.Copper) < 0;
@@ -1411,7 +1429,7 @@ namespace KardashevAscent.Presentation.UI
                     else if (salt == SaltState.Unsurveyed && SaltSurvey(sim, home, select) is NextStepAdvisor.Advice look && look.ButtonAction != null)
                         card = new NextStepAdvisor.Advice { Text = "No lithium in reach: batteries run on sodium." + look.Text, ButtonLabel = look.ButtonLabel, ButtonAction = look.ButtonAction };
                 }
-                else if (cells - 1 < PlanExtraCells && CellBacklogDays(sim, home, cells, livesOnAluminium, out double sodiumDays, out int yards) is double backlog && backlog > BacklogDays)
+                else if (RoomForAnotherCell(sim, cells) && CellBacklogDays(sim, home, cells, livesOnAluminium, out double sodiumDays, out int yards) is double backlog && backlog > BacklogDays)
                 {
                     bool sodiumAlone = sodiumDays > BacklogDays;
                     double shown = sodiumAlone ? sodiumDays : backlog;

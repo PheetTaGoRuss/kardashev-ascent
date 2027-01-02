@@ -630,6 +630,27 @@ namespace KardashevAscent.AdvisorTests
             StringAssert.DoesNotContain("Sodium backlog", a?.Text ?? "");
         }
 
+        [Test]
+        public void AfterMilestoneTwo_WithEveryCellBusy_TheBacklogAsksForMoreCells()
+        {
+            var sim = CellsWithTargets(1 + SitesShortAdvice.PlanExtraCells);
+            sim.SetMilestonesForTests(1);
+            Assert.AreEqual(SitesShortAdvice.PlanExtraCells, SitesShortAdvice.ExtraCells(sim));
+            StringAssert.DoesNotContain("Sodium backlog", SitesShortAdvice.SodiumPlan(sim, sim.BaseTileId, _ => { }, _ => { })?.Text ?? "", "before milestone 2 the old limit holds");
+            sim.SetMilestonesForTests(2);
+            Assert.AreEqual(SitesShortAdvice.PlanExtraCellsLate, SitesShortAdvice.ExtraCells(sim));
+            int cells = 1 + SitesShortAdvice.PlanExtraCells;
+            Assert.IsFalse(SitesShortAdvice.RoomForAnotherCell(sim, cells), "the cells stand idle: another would too");
+            sim.Materials.Add(Material.Salt, 20000.0);
+            Run(sim, () => sim.CaptureState().RefineBatches.Count >= cells);
+            Assert.IsTrue(SitesShortAdvice.RoomForAnotherCell(sim, cells), "all cells run");
+            Assert.IsFalse(SitesShortAdvice.RoomForAnotherCell(sim, 1 + SitesShortAdvice.PlanExtraCellsLate));
+            var a = SitesShortAdvice.SodiumPlan(sim, sim.BaseTileId, _ => { }, _ => { });
+            TestContext.WriteLine($"{a?.Text} [{a?.ButtonLabel}]");
+            StringAssert.Contains("Sodium backlog", a?.Text);
+            Assert.IsNotNull(a.ButtonAction, a.Text);
+        }
+
         /// <summary>A full base with one finished plain wire to a neighbouring tile, whose line was too thin for its panels over the last day.</summary>
         static PlanetSimulation ThinLineColony(out int far)
         {

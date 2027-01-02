@@ -669,3 +669,29 @@ Hauls given up by the loop guard, and the hour of milestone 3. Six single replay
 - Blackouts up to milestone 2 are the same (533 before, 534 after, 64 runs). On the way to milestone 3 they are higher on all six maps (107 against 81). Cause not found yet.
 - No robot ran empty in the six runs.
 - Tried and dropped: the charger-near-work card in the lead when it saves at least 10% or 6% of robot time. Maps moved both ways by up to 450 h.
+
+### More electrolysis cells after milestone 2 (UI-39, twelve maps, to 20,000 h)
+
+After about 10,000 h the colonies stood at seven or eight cells, because the card asks for at most six extra. On maps 317 and 2697 it then mostly said "a sodium batch is running: wait" or "batteries wait for lithium", while 1 to 2 GWh a day of sun was thrown away. Now up to 12 extra after milestone 2, past the sixth only while every cell standing runs a batch. Hour of milestone 3 ("-": not by 20,000 h, with the mean power then), blackouts in brackets:
+
+| Base | 6 extra | 12 extra, all busy |
+| --- | --- | --- |
+| 1497 | 16,300 (12) | 12,450 (0) |
+| 1011 | 19,000 (20) | 13,150 (2) |
+| 2697 | - 106 MW (24) | - 115 MW (13) |
+| 4310 | 16,600 (5) | 14,850 (1) |
+| 4494 | 19,200 (19) | 14,850 (3) |
+| 317 | - 101 MW (27) | 19,450 (16) |
+| 1087 | 17,850 (11) | 17,600 (2) |
+| 4250 | 16,525 (7) | 15,525 (1) |
+| 2401 | 16,150 (13) | 15,825 (14) |
+| 5311 | 12,400 (2) | 12,300 (2) |
+| 4881 | 17,975 (15) | 15,075 (2) |
+| 727 | - 47 MW (42) | - 36 MW (42) |
+
+- The rule was found on the first six maps; the last six were new. The gain there is smaller (100 to 2,900 h). Single replays, so the hours are rough; the direction is the same on all ten that reach it.
+- Milestone 2 is the same on every map, since the rule starts after it.
+- Base 727 (latitude 55) grows more slowly with the rule, though it builds only one cell more. Not explained; may be chance.
+- This also answers the open point on blackouts above: they came from too little storage.
+- Tried and dropped: 24 extra (later than 12 on all five maps that reached it); 12 without the busy test (base 727 ended at 32 MW, base 1087 later than before); asking only after a week without a blackout (base 1087 missed milestone 3).
+- Looked at and left alone: the "wire N buildings" card takes about a third of the looks. Nothing is wired automatically by decision (EN-22), and the replay presses only twice per 25 h, so it overstates the cost.
