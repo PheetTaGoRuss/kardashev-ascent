@@ -835,7 +835,13 @@ namespace KardashevAscent.AdvisorTests
             sim.Materials.Set(Material.Sodium, 0.0);
             Assert.Greater(SitesShortAdvice.ForwardBacklogDays(sim, out _), 0.0);
             var early = SitesShortAdvice.CopperStep(sim, sim.BaseTileId, 100.0, _ => { }, null, null);
-            Assert.AreNotEqual("Keep aluminium", early?.ButtonLabel, early?.Text);
+            Assert.AreEqual("Keep alumina", early?.ButtonLabel, early?.Text);   // the alumina plant is not one of the cells: it can run already
+            early.ButtonAction();
+            Assert.AreEqual(SitesShortAdvice.KeepAluminaKgPerPlant, sim.AutoRefineTarget(RefineProcess.AluminaFromRock), 1e-6);
+            Assert.AreEqual(0.0, sim.AutoRefineTarget(RefineProcess.Aluminium), 1e-6, "the cells keep making sodium");
+            var after = SitesShortAdvice.CopperStep(sim, sim.BaseTileId, 100.0, _ => { }, null, null);
+            Assert.AreNotEqual("Keep alumina", after?.ButtonLabel, "asked for once");
+            Assert.AreNotEqual("Keep aluminium", after?.ButtonLabel, after?.Text);
 
             a.ButtonAction();
             Assert.AreEqual(SitesShortAdvice.KeepAluminiumKg, sim.AutoRefineTarget(RefineProcess.Aluminium), 1e-6);
