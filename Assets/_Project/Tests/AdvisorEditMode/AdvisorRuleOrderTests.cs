@@ -684,6 +684,49 @@ namespace KardashevAscent.AdvisorTests
             }
         }
 
+        /// <summary>The lander's tile is full of panels: after milestone 2 one place beside a Workshop is cleared, then a cell goes there; never past the target (UI-40).</summary>
+        [Test]
+        public void PanelsOnTheLanderTile_MakeRoomForACell_AfterMilestoneTwo()
+        {
+            var sim = CellsWithTargets(2);
+            int home = sim.BaseTileId;
+            sim.DebugAddMaterials(20000.0);
+            sim.ConstructionTimeEnabled = false;   // the panels stand at once
+            for (int s = 0; s < sim.SlotCount(home); s++)
+                if (sim.CanPlace(BuildingType.SolarPanel, home, s)) sim.PlacePanel(home, s, 0.0, 0.0);
+            Run(sim, () => !sim.CaptureState().Buildings.Any(b => b.Tile == home && b.UnderConstruction));
+            sim.ConstructionTimeEnabled = true;    // but a robot has to take one down
+            sim.SetMilestonesForTests(1);
+            Assert.IsNull(LanderCellAdvice.Step(sim, home, "x"), "not before milestone 2");
+            sim.SetMilestonesForTests(2);
+            var clear = LanderCellAdvice.Step(sim, home, "x");
+            HasRealButton(clear);
+            StringAssert.StartsWith("Take down", clear.ButtonLabel);
+            var panels = LanderCellAdvice.PanelsInTheWay(sim, home);
+            clear.ButtonAction();
+            // a robot standing on the tile takes it down at once, otherwise it is ordered: then no second place is asked for
+            TestContext.WriteLine(string.Join(", ", panels.Select(p => $"{p}: {sim.GetBuilding(home, p)}, ordered {sim.IsSalvageOrdered(home, p)}")));
+            Assert.IsTrue(panels.All(p => sim.IsSalvageOrdered(home, p) || sim.GetBuilding(home, p) == BuildingType.None));
+            if (panels.Any(p => sim.IsSalvageOrdered(home, p))) Assert.IsNull(LanderCellAdvice.Step(sim, home, "x"), "one place at a time");
+            Run(sim, () => panels.All(p => sim.GetBuilding(home, p) == BuildingType.None));
+            sim.DebugAddMaterials(5000.0);
+            var build = LanderCellAdvice.Step(sim, home, "x");
+            Assert.AreEqual("Build electrolysis cell", build?.ButtonLabel);
+            build.ButtonAction();
+            Assert.AreEqual(3, sim.RefineryLines().Count(l => l.Tile == home && l.Kind == RefineryKind.Electrolyser));
+            Assert.IsNull(LanderCellAdvice.Step(sim, home, "x"), "the cell is being built");
+        }
+
+        [Test]
+        public void WithEnoughCellsAtTheLander_NoPanelComesDown()
+        {
+            var sim = CellsWithTargets(LanderCellAdvice.Cells);
+            sim.SetMilestonesForTests(2);
+            int atHome = sim.RefineryLines().Count(l => l.Tile == sim.BaseTileId && l.Kind == RefineryKind.Electrolyser);
+            Assert.AreEqual(LanderCellAdvice.Cells, atHome, "the setup");
+            Assert.IsNull(LanderCellAdvice.Step(sim, sim.BaseTileId, "x"));
+        }
+
         /// <summary>A full base with one finished plain wire to a neighbouring tile, whose line was too thin for its panels over the last day.</summary>
         static PlanetSimulation ThinLineColony(out int far)
         {

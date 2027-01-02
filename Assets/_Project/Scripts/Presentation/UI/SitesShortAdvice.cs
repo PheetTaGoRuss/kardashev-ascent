@@ -1429,6 +1429,9 @@ namespace KardashevAscent.Presentation.UI
                     else if (salt == SaltState.Unsurveyed && SaltSurvey(sim, home, select) is NextStepAdvisor.Advice look && look.ButtonAction != null)
                         card = new NextStepAdvisor.Advice { Text = "No lithium in reach: batteries run on sodium." + look.Text, ButtonLabel = look.ButtonLabel, ButtonAction = look.ButtonAction };
                 }
+                else if (ForwardBacklogDays(sim, out _) is double na && na > BacklogDays
+                    && LanderCellAdvice.Step(sim, home, $"Sodium backlog: {(na > 999.0 ? ">999" : na.ToString("0"))} days.") is NextStepAdvisor.Advice lander)
+                    card = lander;
                 else if (RoomForAnotherCell(sim, cells) && CellBacklogDays(sim, home, cells, livesOnAluminium, out double sodiumDays, out int yards) is double backlog && backlog > BacklogDays)
                 {
                     bool sodiumAlone = sodiumDays > BacklogDays;

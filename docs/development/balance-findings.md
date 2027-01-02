@@ -735,3 +735,36 @@ Single replays: differences of 175 h mean nothing. The gain is that the player i
 Tried on top and dropped: cells at the lander make sodium before aluminium, since cells elsewhere cannot make sodium without a sealed store. Of the ten bases that reach milestone 3, six move by 50 h or less; 4881 and 317 are 250 and 475 h sooner; 4310 is 300 h later and 1087 3,350 h later. Base 727 rises from 54 to 61 MW, base 2697 falls from 117 to 111 MW.
 
 Base 1087 has now reached milestone 3 anywhere from 14,650 to 18,375 h under small rule changes. Its single replays say little: repeat with other step lengths before deciding on it.
+
+### Six electrolysis cells on the lander's tile (UI-40, twelve maps, to 20,000 h)
+
+Cells on other tiles make no sodium without a sealed store (KI-51), and the cards never ask for one. So the batteries hang on the cells at the lander, where panels had taken the places: base 727 had 40 panels and 2 cells there, base 2697 25 and 5, the fast bases 1497 and 4250 13 to 14 and 6. Now, after milestone 2 and while the sodium backlog is long, the card takes down the fewest panels for a cell beside a standing Workshop, up to six cells there. Hour of milestone 3 ("-": not by 20,000 h, with the last mean power), blackouts in brackets:
+
+| Base | Before | Six cells at the lander |
+| --- | --- | --- |
+| 727 | - 54 MW (40) | - 90 MW (20) |
+| 2697 | - 117 MW (18) | 19,875 (9) |
+| 317 | 18,750 (12) | 15,575 (3) |
+| 2401 | 16,100 (11) | 14,450 (4) |
+| 1497 | 12,450 (0) | 12,450 (0) |
+| 4250 | 14,550 (2) | 15,325 (1) |
+| 5311 | 12,400 (2) | 11,725 (1) |
+| 4881 | 14,925 (2) | 14,150 (0) |
+| 1087 | 15,000 (1) | 15,000 (1) |
+| 1011 | 12,950 (1) | 12,950 (1) |
+| 4310 | 14,850 (1) | 14,925 (2) |
+| 4494 | 14,600 (2) | 14,425 (1) |
+
+The first six maps chose the number, the last six were new. Repeats with the card looked at every 20 h and every 30 h instead of 25:
+
+| Base | Every 20 h: before | After | Every 30 h: before | After |
+| --- | --- | --- | --- | --- |
+| 4250 | - 101 MW (7) | - 111 MW (6) | 14,820 (1) | 14,820 (1) |
+| 1087 | 18,180 (15) | 18,080 (5) | 19,290 (12) | 17,970 (3) |
+| 2401 | 17,460 (8) | 14,680 (4) | 15,390 (3) | 14,940 (2) |
+| 2697 | 19,160 (2) | 19,160 (2) | - 119 MW (2) | - 114 MW (3) |
+| 4881 | 14,520 (3) | 14,660 (3) | - 108 MW (1) | - 95 MW (2) |
+
+- Better in five of the ten repeats, the same in two, worse in three.
+- Targets of 8 and 10 cells were mixed: each loses or delays milestone 3 on some of the first six maps (2401 and 2697 with 8; 1497 and 2697 with 10).
+- The repeats also show how much one replay says: with the same rules, bases 4250, 4881 and 2697 reach milestone 3 at one step length and miss it at another.
