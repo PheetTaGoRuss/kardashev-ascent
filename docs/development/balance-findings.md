@@ -732,6 +732,6 @@ Only three maps change; the other nine replays are identical.
 
 Single replays: differences of 175 h mean nothing. The gain is that the player is no longer told to build Workshops for nothing.
 
-Tried on top and dropped: cells at the lander make sodium before aluminium, since cells elsewhere cannot make sodium without a sealed store. Of the ten bases that reach milestone 3, seven move by 50 h or less, or by 250 to 475 h sooner; 4310 is 300 h later and 1087 3,350 h later. Base 727 rises from 54 to 61 MW, base 2697 falls from 117 to 111 MW.
+Tried on top and dropped: cells at the lander make sodium before aluminium, since cells elsewhere cannot make sodium without a sealed store. Of the ten bases that reach milestone 3, six move by 50 h or less; 4881 and 317 are 250 and 475 h sooner; 4310 is 300 h later and 1087 3,350 h later. Base 727 rises from 54 to 61 MW, base 2697 falls from 117 to 111 MW.
 
 Base 1087 has now reached milestone 3 anywhere from 14,650 to 18,375 h under small rule changes. Its single replays say little: repeat with other step lengths before deciding on it.
