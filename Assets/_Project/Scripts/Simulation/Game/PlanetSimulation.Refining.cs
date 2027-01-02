@@ -201,6 +201,12 @@ namespace KardashevAscent.Simulation.Game
                     bool started = false;
                     foreach (var (process, queueIndex) in candidates)
                     {
+                        string noStore = NoStoreForOutput(m.Tile, process);
+                        if (noStore != null)
+                        {
+                            if (firstWhy == null) { firstBlock = IndustrialBlocker.OutputStorageUnavailable; firstWhy = noStore; }
+                            continue;   // another module, or another batch here, does the work
+                        }
                         ProcessResult result = TryStartBatch(m, process);
                         if (result.Succeeded)
                         {
@@ -219,6 +225,19 @@ namespace KardashevAscent.Simulation.Game
                         plantStatus[m] = (firstBlock, firstWhy);
                     }
                 }
+        }
+
+        /// <summary>
+        /// Why a module on this tile should not make this product, or null: the tile's depot can hold none of its storage class, so the product would stay in the module's output buffer, where no haul
+        /// fetches it. Sodium (hazardous) needs a sealed store on any tile but the lander's (MO-05). A store that is only full is not a reason: hauls empty it.
+        /// </summary>
+        public string NoStoreForOutput(int tileId, RefineProcess process)
+        {
+            if (!LogisticsEnabled || tileId == BaseTileId) return null;
+            Material output = Refining.Of(process).Output;
+            if (StorageCapacityKg(tileId, MaterialCatalog.PropertiesOf(output).StorageClass) > 1e-9) return null;
+            string store = StoreFor(output) == BuildingType.GasTank ? "a gas tank" : StoreFor(output) == BuildingType.StorageYard ? "a storage yard" : "a sealed store";
+            return $"{Resources.Materials.Name(output)} needs {store} on tile {tileId}.";
         }
 
         /// <summary>Output already being made, kg (so auto doesn't start too many).</summary>
