@@ -442,6 +442,30 @@ namespace KardashevAscent.Presentation.UI
             return false;
         }
 
+        /// <summary>How many panels the card's button selects slots for once milestone 2 is met ([rule] TBD).</summary>
+        public static int PanelBatchMax = int.TryParse(Environment.GetEnvironmentVariable("KA_BATCH"), out int kb) ? kb : 6;
+
+        /// <summary>
+        /// The slots the card's build button selects: one, or for solar panels after milestone 2 as many free slots of that tile as the stock pays for, up to <see cref="PanelBatchMax"/>. Milestone 3
+        /// takes some 300 more small panels; one press then builds them all at the angle the player set, and "Wire N buildings" wires them.
+        /// </summary>
+        public static System.Collections.Generic.List<int> BuildSlots(IPlanetSimulation sim, BuildingType type, int tile)
+        {
+            int most = 1;
+            if (type == BuildingType.SolarPanel && sim.MilestonesReached >= 2 && sim.FootprintSize(type) == 1)
+            {
+                most = PanelBatchMax;
+                MaterialBill bill = sim.BillToBuild(type);
+                while (most > 1 && !bill.Times(most).Minus(sim.Materials).IsEmpty) most--;
+                if (tile == sim.BaseTileId && sim.PlanetAirTemperatureC < 0.0) most = Math.Max(1, Math.Min(most, EmptySlots(sim, tile) - HomeReserveSlots));
+            }
+            var slots = new System.Collections.Generic.List<int>();
+            for (int s = 0; s < sim.SlotCount(tile) && slots.Count < most; s++)
+                if (sim.GetBuilding(tile, s) == BuildingType.None && sim.CanPlace(type, tile, s) && sim.RefineryBlocker(type, tile, s) == null)
+                    slots.Add(s);
+            return slots;
+        }
+
         static Advice EvaluateRules(IPlanetSimulation sim, int selectedTile, Action<int> select, Action showStorage, Action showSolar, Action measureLatitude,
                                     Action buildPanels, Action showWorkshop, Action<BuildingType> showBuild, out bool afterStall)
         {
@@ -1208,6 +1232,10 @@ namespace KardashevAscent.Presentation.UI
         internal static int StuckHaulDestination(IPlanetSimulation sim, StallReport stall)
         {
             const string NoChain = "no chain of legs";
+            const string TooFar = "too far";
+            if ((Environment.GetEnvironmentVariable("KA_X") ?? "").Contains("F") && stall.Reasons.Count > 0 && stall.Reasons[0].Reason != null && stall.Reasons[0].Reason.StartsWith(TooFar) && sim.Workforce != null)
+                foreach (WorkTask t in sim.OpenWork())
+                    if (sim.Workforce.Tasks.Get(t)?.Reason?.StartsWith(TooFar) == true) return t.Tile;
             if (stall.Reasons.Count == 0 || stall.Reasons[0].Reason == null || !stall.Reasons[0].Reason.Contains(NoChain))
                 return -1;
             foreach (var h in sim.HaulOrders())

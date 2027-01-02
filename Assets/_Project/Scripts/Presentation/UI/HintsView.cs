@@ -312,13 +312,10 @@ namespace KardashevAscent.Presentation.UI
             SiteView site = FindFirstObjectByType<SiteView>();
             if (site == null || site.Site == null)
                 return;
-            for (int s = 0; s < sim.SlotCount(home); s++)
-                if (sim.GetBuilding(home, s) == BuildingType.None && sim.CanPlace(type, home, s) && sim.RefineryBlocker(type, home, s) == null)
-                {
-                    touchedSlot = true;
-                    site.SetSelected(s);
-                    return;
-                }
+            var slots = NextStepAdvisor.BuildSlots(sim, type, home);
+            if (slots.Count == 0) return;
+            touchedSlot = true;
+            site.SetSelection(slots);   // one slot, or several panels at once after milestone 2
         }
 
         /// <summary>
