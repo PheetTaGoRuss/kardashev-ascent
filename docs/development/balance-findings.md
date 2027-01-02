@@ -650,4 +650,4 @@ Hour of milestone 3 ("-": not by 20,000 h). Each column adds to the one before i
 - Blackouts go up with panels first: 81 over the six maps to 20,000 h or milestone 3, against 38 with the sodium fix alone.
 - Tried and dropped: a charger suggestion for orders that are "too far" (changed nothing on any map); the charger-near-work card ahead of the battery step after milestone 2 (one map 425 h later, two 300 and 775 h earlier, the three others still short).
 - On map 1011 robots were out of contact more than half the time between 10,000 and 12,000 h, and a robot cut off from the network takes no new order. The relay card (UI-38) brings milestone 3 to 16,075 h (1497), 19,575 h (1011) and 17,975 h (4494): 75, 150 and 200 h earlier. The other three maps still miss it. Blackouts are the same (81). Six single replays: a small gain, not proof.
-- Next limit: robots queue for charge. On map 4310 they spend about a third of their time charging.
+- With relays robots are out of contact 1 to 5% of the time on maps 4310, 2697 and 317 (6,000 to 18,000 h). Next limit on 4310: 22 to 29% of robot time goes to driving to the one charger, against 4% on charging itself.
