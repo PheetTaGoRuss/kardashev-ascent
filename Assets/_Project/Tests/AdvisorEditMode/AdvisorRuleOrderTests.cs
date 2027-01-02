@@ -662,6 +662,46 @@ namespace KardashevAscent.AdvisorTests
             Assert.AreNotEqual("Upgrade line", next.ButtonLabel, "it is not ordered twice");
         }
 
+        /// <summary>A line of powered tiles running straight away from the lander, with panels on the last one: past three tiles the card asks for one relay, once.</summary>
+        [TestCase(3, false)]
+        [TestCase(5, true)]
+        public void PoweredBuildingsPastTheRobotNetwork_AskForOneRelay(int tiles, bool asks)
+        {
+            var sim = NewMars();
+            FillTheBase(sim);
+            sim.LogisticsEnabled = false;   // one colony stock: the line's sites are paid without hauls
+            sim.ConstructionTimeEnabled = false;
+            sim.DebugAddMaterials(500000.0);
+            int home = sim.BaseTileId, at = home;
+            for (int hop = 1; hop <= tiles; hop++)
+            {
+                int from = at, d = hop;
+                at = sim.Sphere.Neighbors[from].First(n => !sim.Network.Within(home, n, d - 1) && sim.GetTile(n).IsBuildableLand && sim.PlaceWire(from, n, false));
+                int to = at;
+                Run(sim, () => sim.IsPowered(to));
+                // a charger on every tile of the line, or the next one is out of the robots' reach
+                int bay = Enumerable.Range(0, sim.SlotCount(to)).First(k => sim.CanPlace(BuildingType.ChargingStation, to, k));
+                Assert.IsTrue(sim.PlaceChargingStation(to, bay));
+                Run(sim, () => !sim.IsUnderConstruction(to, bay));
+                sim.PlaceBuildingWire(to, bay);
+            }
+            int placed = 0;
+            for (int s = 0; s < sim.SlotCount(at) && placed < RelayAdvice.MinBuildings; s++)
+                if (sim.CanPlace(BuildingType.SolarPanel, at, s) && sim.PlacePanel(at, s, 0.0, 0.0)) placed++;
+            Assert.AreEqual(asks, !sim.Network.IsCovered(at));
+            var a = RelayAdvice.Step(sim);
+            if (!asks) { Assert.IsNull(a, a?.Text); return; }
+            HasRealButton(a);
+            StringAssert.StartsWith("Build relay on tile", a.ButtonLabel);
+            a.ButtonAction();
+            BuildingRecord relay = sim.CaptureState().Buildings.Single(b => b.Type == BuildingType.Relay);
+            Assert.IsNull(RelayAdvice.Step(sim), "not asked twice while it is being built or waits for its wire");
+            Run(sim, () => !sim.IsUnderConstruction(relay.Tile, relay.Slot));
+            sim.PlaceBuildingWire(relay.Tile, relay.Slot);
+            Run(sim, () => sim.Network.IsCovered(at));
+            Assert.IsNull(RelayAdvice.Step(sim), "everything is inside the network now");
+        }
+
         [Test]
         public void ALineWithRoomToSpare_IsNotUpgraded()
         {

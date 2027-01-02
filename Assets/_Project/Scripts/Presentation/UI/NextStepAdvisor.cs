@@ -277,6 +277,12 @@ namespace KardashevAscent.Presentation.UI
             double day = sim.DayLengthHours > 0.0 ? sim.DayLengthHours : 24.0;
             string step = null, label = null;
             Action action = null;
+            if (n >= 2 && RelayAdvice.Step(sim) is Advice relay)
+            {
+                supply = null;
+                relay.Text = head + " " + relay.Text;
+                return relay;
+            }
             if (NightStep(sim, head, other, showStorage, selectTile, out supply) is Advice night)
                 return night;
             if (sim.DemandTargetW < target && ThinLineStep.Step(sim, selectTile) is Advice thin)

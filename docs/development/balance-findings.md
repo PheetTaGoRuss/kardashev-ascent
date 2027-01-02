@@ -649,4 +649,5 @@ Hour of milestone 3 ("-": not by 20,000 h). Each column adds to the one before i
 - Milestone 2 with all of it, against main: 135 h earlier (se 32, 32 pairs) on the PP lists and 157 h earlier (se 38, 32 pairs) on the pick lists; no colony lost it. Milestone 1 is unchanged.
 - Blackouts go up with panels first: 81 over the six maps to 20,000 h or milestone 3, against 38 with the sodium fix alone.
 - Tried and dropped: a charger suggestion for orders that are "too far" (changed nothing on any map); the charger-near-work card ahead of the battery step after milestone 2 (one map 425 h later, two 300 and 775 h earlier, the three others still short).
-- Next limits: on map 1011 robots are out of contact more than half the time between 10,000 and 12,000 h, and a robot cut off from the network takes no new order. No card suggests a relay.
+- On map 1011 robots were out of contact more than half the time between 10,000 and 12,000 h, and a robot cut off from the network takes no new order. The relay card (UI-38) brings milestone 3 to 16,075 h (1497), 19,575 h (1011) and 17,975 h (4494): 75, 150 and 200 h earlier. The other three maps still miss it. Blackouts are the same (81). Six single replays: a small gain, not proof.
+- Next limit: robots queue for charge. On map 4310 they spend about a third of their time charging.
