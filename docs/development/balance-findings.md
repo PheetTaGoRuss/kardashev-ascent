@@ -719,3 +719,15 @@ Away from the lander, electrolysis cells stood idle for 12 to 46 % of all cell t
 - Dropped: a card asking for a sealed store on the tile with the most idle cells, so they can make sodium too. Two bases lose milestone 3 with it. Why is not shown; cells making sodium make less aluminium, which panels need.
 - The cells still wait for alumina where the tile has no sealed store. Two alumina plants run without a pause on bases 2697, 727 and 1497 (until about 12,000 h on 1497), beside about 500 t of rock.
 - Tried and dropped: a card for a third to sixth alumina plant after milestone 2, asked while every plant runs and a cell stands idle (six maps, limits of 3, 4 and 6). Worse on five of the six at limits of 4 and 6 (1497: 12,450 to 16,550 h or more; 727 and 2697 end with less power), about equal on 317; a limit of 3 helped only 1087 (350 h), and blackouts go from 71 to 94, 109 and 115. Likely because a cell takes aluminium before sodium when it has alumina, so fewer batteries are built; not shown.
+
+### Workshops that get their cell (KI-54, twelve maps, to 20,000 h)
+
+Only three maps change; the other nine replays are identical.
+
+| Base | Workshops / cells before | After | Milestone 3 before | After |
+| --- | --- | --- | --- | --- |
+| 2697 | 30 / 10 | 16 / 12 | - 113 MW | - 117 MW |
+| 5311 | 25 / 10 | 12 / 11 | 12,225 | 12,400 |
+| 4494 | 16 / 13 | 14 / 13 | 14,425 | 14,600 |
+
+Single replays: differences of 175 h mean nothing. The gain is that the player is no longer told to build Workshops for nothing.

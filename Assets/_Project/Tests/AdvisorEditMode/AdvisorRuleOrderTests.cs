@@ -651,6 +651,39 @@ namespace KardashevAscent.AdvisorTests
             Assert.IsNotNull(a.ButtonAction, a.Text);
         }
 
+        /// <summary>The first Workshop has panels all round it, the second has room: the cell goes to the second (KI-54: the card asked for another Workshop each time).</summary>
+        [Test]
+        public void ABoxedInWorkshop_DoesNotHideOneWithRoomForACell()
+        {
+            var sim = NewMars();
+            sim.LogisticsEnabled = false;
+            sim.DebugAddMaterials(500000.0);
+            int home = sim.BaseTileId;
+            bool CellFits(int s) => sim.GetBuilding(home, s) == BuildingType.None && sim.CanPlace(BuildingType.Electrolyser, home, s) && sim.RefineryBlocker(BuildingType.Electrolyser, home, s) == null;
+            var all = Enumerable.Range(0, sim.SlotCount(home)).ToList();
+            if (!sim.CaptureState().Buildings.Any(b => b.Type == BuildingType.Workshop))
+                Assert.IsTrue(all.Any(s => sim.CanPlace(BuildingType.Workshop, home, s) && sim.PlaceWorkshop(home, s)));
+            for (int guard = 0; guard < 200 && all.Any(CellFits); guard++)
+            {
+                int cell = all.First(CellFits);
+                Assert.IsTrue(sim.FootprintFor(BuildingType.Electrolyser, home, cell).Any(s => sim.CanPlace(BuildingType.SolarPanel, home, s) && sim.PlacePanel(home, s, 0.0, 0.0)), "the cell's place is taken");
+            }
+            var old = sim.CaptureState().Buildings.Where(b => b.Type == BuildingType.Workshop).Select(b => b.Slot).ToList();
+            int second = all.First(s => sim.CanPlace(BuildingType.Workshop, home, s) && TryShop(s));
+            Assert.IsTrue(SitesShortAdvice.WorkshopWithoutCell(sim, out _, out int first));
+            Assert.Contains(first, old, "the setup: the boxed-in Workshop comes first");
+            Assert.IsTrue(SitesShortAdvice.WorkshopWithoutCell(sim, out int tile, out int slot, true));
+            Assert.AreEqual((home, second), (tile, slot));
+
+            bool TryShop(int s)
+            {
+                if (!sim.PlaceWorkshop(home, s)) return false;
+                if (all.Any(CellFits)) return true;
+                sim.RemoveBuilding(home, s);
+                return false;
+            }
+        }
+
         /// <summary>A full base with one finished plain wire to a neighbouring tile, whose line was too thin for its panels over the last day.</summary>
         static PlanetSimulation ThinLineColony(out int far)
         {

@@ -142,3 +142,10 @@ Tried and dropped: holding a loaded robot in its shelter while the next tile of 
 - **Cause:** the haul planner asked for the input of one batch for all plants of a kind, the first wanted one.
 - **Fix:** each idle plant is sent the input of the first wanted batch it may make on its tile and whose input the colony has (`PlanetSimulation.PendingProcessAt`). Nothing new is saved.
 - **Test:** `PlantTests.AnIdleCell_IsSentTheInputItCanUseNow`. Measured on twelve maps: `balance-findings.md`.
+
+## KI-54: The cards asked for workshops that never got a cell: CLOSED (2027-01-02)
+
+- **Seen:** on base 2697 (Mars) "Build another Robot Workshop and an electrolysis cell touching it" came back until 29 Workshops stood for 10 cells; on base 5311 25 for 10.
+- **Cause:** the card looked at the first Workshop without a cell only. When that one had no free slot beside it, newer Workshops with room were never seen.
+- **Fix:** the first Workshop without a cell that has room for one gets the cell (`SitesShortAdvice.WorkshopWithoutCell`, `withRoom`).
+- **Test:** `ABoxedInWorkshop_DoesNotHideOneWithRoomForACell`. Measured on twelve maps: `balance-findings.md`.

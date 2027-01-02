@@ -1218,7 +1218,7 @@ namespace KardashevAscent.Presentation.UI
                     string head = status.Length > 0 ? $"Backlog {days} days with {cellsText}:" : $"Sodium backlog: {days} days with {cellsText}.";
                     RefineRecipe rr = Refining.Of(b.Process);
                     tip += $" Backlog: need {b.NeedKg:#,0.#} kg minus {b.HaveKg:#,0.#} kg in stock; {rr.Name} makes {rr.OutputKg:0.#} kg in {rr.Hours:0.#} h per cell ({b.KgPerHourPerCell:0.###} kg/h), {cellsText}.";
-                    if (WorkshopWithoutCell(sim, out int wt, out int ws) && CellSlotNextTo(sim, wt, ws) >= 0)
+                    if (WorkshopWithoutCell(sim, out int wt, out int ws, true))
                     {
                         step = status + head + (status.Length > 0 ? " build an electrolysis cell touching the new Workshop." : " Build an electrolysis cell touching the new Workshop.");
                         label = cellLabel; action = () => PlaceCellNextTo(sim, wt, ws, advice);
@@ -1436,7 +1436,7 @@ namespace KardashevAscent.Presentation.UI
                     string days = shown > 999.0 ? ">999" : shown.ToString("0");
                     string head = $"{(sodiumAlone ? "Sodium" : "Sodium and aluminium")} backlog: {days} days with {cells} cell{(cells == 1 ? "" : "s")}" + (yards > 0 ? $", {yards} battery yard{(yards == 1 ? "" : "s")} still to build for the night." : ".");
                     var more = new NextStepAdvisor.Advice { Text = head };
-                    if (WorkshopWithoutCell(sim, out int wt, out int ws) && CellSlotNextTo(sim, wt, ws) >= 0)
+                    if (WorkshopWithoutCell(sim, out int wt, out int ws, true))
                     {
                         more.Text += " Build an electrolysis cell touching the new Workshop.";
                         more.ButtonLabel = "Build " + BuildingCatalog.NameOf(cellType).ToLowerInvariant(); more.ButtonAction = () => PlaceCellNextTo(sim, wt, ws, more);
@@ -1552,8 +1552,9 @@ namespace KardashevAscent.Presentation.UI
             return false;
         }
 
-        /// <summary>True when a second (or later) Workshop stands, or is planned, with no electrolysis cell touching it; its tile and slot come back.</summary>
-        public static bool WorkshopWithoutCell(IPlanetSimulation sim, out int tile, out int slot)
+        /// <summary>True when a second (or later) Workshop stands, or is planned, with no electrolysis cell touching it; its tile and slot come back. With <paramref name="withRoom"/> only one that
+        /// still has a free slot for a cell counts: a boxed-in first Workshop must not hide the others (KI-54: the card then asked for a new Workshop every time, 29 for 10 cells).</summary>
+        public static bool WorkshopWithoutCell(IPlanetSimulation sim, out int tile, out int slot, bool withRoom = false)
         {
             tile = slot = -1;
             var shops = BuildingsOf(sim, BuildingType.Workshop);
@@ -1567,7 +1568,7 @@ namespace KardashevAscent.Presentation.UI
                 bool has = false;
                 foreach (var c in cells)
                     if (c.Tile == w.Tile && Touching(site, wf, sim.FootprintFor(BuildingType.Electrolyser, c.Tile, c.Slot))) { has = true; break; }
-                if (!has) { tile = w.Tile; slot = w.Slot; return true; }
+                if (!has && (!withRoom || CellSlotNextTo(sim, w.Tile, w.Slot) >= 0)) { tile = w.Tile; slot = w.Slot; return true; }
             }
             return false;
         }
