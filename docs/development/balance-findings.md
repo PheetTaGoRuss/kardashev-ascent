@@ -565,3 +565,22 @@ No advice card can close the gap in a dark winter with what the game has. A 100 
 
 Open question for the game director: should the landing panel warn, without blocking, that a site has long dark winters, next to the metal warning it already shows
 (`TileInfoView.ShowLandingWarning`)? Such a line hints at the latitude, which stays hidden until it is measured (UI-11a, CONFIRMED).
+
+## 2027-01-02: the line to the second tile, and cells for aluminium
+
+In the advice-only replays the first power line out of the base waited 1,500 to 2,500 h for metal at most sites. Two causes:
+
+- A site switches from copper to aluminium only when the stock covers its whole bill. The line needs about 56 kg, a batch makes 20 kg, and the cards had already ordered several Workshops that each take about 20 kg,
+  so the Workshops took every batch.
+- The same electrolysis cells make sodium and aluminium, but the card that asks for more cells counted only the sodium.
+
+UI-32 asks for the line first and counts the aluminium too. Hours to milestone 2, one replay per row of the sample, old cards against new:
+
+| Sample | Old median | New median | Faster / slower |
+| --- | --- | --- | --- |
+| 8 maps the change was tuned on, step 25 | 3,925 | 3,575 | 8 / 0 |
+| the same 8 maps, steps 24 and 26 | 3,794 | 3,396 | 13 / 2 |
+| 13 other maps, step 25 | 4,475 | 3,925 | 9 / 3 |
+| 18 other maps, step 25 (two polar sites never arrive) | 3,950 | 3,663 | 13 / 3 |
+
+Neither half is enough alone on the 8 maps: the line alone gives 3 faster and 1 slower, the aluminium count alone 1 faster and 3 slower. A limit of 30 days instead of 60 did no better.

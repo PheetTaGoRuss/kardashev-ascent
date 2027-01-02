@@ -561,6 +561,35 @@ namespace KardashevAscent.AdvisorTests
         }
 
         [Test]
+        public void WithTheNightCovered_TheAluminiumForThePanels_StillAsksForAnotherCell()
+        {
+            var sim = CellsWithTargets(1);
+            while (sim.BatteryCapacityWh < NextStepAdvisor.NightGoalWh(sim)) sim.Grid.Battery.AddCapacity(sim.BatteryUnitWh);
+            Empty(sim, Material.Aluminium);
+            Assert.AreEqual(0.0, SitesShortAdvice.CellBacklogDays(sim, sim.BaseTileId, 1, false, out _, out _), "with a copper mine only the sodium counts");
+            double days = SitesShortAdvice.CellBacklogDays(sim, sim.BaseTileId, 1, true, out double sodium, out _);
+            Assert.AreEqual(0.0, sodium);
+            Assert.Greater(days, SitesShortAdvice.BacklogDays);
+            Assert.AreEqual(days / 2.0, SitesShortAdvice.CellBacklogDays(sim, sim.BaseTileId, 2, true, out _, out _), 1e-6, "twice the cells, half the days");
+            var a = SitesShortAdvice.SodiumPlan(sim, sim.BaseTileId, _ => { }, _ => { });
+            StringAssert.Contains("Sodium and aluminium backlog", a?.Text);
+            Assert.IsNotNull(a.ButtonAction, a.Text);
+        }
+
+        [Test]
+        public void WithNoMetalForAWorkshop_TheLineToTheNextTileComesFirst()
+        {
+            var sim = CellsWithTargets(2);
+            sim.Debug.FreeBuilding = false;
+            foreach (Material m in new[] { Material.Copper, Material.Aluminium }) sim.Materials.TryTake(m, sim.Materials[m]);
+            var a = SitesShortAdvice.SodiumPlan(sim, sim.BaseTileId, _ => { }, _ => { });
+            TestContext.WriteLine($"{a?.Text} [{a?.ButtonLabel}]");
+            StringAssert.Contains("first", a.Text);
+            Assert.AreNotEqual("Build Workshop", a.ButtonLabel);
+            StringAssert.StartsWith("Wire tile", a.ButtonLabel);
+        }
+
+        [Test]
         public void SixExtraCells_AskForNoMore()
         {
             var sim = CellsWithTargets(1 + SitesShortAdvice.PlanExtraCells);

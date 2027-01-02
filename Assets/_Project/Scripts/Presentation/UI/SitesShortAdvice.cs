@@ -1274,6 +1274,26 @@ namespace KardashevAscent.Presentation.UI
         }
 
         /// <summary>
+        /// The electrolysis cells' work ahead, days: the sodium (<see cref="ForwardBacklogDays"/>) and, for a colony with no copper mine, the aluminium that wires the panels still missing for the next
+        /// milestone. The same cells make both, so sodium alone said "enough cells" while every panel waited for metal. The aluminium counts only while no Workshop is being built: one pair at a time.
+        /// </summary>
+        public static double CellBacklogDays(IPlanetSimulation sim, int home, int cells, bool livesOnAluminium, out double sodiumDays, out int missingYards)
+        {
+            sodiumDays = ForwardBacklogDays(sim, out missingYards);
+            return livesOnAluminium && BuildingsUnderConstruction(sim, BuildingType.Workshop) == 0 ? sodiumDays + AluminiumBacklogDays(sim, home, cells) : sodiumDays;
+        }
+
+        static double AluminiumBacklogDays(IPlanetSimulation sim, int home, int cells)
+        {
+            double each = NextStepAdvisor.PanelDayAverageW(sim, home);
+            if (!(each > 0.0) || cells <= 0) return 0.0;
+            double panels = Math.Max(0.0, (Simulation.Civilization.Kardashev.PowerForMilestone(sim.MilestonesReached + 1, sim.TypeITargetW) - sim.DayAveragePowerW) / each);
+            double kg = panels * (sim.BuildBill(BuildingType.SolarPanel)?[Material.Copper] ?? 0.0) * StandIns.AluminiumPerCopperKg - sim.Materials[Material.Aluminium];
+            RefineRecipe smelt = Refining.Of(RefineProcess.Aluminium);
+            return Math.Max(0.0, kg) / smelt.OutputKg * smelt.Hours / cells / 24.0;
+        }
+
+        /// <summary>
         /// The sodium worth keeping, kg: what the waiting sites owe, the yards still missing for the night and one yard to spare, rounded up to whole 200 kg steps and never below
         /// <see cref="PlanSodiumKg"/> [rule]. The cells that make sodium also make aluminium, so a target far above this holds back a colony that lives on aluminium.
         /// </summary>
@@ -1364,15 +1384,22 @@ namespace KardashevAscent.Presentation.UI
                     else if (salt == SaltState.Unsurveyed && SaltSurvey(sim, home, select) is NextStepAdvisor.Advice look && look.ButtonAction != null)
                         card = new NextStepAdvisor.Advice { Text = "No lithium in reach: batteries run on sodium." + look.Text, ButtonLabel = look.ButtonLabel, ButtonAction = look.ButtonAction };
                 }
-                else if (cells - 1 < PlanExtraCells && ForwardBacklogDays(sim, out int yards) is double backlog && backlog > BacklogDays)
+                else if (cells - 1 < PlanExtraCells && CellBacklogDays(sim, home, cells, livesOnAluminium, out double sodiumDays, out int yards) is double backlog && backlog > BacklogDays)
                 {
-                    string days = backlog > 999.0 ? ">999" : backlog.ToString("0");
-                    string head = $"Sodium backlog: {days} days with {cells} cell{(cells == 1 ? "" : "s")}" + (yards > 0 ? $", {yards} battery yard{(yards == 1 ? "" : "s")} still to build for the night." : ".");
+                    bool sodiumAlone = sodiumDays > BacklogDays;
+                    double shown = sodiumAlone ? sodiumDays : backlog;
+                    string days = shown > 999.0 ? ">999" : shown.ToString("0");
+                    string head = $"{(sodiumAlone ? "Sodium" : "Sodium and aluminium")} backlog: {days} days with {cells} cell{(cells == 1 ? "" : "s")}" + (yards > 0 ? $", {yards} battery yard{(yards == 1 ? "" : "s")} still to build for the night." : ".");
                     var more = new NextStepAdvisor.Advice { Text = head };
                     if (WorkshopWithoutCell(sim, out int wt, out int ws) && CellSlotNextTo(sim, wt, ws) >= 0)
                     {
                         more.Text += " Build an electrolysis cell touching the new Workshop.";
                         more.ButtonLabel = "Build " + BuildingCatalog.NameOf(cellType).ToLowerInvariant(); more.ButtonAction = () => PlaceCellNextTo(sim, wt, ws, more);
+                    }
+                    else if (livesOnAluminium && FindWorkshopSpot(sim, home, out _, out _) && LineBeforeWorkshops(sim, home) is ReachAdviceCache.WirePlan line)
+                    {
+                        more.Text += " There is no metal to wire another Workshop: run the power line to the next tile first, or the Workshops take every aluminium batch. " + line.Line;
+                        PressLine(sim, home, select, more, line);
                     }
                     else if (FindWorkshopSpot(sim, home, out int shopTile, out int shopSlot))
                     {
@@ -1384,14 +1411,7 @@ namespace KardashevAscent.Presentation.UI
                         ReachAdviceCache.WirePlan wire = WireForWorkshop(sim, home);
                         if (wire == null) return null;
                         more.Text += " No powered tile has room for another Workshop and cell. " + wire.Line;
-                        more.ButtonLabel = wire.Label; more.ButtonAction = wire.Action;
-                        // the line is ordered but waits for copper: the copper step is what moves it
-                        double owed = LineCopperShortKg(sim);
-                        if (more.ButtonAction == null && owed > 1e-9 && CopperStep(sim, home, owed, select, null, null) is NextStepAdvisor.Advice metal)
-                        {
-                            more.Text += metal.Text;
-                            more.ButtonLabel = metal.ButtonLabel; more.ButtonAction = metal.ButtonAction;
-                        }
+                        PressLine(sim, home, select, more, wire);
                     }
                     card = more;
                 }
@@ -1566,6 +1586,28 @@ namespace KardashevAscent.Presentation.UI
                 if (first == null && plan.Label != null) first = plan;
             }
             return first;
+        }
+
+        /// <summary>
+        /// The line to the next tile, when it comes before another Workshop: the base is the only powered tile and the stock can't pay a Workshop's wiring. A site switches to aluminium only
+        /// when the stock covers its whole bill, so a line of 50 kg or more never gets its metal while Workshops of 20 kg wait beside it (Mars 2027-01-02: it waited 1,500 to 2,500 h).
+        /// </summary>
+        static ReachAdviceCache.WirePlan LineBeforeWorkshops(IPlanetSimulation sim, int home)
+        {
+            MaterialBill owed = sim.BillToBuild(BuildingType.Workshop)?.Minus(sim.Materials);
+            if (owed == null || (owed[Material.Copper] <= 1e-9 && owed[Material.Aluminium] <= 1e-9)) return null;
+            foreach (int n in sim.Sphere.Neighbors[home]) if (sim.IsPowered(n)) return null;
+            return WireForWorkshop(sim, home);
+        }
+
+        /// <summary>The line's own button; once it is ordered and waits for copper, the copper step, which is what moves it.</summary>
+        static void PressLine(IPlanetSimulation sim, int home, Action<int> select, NextStepAdvisor.Advice card, ReachAdviceCache.WirePlan line)
+        {
+            card.ButtonLabel = line.Label; card.ButtonAction = line.Action;
+            double owed = LineCopperShortKg(sim);
+            if (card.ButtonAction != null || owed <= 1e-9 || !(CopperStep(sim, home, owed, select, null, null) is NextStepAdvisor.Advice metal)) return;
+            card.Text += metal.Text;
+            card.ButtonLabel = metal.ButtonLabel; card.ButtonAction = metal.ButtonAction;
         }
 
         /// <summary>Copper the power lines being built still owe beyond the stock, kg.</summary>
