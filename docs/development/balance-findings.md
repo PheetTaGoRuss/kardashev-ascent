@@ -768,3 +768,5 @@ The first six maps chose the number, the last six were new. Repeats with the car
 - Better in five of the ten repeats, the same in two, worse in three.
 - Targets of 8 and 10 cells were mixed: each loses or delays milestone 3 on some of the first six maps (2401 and 2697 with 8; 1497 and 2697 with 10).
 - The repeats also show how much one replay says: with the same rules, bases 4250, 4881 and 2697 reach milestone 3 at one step length and miss it at another.
+
+Run on past 20,000 h, base 727 (latitude 55) reaches milestone 3 at 21,825 h with the rule; without it, it makes 95 MW at 26,000 h. What holds it back now is the winter: 79 MW at 13,000 h, 39 MW at 17,000 h with half as many panels again, 106 MW at 21,000 h.
