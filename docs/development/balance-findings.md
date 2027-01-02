@@ -585,3 +585,8 @@ UI-32 asks for the line first and counts the aluminium too. Hours to milestone 2
 | 18 other maps, step 25 (two polar sites never arrive) | 3,950 | 3,663 | 13 / 3 |
 
 Neither half is enough alone on the 8 maps: the line alone gives 3 faster and 1 slower, the aluminium count alone 1 faster and 3 slower. A limit of 30 days instead of 60 did no better.
+
+On Mars's own map the gain is small: 4613, 2511, 1714 and 4325 at steps 24, 25 and 26 give 6 runs faster, 1 slower and 5 unchanged.
+
+Tried and dropped: setting the standing aluminium order (UI-29) before the batteries have all their sodium. On the 8 maps, as soon as one yard's sodium is in stock: 2 faster, 6 slower; from three cells on: 3 faster,
+4 slower. The sodium stays first.
