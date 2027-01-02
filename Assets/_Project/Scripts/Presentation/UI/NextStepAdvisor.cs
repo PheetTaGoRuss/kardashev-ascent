@@ -443,7 +443,7 @@ namespace KardashevAscent.Presentation.UI
         }
 
         /// <summary>How many panels the card's button selects slots for once milestone 2 is met ([rule] TBD).</summary>
-        public static int PanelBatchMax = int.TryParse(Environment.GetEnvironmentVariable("KA_BATCH"), out int kb) ? kb : 6;
+        public const int PanelBatchMax = 3;
 
         /// <summary>
         /// The slots the card's build button selects: one, or for solar panels after milestone 2 as many free slots of that tile as the stock pays for, up to <see cref="PanelBatchMax"/>. Milestone 3
@@ -1232,10 +1232,6 @@ namespace KardashevAscent.Presentation.UI
         internal static int StuckHaulDestination(IPlanetSimulation sim, StallReport stall)
         {
             const string NoChain = "no chain of legs";
-            const string TooFar = "too far";
-            if ((Environment.GetEnvironmentVariable("KA_X") ?? "").Contains("F") && stall.Reasons.Count > 0 && stall.Reasons[0].Reason != null && stall.Reasons[0].Reason.StartsWith(TooFar) && sim.Workforce != null)
-                foreach (WorkTask t in sim.OpenWork())
-                    if (sim.Workforce.Tasks.Get(t)?.Reason?.StartsWith(TooFar) == true) return t.Tile;
             if (stall.Reasons.Count == 0 || stall.Reasons[0].Reason == null || !stall.Reasons[0].Reason.Contains(NoChain))
                 return -1;
             foreach (var h in sim.HaulOrders())

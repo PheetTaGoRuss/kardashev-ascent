@@ -683,6 +683,28 @@ namespace KardashevAscent.AdvisorTests
             foreach (var kv in before) Assert.AreEqual(kv.Value - sim.Materials[kv.Key], bill[kv.Key], 1e-6, kv.Key.ToString());
         }
 
+        [TestCase(1, 100, 1)]
+        [TestCase(2, 100, NextStepAdvisor.PanelBatchMax)]
+        [TestCase(2, 2, 2)]
+        [TestCase(2, 0, 1)]
+        public void TheSolarPanelButton_SelectsSeveralSlotsOnlyAfterMilestone2_AndOnlyWhatTheStockPays(int milestones, int panelsPaid, int slots)
+        {
+            var sim = NewMars();
+            sim.SetMilestonesForTests(milestones);
+            MaterialBill one = sim.BuildBill(BuildingType.SolarPanel);
+            foreach (Material m in System.Enum.GetValues(typeof(Material)))
+            {
+                sim.Materials.TryTake(m, sim.Materials[m]);
+                if (one[m] > 0.0 && panelsPaid > 0) sim.Materials.Add(m, one[m] * (panelsPaid + 0.01));
+            }
+            int tile = sim.BaseTileId;
+            var picked = NextStepAdvisor.BuildSlots(sim, BuildingType.SolarPanel, tile);
+            Assert.AreEqual(slots, picked.Count);
+            CollectionAssert.AllItemsAreUnique(picked);
+            foreach (int s in picked) Assert.IsTrue(sim.CanPlace(BuildingType.SolarPanel, tile, s), "slot " + s);
+            Assert.AreEqual(1, NextStepAdvisor.BuildSlots(sim, BuildingType.Battery, tile).Count, "only panels come in batches");
+        }
+
         [Test]
         public void WhileAluminiumIsOnItsWay_TheCopperStepStillOffersASurvey()
         {
