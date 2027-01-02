@@ -993,7 +993,7 @@ namespace KardashevAscent.Presentation.UI
         }
 
         /// <summary>With the stand-in's refinery standing, a "Go to tile N" that is only the first of many chargers toward the ore is no step: no button rather than a dead end.</summary>
-        internal static void DropFarGoTo(NextStepAdvisor.Advice advice, int chargers)
+        public static void DropFarGoTo(NextStepAdvisor.Advice advice, int chargers)
         {
             if (chargers < ReachAdviceCache.FarChargers) return;
             if (advice.ButtonLabel != null && advice.ButtonLabel.StartsWith("Go to tile")) { advice.ButtonLabel = null; advice.ButtonAction = null; }
