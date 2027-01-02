@@ -19,6 +19,7 @@
     <Compile Include="$(RepoRoot)/Assets/_Project/Scripts/Presentation/UI/DeadEndPlan.cs" />
     <Compile Include="$(RepoRoot)/Assets/_Project/Scripts/Presentation/UI/DestructiveGuard.cs" />
     <Compile Include="$(RepoRoot)/Assets/_Project/Scripts/Presentation/UI/PanelRoom.cs" />
+    <Compile Include="$(RepoRoot)/Assets/_Project/Scripts/Presentation/UI/RelayAdvice.cs" />
     <Compile Include="$(RepoRoot)/Assets/_Project/Scripts/Presentation/UI/RefineryLoad.cs" />
     <Compile Include="$(RepoRoot)/Assets/_Project/Scripts/Presentation/UI/RefineryReserve.cs" />
     <Compile Include="$(RepoRoot)/Assets/_Project/Scripts/Presentation/UI/StallReport.cs" />

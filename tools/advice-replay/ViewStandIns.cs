@@ -57,7 +57,7 @@ namespace KardashevAscent.Presentation.Planet {
         HydrogenStore,
     }
  public class TilePicker { public int SelectedTile=-1; public SiteView View; public void Select(int t){ if(t!=SelectedTile){SelectedTile=t; View.Open(t);} } }
- public class SiteView { public TileSite Site; public int SelectedSlot=-1; public PlanetSimulation Sim; public PanelPlacer Placer; public void SetSelected(int s)=>SelectedSlot=s;
+ public class SiteView { public TileSite Site; public int SelectedSlot=-1; public PlanetSimulation Sim; public PanelPlacer Placer; public void SetSelected(int s){SelectedSlot=s;Many.Clear();} public readonly List<int> Many=new List<int>(); public void SetSelection(List<int> l){if(l.Count==1){SetSelected(l[0]);return;} SelectedSlot=-1;Many.Clear();Many.AddRange(l);}
    public void Open(int t){ SelectedSlot=-1; Site=t<0?null:TileSite.Create(Sim.Sphere,t,Sim.SiteRings); Placer.OnTile(t);} }
  public class PanelPlacer { public BuildMode Mode=BuildMode.SolarPanel; public PlanetSimulation simulation; public SiteView siteView; public int tile=-1; double tilt,az;
  public static BuildingType TypeOf(BuildMode m) =>
@@ -89,7 +89,7 @@ namespace KardashevAscent.Presentation.Planet {
   public void OnTile(int t){ tile=t; if(t<0)return;
     for(int s=0;s<simulation.SlotCount(t);s++){ var b=simulation.GetBuilding(t,s); if((b==BuildingType.SolarPanel||b==BuildingType.FloatingSolar)&&simulation.TryGetPanelAngles(t,s,out double x,out double a)){tilt=x;az=a;return;} }
     tilt=0; az=KardashevAscent.Simulation.Solar.PanelModel.EquatorFacingAzimuth(simulation.GetTile(t).Latitude); }
-  public bool Place()=>PlaceAt(siteView.SelectedSlot);
+  public bool Place(){ if(siteView.Many.Count==0)return PlaceAt(siteView.SelectedSlot); bool any=false; foreach(int s in siteView.Many)any|=PlaceAt(s); siteView.Many.Clear(); return any; }
   bool Occ(int s)=>simulation.GetBuilding(tile,s)!=BuildingType.None;
   public bool AutoPlace(BuildMode w){ var was=Mode; Mode=w; bool done=false; for(int s=0;s<simulation.SlotCount(tile)&&!done;s++) if(!Occ(s)&&simulation.CanPlace(TypeOf(w),tile,s)){ done=PlaceAt(s); if(done)simulation.PlaceBuildingWire(tile,s);} Mode=was; return done; }
   public void AutoPanels(double p){ var one=simulation.PreviewPanel(tile,tilt,az); double m=one.CanPlace?one.EnergyPerYearWh/8766.0:0; if(!(m>0))return; int want=Math.Clamp((int)Math.Ceiling(1.3*p/m),0,60)-simulation.PanelCount(tile); var was=Mode; Mode=BuildMode.SolarPanel; int n=0; for(int s=0;s<simulation.SlotCount(tile)&&n<want;s++) if(!Occ(s)&&simulation.CanPlace(BuildingType.SolarPanel,tile,s)&&PlaceAt(s))n++; Mode=was; }

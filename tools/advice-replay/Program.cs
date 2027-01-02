@@ -14,7 +14,7 @@ class Program { static void Main(string[] a){
  foreach(var m in new[]{BuildMode.ChargingStation,BuildMode.SolarPanel,BuildMode.Battery,BuildMode.Workshop,BuildMode.ResearchStation}) placer.AutoPlace(m);
  placer.AutoPanels(Math.Max(sim.DemandW,PowerGrid.Lander().DemandW)); sim.WireAllBuildings();
  void BuildAt(BuildMode mode,BuildingType type){int home=sim.BaseTileId;if(NextStepAdvisor.FreeSpot(sim,type,out int spot,out _))home=spot;picker.Select(home);placer.Mode=mode;
-  for(int s=0;s<sim.SlotCount(home);s++)if(sim.GetBuilding(home,s)==BuildingType.None&&sim.CanPlace(type,home,s)&&sim.RefineryBlocker(type,home,s)==null){site.SetSelected(s);return;}}
+  var slots=NextStepAdvisor.BuildSlots(sim,type,home);if(slots.Count>0)site.SetSelection(slots);}
  var log=cards!=null?new StreamWriter(cards){AutoFlush=true}:null; string pressed=null; int adviceSlot=-1;
  NextStepAdvisor.Advice Card()=>NextStepAdvisor.Evaluate(sim,picker.SelectedTile,picker.Select,()=>BuildAt(BuildMode.Battery,BuildingType.Battery),()=>placer.Mode=BuildMode.SolarPanel,()=>{},()=>BuildAt(BuildMode.SolarPanel,BuildingType.SolarPanel),()=>placer.Mode=BuildMode.Workshop,t=>BuildAt(t==BuildingType.AluminaPlant?BuildMode.AluminaPlant:BuildMode.Electrolyser,t));
  var wall=Stopwatch.StartNew();double next=0;int brown=0,wait=0,n=0;double m1=-1;

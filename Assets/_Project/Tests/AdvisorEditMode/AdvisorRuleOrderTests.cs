@@ -349,6 +349,38 @@ namespace KardashevAscent.AdvisorTests
             Assert.AreEqual("Build electrolysis cell", a.ButtonLabel);
         }
 
+        [TestCase(true)]
+        [TestCase(false)]
+        public void WhileASodiumBatchRuns_ForTheNextBattery_PanelsTheStockPaysForLead(bool metalForPanels)
+        {
+            var sim = NewMars();
+            BuildWorkshop(sim);
+            int cell = Place(sim, BuildingType.Electrolyser, s => sim.PlaceRefinery(BuildingType.Electrolyser, sim.BaseTileId, s));
+            Run(sim, () => !sim.IsUnderConstruction(sim.BaseTileId, cell));
+            sim.PlaceBuildingWire(sim.BaseTileId, cell);
+            sim.Materials.Set(Material.Salt, 1000.0);
+            Assert.IsNull(sim.OrderRefine(RefineProcess.SodiumFromSalt));
+            sim.Tick(0.25);
+            Assert.IsTrue(sim.CaptureState().RefineBatches.Any(b => b.Process == RefineProcess.SodiumFromSalt), "the batch runs");
+            Empty(sim, Material.Lithium);
+            sim.Materials.Set(Material.Sodium, sim.BuildBill(BuildingType.Battery)[Material.Lithium] * StandIns.SodiumPerLithiumKg - 1.0);
+            if (!metalForPanels) Empty(sim, Material.Copper, Material.Aluminium);
+            Assert.IsTrue(NextStepAdvisor.YardPayableSoon(sim, out _, out _), "the battery can be paid within days");
+            NextStepAdvisor.Advice a = NextStepAdvisor.NightStep(sim, "Milestone 2.", null, () => { }, _ => { }, out NextStepAdvisor.Advice supply);
+            TestContext.WriteLine($"{a?.Text} [{a?.ButtonLabel}] / {supply?.Text}");
+            if (metalForPanels)
+            {
+                Assert.IsNull(a, "the batteries give way to the panel step");
+                StringAssert.Contains("sodium batch is running", supply.Text, "the wait rides along as the second line");
+                StringAssert.DoesNotContain("Milestone 2.", supply.Text);
+            }
+            else
+            {
+                StringAssert.Contains("sodium batch is running", a.Text, "nothing else to build: wait");
+                Assert.IsNull(supply);
+            }
+        }
+
         [Test]
         public void ASiteOwingCopper_WithNoneComing_NeverGetsAWaitWithNoButton()
         {
@@ -630,6 +662,46 @@ namespace KardashevAscent.AdvisorTests
             Assert.AreNotEqual("Upgrade line", next.ButtonLabel, "it is not ordered twice");
         }
 
+        /// <summary>A line of powered tiles running straight away from the lander, with panels on the last one: past three tiles the card asks for one relay, once.</summary>
+        [TestCase(3, false)]
+        [TestCase(5, true)]
+        public void PoweredBuildingsPastTheRobotNetwork_AskForOneRelay(int tiles, bool asks)
+        {
+            var sim = NewMars();
+            FillTheBase(sim);
+            sim.LogisticsEnabled = false;   // one colony stock: the line's sites are paid without hauls
+            sim.ConstructionTimeEnabled = false;
+            sim.DebugAddMaterials(500000.0);
+            int home = sim.BaseTileId, at = home;
+            for (int hop = 1; hop <= tiles; hop++)
+            {
+                int from = at, d = hop;
+                at = sim.Sphere.Neighbors[from].First(n => !sim.Network.Within(home, n, d - 1) && sim.GetTile(n).IsBuildableLand && sim.PlaceWire(from, n, false));
+                int to = at;
+                Run(sim, () => sim.IsPowered(to));
+                // a charger on every tile of the line, or the next one is out of the robots' reach
+                int bay = Enumerable.Range(0, sim.SlotCount(to)).First(k => sim.CanPlace(BuildingType.ChargingStation, to, k));
+                Assert.IsTrue(sim.PlaceChargingStation(to, bay));
+                Run(sim, () => !sim.IsUnderConstruction(to, bay));
+                sim.PlaceBuildingWire(to, bay);
+            }
+            int placed = 0;
+            for (int s = 0; s < sim.SlotCount(at) && placed < RelayAdvice.MinBuildings; s++)
+                if (sim.CanPlace(BuildingType.SolarPanel, at, s) && sim.PlacePanel(at, s, 0.0, 0.0)) placed++;
+            Assert.AreEqual(asks, !sim.Network.IsCovered(at));
+            var a = RelayAdvice.Step(sim);
+            if (!asks) { Assert.IsNull(a, a?.Text); return; }
+            HasRealButton(a);
+            StringAssert.StartsWith("Build relay on tile", a.ButtonLabel);
+            a.ButtonAction();
+            BuildingRecord relay = sim.CaptureState().Buildings.Single(b => b.Type == BuildingType.Relay);
+            Assert.IsNull(RelayAdvice.Step(sim), "not asked twice while it is being built or waits for its wire");
+            Run(sim, () => !sim.IsUnderConstruction(relay.Tile, relay.Slot));
+            sim.PlaceBuildingWire(relay.Tile, relay.Slot);
+            Run(sim, () => sim.Network.IsCovered(at));
+            Assert.IsNull(RelayAdvice.Step(sim), "everything is inside the network now");
+        }
+
         [Test]
         public void ALineWithRoomToSpare_IsNotUpgraded()
         {
@@ -681,6 +753,28 @@ namespace KardashevAscent.AdvisorTests
             }
             Assert.IsNull(why);
             foreach (var kv in before) Assert.AreEqual(kv.Value - sim.Materials[kv.Key], bill[kv.Key], 1e-6, kv.Key.ToString());
+        }
+
+        [TestCase(1, 100, 1)]
+        [TestCase(2, 100, NextStepAdvisor.PanelBatchMax)]
+        [TestCase(2, 2, 2)]
+        [TestCase(2, 0, 1)]
+        public void TheSolarPanelButton_SelectsSeveralSlotsOnlyAfterMilestone2_AndOnlyWhatTheStockPays(int milestones, int panelsPaid, int slots)
+        {
+            var sim = NewMars();
+            sim.SetMilestonesForTests(milestones);
+            MaterialBill one = sim.BuildBill(BuildingType.SolarPanel);
+            foreach (Material m in System.Enum.GetValues(typeof(Material)))
+            {
+                sim.Materials.TryTake(m, sim.Materials[m]);
+                if (one[m] > 0.0 && panelsPaid > 0) sim.Materials.Add(m, one[m] * (panelsPaid + 0.01));
+            }
+            int tile = sim.BaseTileId;
+            var picked = NextStepAdvisor.BuildSlots(sim, BuildingType.SolarPanel, tile);
+            Assert.AreEqual(slots, picked.Count);
+            CollectionAssert.AllItemsAreUnique(picked);
+            foreach (int s in picked) Assert.IsTrue(sim.CanPlace(BuildingType.SolarPanel, tile, s), "slot " + s);
+            Assert.AreEqual(1, NextStepAdvisor.BuildSlots(sim, BuildingType.Battery, tile).Count, "only panels come in batches");
         }
 
         [Test]

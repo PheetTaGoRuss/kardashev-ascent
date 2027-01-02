@@ -30,7 +30,7 @@ namespace KardashevAscent.Presentation.UI
         readonly System.Collections.Generic.HashSet<string> adviceTabs = new System.Collections.Generic.HashSet<string>();
         string pressedLabel;   // the button label whose press opened what the advice has up
         bool adviceSky, touchedSky, touchedSlot;
-        int adviceSlot = -1;
+        readonly System.Collections.Generic.List<int> adviceSlots = new System.Collections.Generic.List<int>();   // one slot, or the batch of panel slots a press selected
         int step;
         bool skipped, colonyOpened;
         float nextCheck;
@@ -197,9 +197,23 @@ namespace KardashevAscent.Presentation.UI
             adviceTabs.RemoveWhere(id => { SystemTabs.Tab t = FindTab(id); return t == null || !TabOpen(t); });
             if (adviceSky && (sky == null || !sky.Active))
                 adviceSky = false;
-            if (adviceSlot >= 0 && (site == null || site.Site == null || site.SelectedSlot != adviceSlot))
-                adviceSlot = -1;
+            if (adviceSlots.Count > 0 && !AdviceSlotsUp(site))
+                adviceSlots.Clear();
         }
+
+        /// <summary>The selection is still exactly the slots the advice picked.</summary>
+        bool AdviceSlotsUp(SiteView site) => adviceSlots.Count > 0 && site != null && site.Site != null && SameSlots(site, adviceSlots);
+
+        static bool SameSlots(SiteView site, System.Collections.Generic.List<int> slots)
+        {
+            if (site.Selection.Count != slots.Count) return false;
+            foreach (int s in site.Selection)
+                if (!slots.Contains(s)) return false;
+            return true;
+        }
+
+        static System.Collections.Generic.List<int> SlotsOf(SiteView site) =>
+            site != null && site.Site != null ? new System.Collections.Generic.List<int>(site.Selection) : new System.Collections.Generic.List<int>();
 
         /// <summary>Close what the advice opened (and is still as it left it): its windows, the sky view and the slot it picked.</summary>
         void CloseAdviceOpened()
@@ -214,9 +228,9 @@ namespace KardashevAscent.Presentation.UI
             }
             adviceTabs.Clear();
             if (adviceSky && sky != null && sky.Active) sky.Close();
-            if (adviceSlot >= 0 && site != null && site.Site != null && site.SelectedSlot == adviceSlot) site.SetSelected(-1);
+            if (AdviceSlotsUp(site)) site.SetSelected(-1);
             adviceSky = false;
-            adviceSlot = -1;
+            adviceSlots.Clear();
         }
 
         /// <summary>
@@ -236,7 +250,7 @@ namespace KardashevAscent.Presentation.UI
                 if (TabOpen(t))
                     tabsBefore.Add(t.Id);
             bool skyBefore = sky != null && sky.Active;
-            int slotBefore = site != null && site.Site != null ? site.SelectedSlot : -1;
+            var slotsBefore = SlotsOf(site);
             touchedSky = touchedSlot = false;
             action();
 
@@ -249,7 +263,7 @@ namespace KardashevAscent.Presentation.UI
                 if (TabOpen(t) && !tabsBefore.Contains(t.Id))
                     openedTab = true;
             bool skyNow = sky != null && sky.Active;
-            int slotAfter = site != null && site.Site != null ? site.SelectedSlot : -1;
+            var slotsAfter = SlotsOf(site);
             bool viewTarget = touchedSky || touchedSlot;
 
             // A new view (sky, slot panel) closes the advice window; a new window closes the advice sky and the slot the advice picked.
@@ -270,10 +284,10 @@ namespace KardashevAscent.Presentation.UI
             {
                 if (adviceSky && sky != null && sky.Active)
                     sky.Close();
-                if (adviceSlot >= 0 && site != null && site.Site != null && site.SelectedSlot == adviceSlot)
+                if (AdviceSlotsUp(site))
                     site.SetSelected(-1);
                 adviceSky = false;
-                adviceSlot = -1;
+                adviceSlots.Clear();
             }
 
             // Remember what is up from this press and was opened by it (or by the advice before it and still up).
@@ -284,7 +298,11 @@ namespace KardashevAscent.Presentation.UI
             if (viewTarget && !openedTab)
             {
                 if (skyNow && (!skyBefore || adviceSky)) adviceSky = true;
-                if (slotAfter >= 0 && (slotAfter != slotBefore || adviceSlot == slotAfter)) adviceSlot = slotAfter;
+                if (slotsAfter.Count > 0 && (!SameSlots(site, slotsBefore) || SameSlots(site, adviceSlots)))
+                {
+                    adviceSlots.Clear();
+                    adviceSlots.AddRange(slotsAfter);
+                }
             }
         }
 
@@ -312,13 +330,10 @@ namespace KardashevAscent.Presentation.UI
             SiteView site = FindFirstObjectByType<SiteView>();
             if (site == null || site.Site == null)
                 return;
-            for (int s = 0; s < sim.SlotCount(home); s++)
-                if (sim.GetBuilding(home, s) == BuildingType.None && sim.CanPlace(type, home, s) && sim.RefineryBlocker(type, home, s) == null)
-                {
-                    touchedSlot = true;
-                    site.SetSelected(s);
-                    return;
-                }
+            var slots = NextStepAdvisor.BuildSlots(sim, type, home);
+            if (slots.Count == 0) return;
+            touchedSlot = true;
+            site.SetSelection(slots);   // one slot, or several panels at once after milestone 2
         }
 
         /// <summary>

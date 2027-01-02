@@ -113,3 +113,11 @@ Update 2026-11-26 (KI-49): a mine order whose ore cannot be hauled home (not eve
 Found following the cards past milestone 2 (Mars, map 1274064369, base 1011): from 11,000 h nothing was built on tile 1048, with 845 t of iron in stock and every robot busy. The haul planner staged each load through a charger (tile 1049 or 1050), as KI-46 decides, but the stops were only used to check charge; the robot drove the quickest way, which has no charger. The direct leg from the charger at 1031 takes 1,059 Wh with an empty robot and a leg may use 922 Wh, so the robots turned back halfway, charged and set out again. The loop guard (three trips to the same charger) found no room to put the load down and only planned the haul again from the same road.
 
 Fix: a loaded robot drives through the stops of its plan (`Workforce.RouteVia`, `PlanetSimulation.HaulViaFor`). A robot that charges off its plan gets a new plan from that charger, which also frees robots in older saves. That colony now has 214 panels and 58 MW at 14,000 h instead of 126 and 33 MW. Test: `ALoadedRobot_DrivesThroughTheChargersItsHaulWasPlannedThrough`.
+
+## KI-51: Sodium stayed in electrolysis cells built away from the lander: CLOSED (2027-01-02)
+
+Found following the cards toward milestone 3 (Mars, map 697656075, base 317): battery sites waited for sodium for thousands of hours while the card said "need 180 kg, have 580 kg: enough". Three of the seven cells stood on tile 316. Sodium is hazardous, so a tile other than the lander's needs a sealed store for it (MO-05), and tile 316 had none. The sodium stayed in the cells' output buffers (400 kg by 16,000 h), where no haul fetches it. The card counts the whole colony; the sites are supplied from the lander.
+
+Fix: a module makes no product its tile has no store for (`PlanetSimulation.NoStoreForOutput`). Those cells make aluminium, and the cells at the lander make the sodium. The storage rule itself is unchanged. Test: `ACellAwayFromTheLander_MakesNoSodiumWithoutASealedStore_ButStillMakesAluminium`.
+
+Limits: sodium already stuck in an older save leaves the cell when a sealed store is built on its tile or the cell is taken down. A colony whose only cells stand away from the lander, with no sealed store there, makes no sodium; the plant report says "Sodium needs a sealed store on tile N", but no NEXT STEP card says it yet.

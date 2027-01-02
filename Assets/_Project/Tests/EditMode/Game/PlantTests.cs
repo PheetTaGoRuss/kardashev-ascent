@@ -147,6 +147,39 @@ namespace KardashevAscent.Simulation.Tests.Game
             Assert.AreEqual(al.VentedKg, sim.VentedKg(Material.Oxygen), 1e-6);
         }
 
+        /// <summary>A cell on a tile with no sealed store left its sodium in its output buffer for good (known issue KI-51): it makes aluminium there, and the cell at the lander makes the sodium.</summary>
+        [Test]
+        public void ACellAwayFromTheLander_MakesNoSodiumWithoutASealedStore_ButStillMakesAluminium()
+        {
+            var (sim, _) = WithCell();
+            int home = sim.BaseTileId, tile = Sphere.Neighbors[home].First(n => sim.IsOpenGround(n));
+            sim.LogisticsEnabled = true;
+            sim.OpenPileCapacityKg = 5000.0;
+            Assert.IsNull(sim.NoStoreForOutput(home, RefineProcess.SodiumFromSalt), "the lander holds everything");
+            StringAssert.Contains("sealed store on tile " + tile, sim.NoStoreForOutput(tile, RefineProcess.SodiumFromSalt));
+            Assert.IsNull(sim.NoStoreForOutput(tile, RefineProcess.Aluminium), "aluminium lies in an open pile until a robot fetches it");
+
+            int shop = Enumerable.Range(0, sim.SlotCount(tile)).First(s => sim.CanPlace(BuildingType.Workshop, tile, s));
+            Build(BuildingType.Workshop, shop, () => sim.PlaceWorkshop(tile, shop));
+            int cell = Enumerable.Range(0, sim.SlotCount(tile)).First(s => sim.CanPlace(BuildingType.Electrolyser, tile, s) && sim.RefineryBlocker(BuildingType.Electrolyser, tile, s) == null);
+            Build(BuildingType.Electrolyser, cell, () => sim.PlaceRefinery(BuildingType.Electrolyser, tile, cell));
+            sim.PutMaterials(tile, Material.Salt, 1000.0);
+            sim.Materials.Add(Material.Salt, 1000.0);
+            for (int i = 0; i < 2; i++) Assert.IsNull(sim.OrderRefine(RefineProcess.SodiumFromSalt));
+            Assert.IsNull(sim.RefineryLines().Single(l => l.Tile == tile).Process, "the far cell stays free");
+            Assert.AreEqual(RefineProcess.SodiumFromSalt, sim.RefineryLines().Single(l => l.Tile == home).Process);
+            Run(sim, 2.2 * Refining.Of(RefineProcess.SodiumFromSalt).Hours);
+            Assert.AreEqual(2.0 * Refining.Of(RefineProcess.SodiumFromSalt).OutputKg, sim.Materials[Material.Sodium], 1e-6, "both batches came out where sites can use them");
+
+            void Build(BuildingType type, int slot, System.Func<bool> place)
+            {
+                foreach (var (m, kg) in sim.BuildBill(type).Items()) { sim.Materials.Add(m, kg); sim.PutMaterials(tile, m, kg); }
+                Assert.IsTrue(place(), type.ToString());
+                for (int i = 0; i < 4000 && sim.IsUnderConstruction(tile, slot); i++) { sim.Tick(0.25); foreach (var (m, kg) in sim.BuildBill(type).Items()) if (sim.KgAt(tile, m) < kg && sim.RoomAt(tile, m) > 0.0) sim.PutMaterials(tile, m, System.Math.Min(kg, sim.RoomAt(tile, m))); }
+                Assert.IsFalse(sim.IsUnderConstruction(tile, slot), type + " is finished");
+            }
+        }
+
         [Test]
         public void AModuleTakenDown_ReturnsWhatIsInItsBuffers()
         {

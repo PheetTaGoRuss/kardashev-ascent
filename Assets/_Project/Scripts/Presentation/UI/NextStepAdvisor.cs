@@ -117,7 +117,7 @@ namespace KardashevAscent.Presentation.UI
         /// <summary>Days within which a battery yard must be payable for batteries to lead the milestone card.</summary>
         public const double YardPayableDays = 5.0;
 
-        static Advice NightStep(IPlanetSimulation sim, string head, Advice other, Action showStorage, Action<int> selectTile, out Advice supply)
+        public static Advice NightStep(IPlanetSimulation sim, string head, Advice other, Action showStorage, Action<int> selectTile, out Advice supply)
         {
             supply = null;
             if (sim.BatteryCapacityWh >= NightGoalWh(sim)) return null;
@@ -133,7 +133,13 @@ namespace KardashevAscent.Presentation.UI
                 yards.Text = head + why + yards.Text;
                 return yards.ButtonAction != null ? yards : null;
             }
-            if (StuckOnMaterial(sim, BuildingType.Battery, "Batteries", head + why, other, selectTile) is Advice stuck) return stuck;
+            if (StuckOnMaterial(sim, BuildingType.Battery, "Batteries", head + why, other, selectTile) is Advice stuck)
+            {
+                if (stuck.ButtonAction != null || !CanBuildNow(sim, BuildingType.SolarPanel)) return stuck;
+                // the battery's material is on its way and the stock pays for a panel: panels lead, the wait is the second line
+                supply = new Advice { Text = (stuck.Text.StartsWith(head) ? stuck.Text.Substring(head.Length) : stuck.Text).Trim() };
+                return null;
+            }
             if (showStorage != null && CanBuildNow(sim, BuildingType.Battery))
                 return new Advice { Text = head + why + " Build battery yards.", ButtonLabel = "Storage", ButtonAction = showStorage };
             return null;
@@ -271,6 +277,12 @@ namespace KardashevAscent.Presentation.UI
             double day = sim.DayLengthHours > 0.0 ? sim.DayLengthHours : 24.0;
             string step = null, label = null;
             Action action = null;
+            if (n >= 2 && RelayAdvice.Step(sim) is Advice relay)
+            {
+                supply = null;
+                relay.Text = head + " " + relay.Text;
+                return relay;
+            }
             if (NightStep(sim, head, other, showStorage, selectTile, out supply) is Advice night)
                 return night;
             if (sim.DemandTargetW < target && ThinLineStep.Step(sim, selectTile) is Advice thin)
@@ -440,6 +452,30 @@ namespace KardashevAscent.Presentation.UI
                     }
             }
             return false;
+        }
+
+        /// <summary>How many panels the card's button selects slots for once milestone 2 is met ([rule] TBD).</summary>
+        public const int PanelBatchMax = 3;
+
+        /// <summary>
+        /// The slots the card's build button selects: one, or for solar panels after milestone 2 as many free slots of that tile as the stock pays for, up to <see cref="PanelBatchMax"/>. Milestone 3
+        /// takes some 300 more small panels; one press then builds them all at the angle the player set, and "Wire N buildings" wires them.
+        /// </summary>
+        public static System.Collections.Generic.List<int> BuildSlots(IPlanetSimulation sim, BuildingType type, int tile)
+        {
+            int most = 1;
+            if (type == BuildingType.SolarPanel && sim.MilestonesReached >= 2 && sim.FootprintSize(type) == 1)
+            {
+                most = PanelBatchMax;
+                MaterialBill bill = sim.BillToBuild(type);
+                while (most > 1 && !bill.Times(most).Minus(sim.Materials).IsEmpty) most--;
+                if (tile == sim.BaseTileId && sim.PlanetAirTemperatureC < 0.0) most = Math.Max(1, Math.Min(most, EmptySlots(sim, tile) - HomeReserveSlots));
+            }
+            var slots = new System.Collections.Generic.List<int>();
+            for (int s = 0; s < sim.SlotCount(tile) && slots.Count < most; s++)
+                if (sim.GetBuilding(tile, s) == BuildingType.None && sim.CanPlace(type, tile, s) && sim.RefineryBlocker(type, tile, s) == null)
+                    slots.Add(s);
+            return slots;
         }
 
         static Advice EvaluateRules(IPlanetSimulation sim, int selectedTile, Action<int> select, Action showStorage, Action showSolar, Action measureLatitude,
